@@ -51,7 +51,11 @@ type Props = {
     preGameContent?: ReactNode;
     masteryProgress?: ReactNode;
     onSuccess: () => void;
-    onChangeInput: (input: string, failed?: boolean) => void;
+    onChangeInput: (
+        input: string,
+        failed?: boolean,
+        feedback?: "timed-hint-reset",
+    ) => void;
     onPlayAgain: () => void;
     onCreateRoom: () => void;
     onJoin?: () => void;
@@ -253,10 +257,11 @@ export default function GameView({
                     hasDuplicatePrompt={hasDuplicatePrompt}
                     bombStatus={bombStatus}
                     onSuccess={onSuccess}
-                    onChangeInput={(input, failed) => {
+                    onChangeInput={(input, failed, feedback) => {
                         if (userId !== currentTurnUser?.id) return;
-                        if (failed) triggerFailAnimation();
-                        onChangeInput(input, failed);
+                        if (failed || feedback === "timed-hint-reset")
+                            triggerFailAnimation();
+                        onChangeInput(input, failed, feedback);
                     }}
                     currentInput={
                         result !== null
