@@ -97,6 +97,7 @@ function attempt(
     const observations = [];
     const progress = [];
     const resets = [];
+    const inputChanges = [];
     const globals = {
         ...hints,
         ...input,
@@ -175,7 +176,7 @@ function attempt(
         },
         setCharInput: noop,
         onChangeInput: noop,
-        onChangeInputRef: ref(noop),
+        onChangeInputRef: ref((...args) => inputChanges.push(args)),
         onHintChangeRef: ref(noop),
         onRecallComplete: (o) => observations.push(o),
         onSuccess: noop,
@@ -219,6 +220,7 @@ function attempt(
         report,
         observations,
         resets,
+        inputChanges,
         globals,
         cleanup,
         hint() {
@@ -256,6 +258,7 @@ test("automatic display alone is not reliance; only subsequent correct hinted co
     assert.equal(before.revealedHintChars, 4);
     assert.equal(before.hintCount, 0);
     assert.equal(before.assistedPositions.length, 0);
+    assert.deepEqual(a.inputChanges, []);
     a.commit("c");
     assert.equal(a.report().hintCount, 1);
     assert.equal(a.report().assistedPositions.join(), "2");
@@ -316,6 +319,7 @@ test("timed clearing preserves correct recall credit; later hinted mistakes are 
     const a = attempt("abcdefghij", { prefix: "abx" });
     a.hint(); // shows abcd and clears the pre-existing incorrect prefix
     assert.equal(a.globals.attemptCountRef.current, 2);
+    assert.deepEqual(a.inputChanges, [["", false, "timed-hint-reset"]]);
     a.commit("abcd");
     assert.equal(a.report().assistedPositions.join(), "2,3");
     // The actual input handler guards this before committing any cell.
@@ -343,6 +347,7 @@ test("timed clearing preserves correct recall credit; later hinted mistakes are 
 test("successive hints count used exposures once and never count an already recalled prefix", () => {
     const a = attempt("abcdefghij");
     a.hint(); // ab
+    assert.deepEqual(a.inputChanges, []);
     a.commit("abc");
     a.hint(); // abcd; c was already correct
     a.commit("defghij");

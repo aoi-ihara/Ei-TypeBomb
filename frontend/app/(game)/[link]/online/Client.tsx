@@ -1250,7 +1250,7 @@ export default function Clinet({
                     posthog.capture("word_succeeded");
                     socketRef.current?.emit("word:success");
                 }}
-                onChangeInput={(input, failed) => {
+                onChangeInput={(input, failed, feedback) => {
                     if (
                         failed &&
                         focusedItem &&
@@ -1276,7 +1276,9 @@ export default function Clinet({
                     const value = input.slice(0, MAX_CURRENT_INPUT_LENGTH);
                     socketRef.current?.emit(
                         "currentInput",
-                        failed ? { input: value, failed: true } : value,
+                        failed || feedback === "timed-hint-reset"
+                            ? { input: value, failed: true }
+                            : value,
                     );
                 }}
                 onPlayAgain={handlePlayAgain}
