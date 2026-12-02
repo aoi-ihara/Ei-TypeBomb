@@ -21,9 +21,10 @@ short-term relearning priority. Due unconfirmed items return with the usual
 high-priority review group; if all cards are waiting, a fair fallback keeps play
 available but never claims spaced evidence.
 
-Corrected typing errors (without a hint) still count as successful unaided
-retrieval for memory estimation, but explicitly schedule bounded short-term
-confirmation. They do not count as failed recalls for suspension/difficulty.
+Corrected typing errors (without a hint) count as unaided answers, never
+create forced short-term retries, and advance existing confirmation tasks.
+Their quality multiplier is bounded to 0.85–1.0. They do not count as failed
+recalls for suspension/difficulty; spaced evidence remains required.
 Multiple consecutive clean confirmations clear that retry queue.
 
 Retry turns, suspensions and long-term recall evidence are **independent**. A clean,

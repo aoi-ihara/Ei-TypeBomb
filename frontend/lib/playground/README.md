@@ -49,10 +49,10 @@ reproduced 33 presentations of the failed word versus 8–9 of each other word i
 
 A failure/full reveal schedules a retry after two user turns, followed by a
 five-turn confirmation after the first unaided success. Two such
-successes finish the retry. A confident, independently recovered single typo
-starts halfway through confirmation and gets the longer confirmation gap.
-A later independent single-typo correction can advance that confirmation instead
-of resetting it. Multiple errors, hints and failures never earn this credit.
+successes finish the retry. Corrected unaided typing answers count towards
+confirmation regardless of the number of input errors, speed, or spacing.
+They never create a retry by themselves. Hints and failed retrievals still
+require practice.
 Tiny rooms shorten gaps. BOT presentations do not advance user turns. Holds retain the existing escalating deadlines for persistent
 struggle and remain protected while early rehearsal fills an otherwise empty game.
 
@@ -84,7 +84,8 @@ Recognition has its own stability and anchor. A two- or three-option success is
 weaker evidence than a four-option success. A single option is only exposure,
 never a correct-recognition observation. Switching to typing does not turn
 recognition into free-recall mastery. Corrected typing errors and response speed
-alone are not recall failures. Hints, assistance and complete reveals retain
+alone are not recall failures. The input-error quality multiplier is bounded
+by 0.85 + 0.15 × exp(-0.2 × errors); deletion itself is not an error. Hints, assistance and complete reveals retain
 separate evidence classifications; recent exposure cannot prove independent recall.
 
 The exponential forgetting curve, gains, intervals and retry thresholds remain

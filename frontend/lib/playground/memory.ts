@@ -106,8 +106,6 @@ export type AttemptEvaluation = {
     retryNeed: "none" | "confirm" | "short";
     reason: "failed_recall" | "heavy_hint" | "uncertain_recall" | null;
     independent: boolean;
-    /** An independent, unaided answer recovered after exactly one corrected typo. */
-    minorCorrection?: boolean;
     /** Continuous 0–1 recall evidence, distinct from predicted retention. */
     quality?: number;
 };
@@ -187,6 +185,10 @@ export type TurnPlan = {
     countsAsRecall: boolean;
 };
 
+// Bounded typing-error penalty: uncalibrated product hypotheses.
+const TYPING_ERROR_QUALITY_FLOOR = 0.85;
+const TYPING_ERROR_QUALITY_DECAY = 0.2;
+
 /** Continuous recall evidence; typing length is intentionally not a penalty. */
 export function getRecallQuality(observation: RecallObservation): number {
     if (!observation.success || observation.answerWasFullyRevealed) return 0;
@@ -202,7 +204,9 @@ export function getRecallQuality(observation: RecallObservation): number {
     // First key latency is a length-independent proxy, not proof of full recall.
     const speed = latency === null ? 0.75 :
         0.65 + 0.35 * Math.exp(-Math.max(0, latency) / 6_000);
-    return clamp(speed * Math.exp(-0.12 * errors) *
+    const typingQuality = TYPING_ERROR_QUALITY_FLOOR +
+        (1 - TYPING_ERROR_QUALITY_FLOOR) * Math.exp(-TYPING_ERROR_QUALITY_DECAY * errors);
+    return clamp(speed * typingQuality *
         Math.pow(1 - cue, 1.5) *
         Math.exp(-0.12 * (observation.additionalHintCount ?? 0)), 0, 1);
 }
@@ -248,12 +252,11 @@ export const evaluateRecall = (
     const errors =
         observation.incorrectInputCount ??
         Math.max(0, observation.attemptCount - 1);
-    const correctedMistake = errors > 0 || !observation.firstAttemptCorrect;
     if (!independent)
         return {
             memoryEvidence: "insufficient_evidence",
-            retryNeed: correctedMistake ? "confirm" : "none",
-            reason: correctedMistake ? "uncertain_recall" : null,
+            retryNeed: "none",
+            reason: null,
             independent,
         quality,
         };
@@ -273,18 +276,13 @@ export const evaluateRecall = (
         quality,
         };
 
-    // A corrected typing error is still unaided recall, so it should not
-    // reduce long-term memory stability or count as a failed retrieval. It
-    // does warrant a bounded short-term confirmation, however; otherwise the
-    // learner may never see the troublesome spelling again in this session.
+    // Corrected unaided answers need no forced repetition. Actual hints and
+    // failures are handled above; spacing still governs memory evidence.
     return {
         memoryEvidence: "recall",
-        retryNeed: correctedMistake ? "confirm" : "none",
-        reason: correctedMistake ? "uncertain_recall" : null,
+        retryNeed: "none",
+        reason: null,
         independent,
-        ...(errors === 1 && !observation.firstAttemptCorrect
-            ? { minorCorrection: true }
-            : {}),
         quality,
     };
 };
@@ -812,7 +810,7 @@ export const applyRecallObservation = ({
         evaluation.independent &&
         evaluation.memoryEvidence !== "insufficient_evidence"
     ) {
-        // Speed controls session repetition, not the magnitude of long-term gain.
+        // Spaced recall quality bounds the magnitude of long-term gain.
         const weak = evaluation.memoryEvidence === "weak_recall";
         if (unaidedInputSuccess && spacedEvidence) {
             stability = current.lastReviewedAt
