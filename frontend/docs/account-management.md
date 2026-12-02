@@ -11,6 +11,10 @@ revocation. The **アプリ** section appears for every signed-in user, showing 
 empty state when MCP OAuth is disabled. The **セキュリティ** section groups
 email-address and password changes.
 
+The account entry point (`/account`) redirects to `/account/settings`.
+Authorized apps are managed at `/account/apps`; security remains at
+`/account/security`.
+
 ## Deployment configuration
 
 - Set `ETB_BASE_URL` to the deployment's HTTPS origin and configure
