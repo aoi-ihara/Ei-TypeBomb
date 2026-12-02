@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Client from "./Client";
 import { getPlaygroundRoom } from "@/lib/room/playground";
@@ -15,10 +14,7 @@ export default async function OfflinePlayPage({
     }>;
 }) {
     const [{ link }, query] = await Promise.all([params, searchParams]);
-    const [cookieStore, room] = await Promise.all([
-        cookies(),
-        getPlaygroundRoom(),
-    ]);
+    const room = await getPlaygroundRoom();
 
     if (!room) redirect("/" + link);
 
@@ -33,15 +29,10 @@ export default async function OfflinePlayPage({
         redirect("/" + link);
     }
 
-    const backgroundMusic =
-        cookieStore.get("background-music")?.value !== "false";
-    const soundEffects = cookieStore.get("sound-effects")?.value !== "false";
     return (
         <Client
             room={room}
             answerMode={answerMode}
-            initialSounDeffects={soundEffects}
-            initialBackgroundMusic={backgroundMusic}
         />
     );
 }

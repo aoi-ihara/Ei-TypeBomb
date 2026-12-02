@@ -6,6 +6,7 @@ import AccountSignOut from "@/components/account/settings/AccountSignOut";
 import requireAccountUser from "./require-account-user";
 
 const items: SidebarItem[] = [
+    { label: "設定", iconName: "settings", href: "/account/settings" },
     { label: "アプリ", iconName: "layoutGrid", href: "/account" },
     { label: "セキュリティ", iconName: "shield", href: "/account/security" },
 ];

@@ -3,6 +3,7 @@ import { getEtbBaseUrl } from "@/lib/config/base-url";
 import { Suspense } from "react";
 import "./globals.css";
 import Cursor from "@/components/ui/Cursor";
+import { UserSettingsProvider } from "@/components/settings/UserSettingsProvider";
 import { Footer } from "@/components/layout/Footer";
 import NavigationProgress from "@/components/layout/NavigationProgress";
 import Navigation from "@/components/layout/Navigation";
@@ -99,20 +100,22 @@ export default function RootLayout({
                 className={`${lineSeedJp.variable} ${jetbrainsMono.variable} ${notoSerif.variable} ${notoSerifJp.variable} min-h-full flex flex-col`}
             >
                 <PostHogProvider>
-                    <Suspense fallback={null}>
-                        <NavigationProgress />
-                    </Suspense>
-                    <RouteEventTracker />
-                    <main className="flex flex-col h-dvh w-full items-center">
-                        <Navigation root>{children}</Navigation>
-                        <div className="text-xs w-full flex fixed opacity-50 justify-center md:justify-start bottom-3">
-                            <Footer />
-                        </div>
-                    </main>
+                    <UserSettingsProvider>
+                        <Suspense fallback={null}>
+                            <NavigationProgress />
+                        </Suspense>
+                        <RouteEventTracker />
+                        <main className="flex flex-col h-dvh w-full items-center">
+                            <Navigation root>{children}</Navigation>
+                            <div className="text-xs w-full flex fixed opacity-50 justify-center md:justify-start bottom-3">
+                                <Footer />
+                            </div>
+                        </main>
 
-                    <Cursor />
+                        <Cursor />
 
-                    <PopUp />
+                        <PopUp />
+                    </UserSettingsProvider>
                 </PostHogProvider>
             </body>
         </html>
