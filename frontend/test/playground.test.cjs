@@ -1164,7 +1164,7 @@ test("BOT never introduces an unseen word when only a protected answered word ex
 // Exercise the real queue callback, including arrivals during an in-flight request.
 function getCallback(name, globals) {
     const source = fs.readFileSync(
-        path.join(root, "app/(game)/[link]/offline/Client.tsx"),
+        path.join(root, "components/game/offline/Client.tsx"),
         "utf8",
     );
     const ast = ts.createSourceFile(
@@ -1388,7 +1388,7 @@ test("memory sync adapter handles beta auth errors and reports sampled safe metr
 
 function clientCallbacks(names, globals) {
     const source = fs.readFileSync(
-        path.join(root, "app/(game)/[link]/offline/Client.tsx"),
+        path.join(root, "components/game/offline/Client.tsx"),
         "utf8",
     );
     const ast = ts.createSourceFile(
@@ -2183,7 +2183,7 @@ test("single-option Client answers persist exposure without recognition credit",
 
 test("offline question transitions are requested only after success", () => {
     const source = fs.readFileSync(
-        path.join(root, "app/(game)/[link]/offline/Client.tsx"),
+        path.join(root, "components/game/offline/Client.tsx"),
         "utf8",
     );
     assert.match(source, /setTrackedItem\(resolveTurnWithItem\(\), true\)/);

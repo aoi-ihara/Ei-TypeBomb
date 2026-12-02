@@ -231,13 +231,19 @@ test("rooms validate the owner and allow a slug that matches an existing subrout
     const { status, body } = await get("/@test_user.name/study-room");
     assert.equal(status, 200);
     assert.match(body, /href="\/@test_user\.name"[^>]*>Profile Owner/);
+    assert.match(body, /data-sidebar-navigation/);
     assert.match(body, /rel="canonical" href="https:\/\/etb\.test\/@test_user\.name\/study-room"/);
     assert.equal((await get("/@other.user/study-room")).status, 404);
     assert.equal((await get("/@test_user.name/no-profile")).status, 404);
+    assert.equal((await get("/@test_user.name/missing-room")).status, 404);
+    assert.equal((await get("/missing-room")).status, 404);
     assert.match((await get("/@test_user.name/edit")).body, /Room Named Edit/);
     assert.equal((await get("/sign-in")).status, 200);
     assert.equal((await get("/account")).location, "/sign-in");
     assert.match((await get("/latest")).body, /href="\/@test_user\.name\/study-room"/);
+    const signedInFeed = await get("/latest", ownerCookie);
+    assert.equal(signedInFeed.status, 200);
+    assert.match(signedInFeed.body, /href="\/@test_user\.name\/study-room"/);
 });
 
 test("legacy links follow profile renames and preserve query values and UUID aliases", async () => {
@@ -248,6 +254,15 @@ test("legacy links follow profile renames and preserve query values and UUID ali
         assert.equal(response.location, path);
     }
     assert.equal((await get("/no-profile?key=a")).status, 200);
+
+    const internal = await get("/~profiles/test_user.name/study-room?key=1");
+    assert.equal(internal.status, 307);
+    assert.equal(internal.location, "/@test_user.name/study-room?key=1");
+    for (const target of [internal.location, "/%40test_user.name/study-room?key=1"]) {
+        const mapped = await get(target);
+        assert.equal(mapped.status, 200);
+        assert.equal(mapped.location, null);
+    }
 
     profiles[0].username = "renamed.user";
     try {
@@ -279,6 +294,8 @@ test("edit and play subroutes enforce their existing authorization and preserve 
     const editor = await get("/@test_user.name/study-room/edit", ownerCookie);
     assert.equal(editor.status, 200);
     assert.match(editor.body, /data-room-editor/);
+    assert.doesNotMatch(editor.body, /data-sidebar-navigation/);
+    assert.equal((await get("/%40test_user.name/study-room/edit", ownerCookie)).status, 200);
 
     assert.equal((await get("/password-room/offline?source=test")).location, "/password-room?source=test");
     assert.equal((await get("/missing-room/offline?source=test")).location, "/missing-room?source=test");
@@ -286,7 +303,10 @@ test("edit and play subroutes enforce their existing authorization and preserve 
         const query = "?answerMode=typing&source=test";
         const target = "/@test_user.name/study-room/" + mode + query;
         assert.equal((await get("/study-room/" + mode + query, playCookie)).location, target);
-        assert.equal((await get(target, playCookie)).status, 200);
+        const game = await get(target, playCookie);
+        assert.equal(game.status, 200);
+        assert.doesNotMatch(game.body, /data-sidebar-navigation/);
+        assert.equal((await get(target.replace("/@", "/%40"), playCookie)).status, 200);
         assert.equal((await get("/@other.user/study-room/" + mode, playCookie)).status, 404);
         assert.equal((await get(target, privatePlayCookie)).location, "/@test_user.name/study-room" + query);
     }

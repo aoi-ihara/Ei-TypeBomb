@@ -370,7 +370,7 @@ test("root navigation preserves the full-height game layout and anchors game set
     assert.match(nav, /<div ref=\{content\} className=\{root \? "h-full" : undefined\}>/);
     assert.match(game, /w-full h-full\x60\}/);
     for (const mode of ["offline", "online"]) {
-        const client = read("app/(game)/[link]/" + mode + "/Client.tsx");
+        const client = read("components/game/" + mode + "/Client.tsx");
         assert.match(client, /<header className="absolute top-0 right-0 flex justify-end p-4 gap-4">/);
     }
 });

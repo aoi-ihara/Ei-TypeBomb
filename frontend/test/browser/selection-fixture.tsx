@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import OfflineClient from "../../app/(game)/[link]/offline/Client";
+import OfflineClient from "../../components/game/offline/Client";
 import { UserSettingsProvider } from "../../components/settings/UserSettingsProvider";
 import SelectionQuestionView from "../../components/recall/SelectionQuestionView";
 import type { Room } from "../../type";

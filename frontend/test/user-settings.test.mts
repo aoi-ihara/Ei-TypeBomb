@@ -35,7 +35,7 @@ test("the shared game settings dialog is mounted only for guests", () => {
     const source = readFileSync(new URL("../components/settings/GameSettings.tsx", import.meta.url), "utf8");
     assert.match(source, /if \(authStatus !== "guest"\) return null;\s*return <GuestGameSettings \{\.\.\.props\} \/>;/);
     for (const mode of ["online", "offline"]) {
-        const page = readFileSync(new URL(`../app/(game)/[link]/${mode}/Client.tsx`, import.meta.url), "utf8");
+        const page = readFileSync(new URL(`../components/game/${mode}/Client.tsx`, import.meta.url), "utf8");
         assert.match(page, /<GameSettings\b/);
     }
 });
