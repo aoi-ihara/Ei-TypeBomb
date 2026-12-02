@@ -7,6 +7,7 @@ import { UserSettingsProvider } from "@/components/settings/UserSettingsProvider
 import { Footer } from "@/components/layout/Footer";
 import NavigationProgress from "@/components/layout/NavigationProgress";
 import Navigation from "@/components/layout/Navigation";
+import RoomBrowser from "@/components/layout/RoomBrowser";
 import {
     LINE_Seed_JP,
     JetBrains_Mono,
@@ -106,7 +107,7 @@ export default function RootLayout({
                         </Suspense>
                         <RouteEventTracker />
                         <main className="flex flex-col h-dvh w-full items-center">
-                            <Navigation root>{children}</Navigation>
+                            <Navigation root><RoomBrowser>{children}</RoomBrowser></Navigation>
                             <div className="text-xs w-full flex fixed opacity-50 justify-center md:justify-start bottom-3">
                                 <Footer />
                             </div>

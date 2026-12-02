@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { unstable_rethrow, usePathname, useRouter, useSelectedLayoutSegments } from "next/navigation";
+import { unstable_rethrow, useParams, usePathname, useRouter, useSelectedLayoutSegments } from "next/navigation";
 import posthog from "posthog-js";
 import Header from "@/components/layout/Header";
 import Sidebar from "@/components/layout/Sidebar";
@@ -89,14 +89,22 @@ function ViewerActions() {
 }
 
 export default function RoomBrowser({ children }: { children: ReactNode }) {
-    // The shared layout persists across feeds and room details. The leaf route
-    // groups identify full-screen pages even when their URLs are rewritten.
+    // The root layout now owns the shared browse chrome, keeping it mounted
+    // across feeds, profiles and room details without an extra route group.
     const [section, ...segments] = useSelectedLayoutSegments() ?? [];
-    if (segments.includes("(game)") || segments.includes("(editor)")) return children;
+    const params = useParams();
+    const handle = params?.username;
+    const link = params?.link;
+    const isFeed = section === "(browse)";
+    const isUserRoute = typeof handle === "string";
+    const isLegacyFullScreen = typeof handle === "string" && !handle.startsWith("@") &&
+        (link === "edit" || link === "offline" || link === "online");
+    if ((!isFeed && !isUserRoute) || isLegacyFullScreen ||
+        segments.includes("(game)") || segments.includes("(editor)")) return children;
 
     return (
         <RoomListViewerProvider>
-            <BrowseChrome isFeed={section === "(browse)"}>{children}</BrowseChrome>
+            <BrowseChrome isFeed={isFeed}>{children}</BrowseChrome>
         </RoomListViewerProvider>
     );
 }
