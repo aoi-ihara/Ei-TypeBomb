@@ -1,5 +1,10 @@
 @import "./slide-motion.css";
 
+/* Full-screen game and loading views opt out of the single site header. */
+[data-site-frame]:has([data-page-without-header]) > [data-navigation-header] {
+    display: none;
+}
+
 /* Keep the cursor in its own live layer rather than translating it with a
  * page snapshot. Its full-viewport box stays fixed while the spring moves. */
 html[data-etb-navigation] [data-slide-cursor] {

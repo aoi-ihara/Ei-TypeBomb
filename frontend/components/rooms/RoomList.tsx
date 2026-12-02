@@ -21,6 +21,7 @@ import Input from "@/components/ui/Input";
 import { View } from "@/type";
 import { getEditableRoomIds, selectRoomsForView } from "@/lib/room/list-view";
 import { useRoomListViewer } from "@/components/rooms/RoomListViewerProvider";
+import RoomBrowser from "@/components/layout/RoomBrowser";
 import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 import type { RoomListSelection } from "@/lib/room/list-return";
 
@@ -47,11 +48,13 @@ export default function RoomList(props: Props) {
     const navigation = useRoomNavigation();
     const selection = pathname ? navigation?.listReturn(pathname) : undefined;
     return (
-        <RoomListContent
-            key={props.initialView + ":" + (selection?.keyword ?? "")}
-            {...props}
-            returnSelection={selection}
-        />
+        <RoomBrowser feed signedIn={Boolean(props.currentUser)}>
+            <RoomListContent
+                key={props.initialView + ":" + (selection?.keyword ?? "")}
+                {...props}
+                returnSelection={selection}
+            />
+        </RoomBrowser>
     );
 }
 
@@ -227,7 +230,7 @@ function RoomListContent({
         "おすすめ";
 
     return (
-        <Shell showHeader={false} size="xlarge" title={viewTitle}>
+        <Shell size="xlarge" title={viewTitle}>
             <div className="flex w-full items-center justify-between gap-4">
                 <Input
                     value={keyword}

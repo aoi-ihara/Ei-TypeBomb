@@ -122,12 +122,13 @@ test("public feeds are ISR pages and never await personalized room list data", (
         path.join(__dirname, "../app/layout.tsx"),
         "utf8",
     );
-    const browser = readFileSync(path.join(__dirname, "../components/layout/RoomBrowser.tsx"), "utf8");
-    assert.match(browser, /<RoomListViewerProvider>/);
+    const frame = readFileSync(path.join(__dirname, "../components/layout/SiteFrame.tsx"), "utf8");
+    assert.match(frame, /<RoomListViewerProvider>/);
+    assert.match(client, /<RoomBrowser feed/);
     assert.match(client, /useRoomListViewer\(\)/);
     assert.match(client, /if \(deferViewer\) \{\s*ensureLoaded\(\);\s*\} else \{\s*reconcile\(/);
-    assert.match(layout, /<RoomBrowser>\{children\}<\/RoomBrowser>/);
-    assert.doesNotMatch(layout, /cookies\(|headers\(|getUser/);
+    assert.match(layout, /<SiteFrame>\{children\}<\/SiteFrame>/);
+    assert.doesNotMatch(layout + frame, /cookies\(|headers\(|getUser/);
     assert.match(provider, /fetch\("\/api\/room-list-viewer"/);
     assert.match(provider, /cache: "no-store"/);
     assert.match(provider, /requestRef\.current/);
@@ -365,13 +366,15 @@ test("room lists and details share the existing directional navigation and Shell
     const read = (file) => readFileSync(path.join(__dirname, "..", file), "utf8");
     const browser = read("components/layout/RoomBrowser.tsx");
     const list = read("components/rooms/RoomList.tsx");
+    const navigation = read("components/layout/RoomNavigation.tsx");
     const detail = read("components/rooms/detail/RoomPage.tsx");
     const shell = read("components/rooms/detail/RoomDetailShell.tsx");
     const card = read("components/rooms/RoomCard.tsx");
-    assert.match(browser, /isFeed && signedInItems\.some/);
-    assert.match(browser, /setBackHref\(listPath\)/);
+    assert.match(browser, /listBackPath\(pathname\)/);
+    assert.match(navigation, /kind === "list" && listPaths\.has\(entry.path\)\) this.lastListPath = entry.path/);
+    assert.match(navigation, /return this.lastListPath/);
     assert.match(list, /size="xlarge"/);
-    assert.match(detail, /<RoomDetailShell title=\{title\} roomId=\{result.id\}>/);
+    assert.match(detail, /<RoomBrowser signedIn=\{result.isSignedIn\}>\s*<RoomDetailShell title=\{title\} roomId=\{result.id\}>/);
     assert.match(shell, /size="xlarge"/);
     assert.match(shell, /back=\{backHref\}/);
     assert.match(card, /navigate\?\.\(\s*roomPath,\s+"push",\s+event\.preventDefault,\s+source \? \{ transition: "morph", source \}/);
@@ -381,7 +384,8 @@ test("room lists and details share the existing directional navigation and Shell
 
 test("editor links use a persistent root navigation across route groups", () => {
     const read = (file) => readFileSync(path.join(__dirname, "..", file), "utf8");
-    assert.match(read("app/layout.tsx"), /<Navigation root>\s*<RoomBrowser>\{children\}<\/RoomBrowser>\s*<\/Navigation>/);
+    assert.match(read("app/layout.tsx"), /<SiteFrame>\{children\}<\/SiteFrame>/);
+    assert.match(read("components/layout/SiteFrame.tsx"), /<Navigation root>[\s\S]+\{children\}[\s\S]+<\/Navigation>/);
     assert.match(read("components/rooms/detail/PlayRoom.tsx"), /href=\{getRoomPath\(room, "edit"\)\}\s+prefetch=\{false\}\s+navigation="push"\s+navigationScope="root"/);
     assert.match(read("components/ui/Button.tsx"), /useNavigation\(navigationScope\)/);
     assert.doesNotMatch(read("components/rooms/editor/EditorClient.tsx"), /animateAppear=\{true\}/);

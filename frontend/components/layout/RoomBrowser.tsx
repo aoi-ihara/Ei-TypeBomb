@@ -1,12 +1,12 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { unstable_rethrow, useParams, usePathname, useRouter, useSelectedLayoutSegments } from "next/navigation";
+import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import { unstable_rethrow, usePathname, useRouter } from "next/navigation";
 import posthog from "posthog-js";
-import Header from "@/components/layout/Header";
+import { HeaderActions } from "@/components/layout/SiteFrame";
 import Sidebar from "@/components/layout/Sidebar";
 import Navigation from "@/components/layout/Navigation";
-import { RoomListViewerProvider, useRoomListViewer } from "@/components/rooms/RoomListViewerProvider";
+import { useRoomListViewer } from "@/components/rooms/RoomListViewerProvider";
 import Button from "@/components/ui/Button";
 import Menu from "@/components/ui/Menu";
 import { identifyPostHogUser } from "@/lib/analytics/posthog-identity";
@@ -24,10 +24,10 @@ const getSidebarItems = (signedIn: boolean) =>
     }));
 const publicItems = getSidebarItems(false);
 const signedInItems = getSidebarItems(true);
-const RoomListBackContext = createContext("/");
 
 export function useRoomListBackHref() {
-    return useContext(RoomListBackContext);
+    const pathname = usePathname();
+    return useRoomNavigation()?.listBackPath(pathname) ?? "/";
 }
 
 function ViewerActions() {
@@ -88,51 +88,21 @@ function ViewerActions() {
     );
 }
 
-export default function RoomBrowser({ children }: { children: ReactNode }) {
-    // The root layout now owns the shared browse chrome, keeping it mounted
-    // across feeds, profiles and room details without an extra route group.
-    const [section, ...segments] = useSelectedLayoutSegments() ?? [];
-    const params = useParams();
-    const handle = params?.username;
-    const link = params?.link;
-    const isFeed = section === "(browse)";
-    const isUserRoute = typeof handle === "string";
-    const isLegacyFullScreen = typeof handle === "string" && !handle.startsWith("@") &&
-        (link === "edit" || link === "offline" || link === "online");
-    if ((!isFeed && !isUserRoute) || isLegacyFullScreen ||
-        segments.includes("(game)") || segments.includes("(editor)")) return children;
-
-    return (
-        <RoomListViewerProvider>
-            <BrowseChrome isFeed={isFeed}>{children}</BrowseChrome>
-        </RoomListViewerProvider>
-    );
-}
-
-function BrowseChrome({ children, isFeed }: { children: ReactNode; isFeed: boolean }) {
-    const pathname = usePathname();
-    const roomNavigation = useRoomNavigation();
-    const [backHref, setBackHref] = useState(() => roomNavigation?.listBackPath(pathname) ?? "/");
-    // Keep the last public-facing list URL across the shared browse layout.
-    // Rewritten feeds use the browser pathname, never their internal route.
-    const listPath = pathname?.replace(/\/+$/, "") || "/";
-    if (isFeed && signedInItems.some(({ href }) => href === listPath) && backHref !== listPath) {
-        setBackHref(listPath);
-    }
-    const { snapshot, signedInHint } = useRoomListViewer();
-    const signedIn = snapshot.status === "idle" ? signedInHint : Boolean(snapshot.currentUser);
+export default function RoomBrowser({ children, feed, signedIn }: {
+    children: ReactNode;
+    feed?: boolean;
+    signedIn?: boolean;
+}) {
+    const { snapshot, enterBrowse } = useRoomListViewer();
+    useLayoutEffect(enterBrowse, [enterBrowse]);
+    const hasViewer = snapshot.status === "idle" ? signedIn : Boolean(snapshot.currentUser);
 
     return (
         <>
-            <Header>{isFeed && <ViewerActions />}</Header>
-            {/* A room gate hides the rail without replacing the shared layout. */}
-            <div className="w-full [&:has([data-room-password-gate])_[data-sidebar-navigation]]:hidden">
-                <Sidebar items={signedIn ? signedInItems : publicItems}>
-                    <RoomListBackContext.Provider value={backHref}>
-                        <Navigation roomBrowse>{children}</Navigation>
-                    </RoomListBackContext.Provider>
-                </Sidebar>
-            </div>
+            {feed && <HeaderActions><ViewerActions /></HeaderActions>}
+            <Sidebar items={hasViewer ? signedInItems : publicItems}>
+                <Navigation roomBrowse>{children}</Navigation>
+            </Sidebar>
         </>
     );
 }

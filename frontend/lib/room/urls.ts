@@ -18,6 +18,7 @@ export type RoomAddress = {
 
 export type RoomSubroute = "edit" | "offline" | "online";
 export type RoomQuery = Record<string, string | string[] | undefined>;
+export type RoomRoute = { link: string; username: string | null; subroute: RoomSubroute | undefined };
 
 export function getRoomPath(room: RoomAddress, subroute?: RoomSubroute): `/${string}` {
     const prefix = room.ownerUsername && isUsername(room.ownerUsername)
@@ -39,24 +40,22 @@ export function withRoomQuery(path: string, query: RoomQuery): string {
     return search ? `${path}?${search}` : path;
 }
 
-export function parseRoomPath(pathname: string): {
-    link: string;
-    username: string | null;
-    subroute: RoomSubroute | undefined;
-} | null {
-    if (!pathname.startsWith("/")) return null;
-    let segments: string[];
-    try {
-        segments = pathname.replace(/\/$/, "").slice(1).split("/").map(decodeURIComponent);
-    } catch {
-        return null;
-    }
-    const namespaced = segments[0].startsWith("@");
-    const username = namespaced ? getProfileUsername(segments.shift()!) : null;
-    const [link, subroute, ...rest] = segments;
+export function parseRoomSegments(segments: string[]): RoomRoute | null {
+    const namespaced = segments[0]?.startsWith("@");
+    const username = namespaced ? getProfileUsername(segments[0]) : null;
+    const [link, subroute, ...rest] = namespaced ? segments.slice(1) : segments;
     if ((namespaced && !username) || !link || link.includes("/") || rest.length > 0) return null;
     if (subroute !== undefined && subroute !== "edit" && subroute !== "offline" && subroute !== "online") return null;
     return { link, username, subroute };
+}
+
+export function parseRoomPath(pathname: string): RoomRoute | null {
+    if (!pathname.startsWith("/")) return null;
+    try {
+        return parseRoomSegments(pathname.replace(/\/$/, "").slice(1).split("/").map(decodeURIComponent));
+    } catch {
+        return null;
+    }
 }
 
 export const getRoomSubroute = (pathname: string): RoomSubroute | undefined =>

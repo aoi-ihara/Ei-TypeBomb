@@ -9,7 +9,6 @@ export default function RoomDetailShell({ title, roomId, children }: { title: st
 
     return (
         <Shell
-            showHeader={false}
             title={title}
             className="grid lg:grid-cols-2 gap-4 px-4"
             back={backHref}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getRoomPageDataFromLink } from "@/lib/room/get";
 import { getRoomPath } from "@/lib/room/urls";
-import { readRoomParams, type RoomParams } from "./room-request";
+import type { RoomRoute } from "./urls";
 
 const DEFAULT_DESCRIPTION =
     "好きな単語リストで、友達と一緒にタイピングゲームをプレイしながら単語を覚えられるオンラインゲーム。";
@@ -23,9 +23,8 @@ export function roomMetadata(
     };
 }
 
-export async function generateMetadata({ params }: { params: Promise<RoomParams> }): Promise<Metadata> {
-    const { link, username } = readRoomParams(await params);
-    const result = await getRoomPageDataFromLink(link, username);
+export async function generateMetadata({ link, username }: RoomRoute): Promise<Metadata> {
+    const result = await getRoomPageDataFromLink(link, username ?? undefined);
 
     if (!result) return {};
     if (!result.room) return { robots: { index: false, follow: false } };
