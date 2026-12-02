@@ -2,8 +2,6 @@ import type { NextConfig } from "next";
 import { resolve } from "node:path";
 import { USERNAME_PATTERN } from "./lib/room/urls";
 
-const profileRoute = `/@:username(${USERNAME_PATTERN})/:path*`;
-const encodedProfileRoute = `/%40:username(${USERNAME_PATTERN})/:path*`;
 const internalProfileRoute = `/~profiles/:username(${USERNAME_PATTERN})/:path*`;
 
 const nextConfig: NextConfig = {
@@ -12,7 +10,7 @@ const nextConfig: NextConfig = {
     outputFileTracingIncludes: {
         "/api/mcp": ["./lib/room/ipadic/COPYING"],
         "/*/edit": ["./lib/room/ipadic/COPYING"],
-        "/~profiles/*/*/edit": ["./lib/room/ipadic/COPYING"],
+        "/*/*/edit": ["./lib/room/ipadic/COPYING"],
     },
     serverExternalPackages: ["oidc-provider", "pg"],
     // Runtime-neutral backend/shared modules are also bundled by the browser.
@@ -47,12 +45,6 @@ const nextConfig: NextConfig = {
     },
     async rewrites() {
         return {
-            // A separate route tree keeps aliases such as "edit" valid as
-            // room slugs under a profile and leaves legacy routes in place.
-            beforeFiles: [profileRoute, encodedProfileRoute].map((source) => ({
-                source,
-                destination: "/~profiles/:username/:path*",
-            })),
             afterFiles: [
                 {
                     source: "/ingest/static/:path*",

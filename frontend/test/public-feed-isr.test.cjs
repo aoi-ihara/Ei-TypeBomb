@@ -102,7 +102,7 @@ test("failed private DB lookups fail closed and are never CDN cached", async () 
 
 test("public feeds are ISR pages and never await personalized room list data", () => {
     for (const page of ["page.tsx", "latest/page.tsx"]) {
-        const pathToPage = path.join(__dirname, "../app/(room-navigation)/(browse)/", page);
+        const pathToPage = path.join(__dirname, "../app/(browse)/", page);
         const code = readFileSync(pathToPage, "utf8");
         assert.match(code, /export const dynamic = "force-static"/);
         assert.match(code, /export const revalidate = 3600/);
@@ -119,7 +119,7 @@ test("public feeds are ISR pages and never await personalized room list data", (
         "utf8",
     );
     const layout = readFileSync(
-        path.join(__dirname, "../app/(room-navigation)/layout.tsx"),
+        path.join(__dirname, "../app/layout.tsx"),
         "utf8",
     );
     const browser = readFileSync(path.join(__dirname, "../components/layout/RoomBrowser.tsx"), "utf8");
@@ -134,7 +134,7 @@ test("public feeds are ISR pages and never await personalized room list data", (
     assert.match(provider, /ownedRoomIds/);
 });
 
-test("room invalidation targets both route trees using App Router page paths", () => {
+test("room invalidation targets the unified canonical and legacy App Router pages", () => {
     const calls = [];
     const exports = {};
     const source = readFileSync(path.join(__dirname, "../lib/room/revalidate.ts"), "utf8");
@@ -153,7 +153,13 @@ test("room invalidation targets both route trees using App Router page paths", (
     exports.revalidateRoomContent();
     assert.deepEqual(calls.filter(([, type]) => !type).map(([url]) => url), ["/", "/latest", "/mine", "/saved"]);
     const pages = calls.filter(([, type]) => type === "page").map(([pattern]) => pattern);
-    assert.equal(new Set(pages).size, 9);
+    assert.deepEqual(pages.sort(), [
+        "/[username]",
+        "/[username]/[link]",
+        "/[username]/[link]/(editor)/edit",
+        "/[username]/[link]/(game)/offline",
+        "/[username]/[link]/(game)/online",
+    ].sort());
     for (const pattern of pages) {
         assert.ok(existsSync(path.join(__dirname, "../app", pattern.slice(1), "page.tsx")), pattern);
     }
@@ -166,7 +172,7 @@ test("cookie-bearing feed requests bypass guest ISR", () => {
     assert.match(proxy, /\/viewer-feed-internal/);
     assert.doesNotMatch(proxy, /\/_viewer-feed/);
     for (const page of ["page.tsx", "latest/page.tsx"]) {
-        const source = readFileSync(path.join(__dirname, "../app/(room-navigation)/(browse)/viewer-feed-internal", page), "utf8");
+        const source = readFileSync(path.join(__dirname, "../app/(browse)/viewer-feed-internal", page), "utf8");
         assert.match(source, /force-dynamic/);
         assert.match(source, /getRoomListData/);
         assert.doesNotMatch(source, /deferViewer/);
@@ -375,7 +381,7 @@ test("room lists and details share the existing directional navigation and Shell
 
 test("editor links use a persistent root navigation across route groups", () => {
     const read = (file) => readFileSync(path.join(__dirname, "..", file), "utf8");
-    assert.match(read("app/layout.tsx"), /<Navigation root>\{children\}<\/Navigation>/);
+    assert.match(read("app/layout.tsx"), /<Navigation root>\s*<RoomBrowser>\{children\}<\/RoomBrowser>\s*<\/Navigation>/);
     assert.match(read("components/rooms/detail/PlayRoom.tsx"), /href=\{getRoomPath\(room, "edit"\)\}\s+prefetch=\{false\}\s+navigation="push"\s+navigationScope="root"/);
     assert.match(read("components/ui/Button.tsx"), /useNavigation\(navigationScope\)/);
     assert.doesNotMatch(read("components/rooms/editor/EditorClient.tsx"), /animateAppear=\{true\}/);
