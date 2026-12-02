@@ -39,3 +39,12 @@ test("the shared game settings dialog is mounted only for guests", () => {
         assert.match(page, /<GameSettings\b/);
     }
 });
+
+test("offline browser fixture uses shared settings instead of removed initial props", () => {
+    const source = readFileSync(new URL("./browser/selection-fixture.tsx", import.meta.url), "utf8");
+    assert.match(source, /<UserSettingsProvider>\s*<OfflineClient\b/);
+    assert.doesNotMatch(source, /initialBackgroundMusic|initialSounDeffects/);
+    const server = readFileSync(new URL("./browser/selection-server.mjs", import.meta.url), "utf8");
+    assert.match(server, /path === "@\/lib\/db\/client"/);
+    assert.match(server, /guest fixture must not query settings/);
+});
