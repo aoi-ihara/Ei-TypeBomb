@@ -15,8 +15,8 @@ import {
 } from "./memory";
 
 // Product hypotheses. Turns count USER questions only, never BOT presentations.
-export const SHORT_RETRY_GAP = 2;
-export const CONFIRM_RETRY_GAP = 5;
+export const SHORT_RETRY_GAP = 3;
+export const CONFIRM_RETRY_GAP = 7;
 export const RETRY_WINDOW_WIDTH = 3;
 export const CYCLE_STRIDE = 2;
 export const REQUIRED_RETRY_SUCCESSES = 2;
@@ -24,7 +24,7 @@ export const BOT_LOOKAHEAD = 3;
 // Do not introduce more words while this many still need recall practice.
 export const MAX_ACTIVE_RELEARNING = 4;
 // A soft introduction quota: keep learning new cards without missing retry deadlines.
-export const INTRODUCTION_STRIDE = 6;
+export const INTRODUCTION_STRIDE = 4;
 
 // Product hypotheses to calibrate with retention outcomes.
 export const INITIAL_SUSPENSION_FAILURES = 4;
@@ -374,15 +374,16 @@ export const chooseNextUserItem = (
         modes?.[id] === "selection" || (!modes?.[id] && mode === "selection")
             ? hasRecognitionHistory(memories[id])
             : Boolean(memories[id]?.reviewCount);
-    // Active retries must not monopolize the entire session.
-    // Introduce a new card at a bounded cadence (at most one in six turns),
-    // even if difficult cards keep renewing their retry deadlines. The
-    // preselected retry stays queued and will be considered on the next turn.
-    // An expired suspension is never overwritten: its deadline and state
-    // must be preserved until the suspended item is actually presented.
-    if (pending.length > 0 &&
-        turn % INTRODUCTION_STRIDE === 0 &&
-        reason !== "suspension_due") {
+    const due = (id: string) => {
+        const at = getNextMemoryReviewAt(memories[id], modes?.[id] ?? mode);
+        return known(id) && at !== null && at <= now;
+    };
+    // Reserve a new-word slot every fourth turn when reviews compete.
+    // Never displace an expired suspension or a retry at its deadline.
+    if (turn % INTRODUCTION_STRIDE === 0 &&
+        reason !== "suspension_due" &&
+        (!eligible[0] || eligible[0].latestTurn > turn) &&
+        (pending.length > 0 || state.itemIds.some(due))) {
         const nextUnseen = state.cycleQueue.find(id =>
             !known(id) && !state.retries[id] && !isOnHold(state, id));
         if (nextUnseen) {
@@ -391,10 +392,6 @@ export const chooseNextUserItem = (
             if (observe) candidateOrder = [nextUnseen, ...candidateOrder];
         }
     }
-    const due = (id: string) => {
-        const at = getNextMemoryReviewAt(memories[id], modes?.[id] ?? mode);
-        return known(id) && at !== null && at <= now;
-    };
     // A word that has never demonstrated independent recall needs its first
     // *spaced* confirmation. Cycling it before that time repeatedly resets
     // the exposure interval, preventing its first anchor and keeping the

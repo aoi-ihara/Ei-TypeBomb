@@ -10,6 +10,7 @@ import {
     type ItemMemoryState,
 } from "../../lib/playground/memory";
 import {
+    SHORT_RETRY_GAP,
     chooseNextUserItem,
     createScheduler,
     recordRecognitionAnswer,
@@ -177,7 +178,7 @@ test("actual failures still require two confirmations; corrected answers advance
     const first = chooseNextUserItem(state, {}, () => 0.5, start)!;
     recordUserAnswer(state, evaluateRecall({ ...clean, success: false }), start);
     assert.equal(state.retries[first.itemId].successCount, 0);
-    assert.equal(state.retries[first.itemId].earliestTurn, state.turn + 2);
+    assert.equal(state.retries[first.itemId].earliestTurn, state.turn + SHORT_RETRY_GAP);
     let confirmations = 0;
     for (let i = 1; i <= 24; i++) {
         const now = start + i * 10_000;
@@ -213,7 +214,7 @@ test("hints, full reveals and actual failure still request retries", () => {
         const first = chooseNextUserItem(state, {}, () => 0.5, start)!;
         recordUserAnswer(state, evaluation, start);
         assert.equal(state.retries[first.itemId].successCount, 0);
-        assert.equal(state.retries[first.itemId].earliestTurn, state.turn + 2);
+        assert.equal(state.retries[first.itemId].earliestTurn, state.turn + SHORT_RETRY_GAP);
     }
 });
 

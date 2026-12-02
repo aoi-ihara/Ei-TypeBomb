@@ -395,16 +395,21 @@ test("recognition mistakes reuse typing's short retry and confirmation schedule"
     assert.equal(scheduler.recordRecognitionAnswer(state, first.itemId, true, stamp), true);
     assert.equal(state.userAnswered[first.itemId], 1);
     assert.equal(state.retries[first.itemId].reason, "failed_recall");
-    assert.equal(state.retries[first.itemId].earliestTurn, 3);
+    assert.equal(state.retries[first.itemId].earliestTurn, first.turn + scheduler.SHORT_RETRY_GAP);
 
-    const filler = scheduler.chooseNextUserItem(state, {}, () => 0.5, stamp + 1_000);
-    assert.notEqual(filler.itemId, first.itemId);
-    scheduler.recordRecognitionAnswer(state, filler.itemId, false, stamp + 1_000);
+    for (let offset = 1; offset < scheduler.SHORT_RETRY_GAP; offset++) {
+        const filler = scheduler.chooseNextUserItem(state, {}, () => 0.5, stamp + offset * 1_000);
+        assert.notEqual(filler.itemId, first.itemId);
+        scheduler.recordRecognitionAnswer(state, filler.itemId, false, stamp + offset * 1_000);
+    }
 
-    const retry = scheduler.chooseNextUserItem(state, {}, () => 0.5, stamp + 2_000);
+    // Mark the alternatives as known so the periodic introduction slot does not
+    // postpone this eligible retry.
+    const known = Object.fromEntries(state.itemIds.map(id => [id, { ...memory.createInitialMemory("u", "r", id), reviewCount: 1 }]));
+    const retry = scheduler.chooseNextUserItem(state, known, () => 0.5, stamp + scheduler.SHORT_RETRY_GAP * 1_000);
     assert.equal(retry.itemId, first.itemId);
     assert.equal(retry.reason, "retry");
-    scheduler.recordRecognitionAnswer(state, retry.itemId, false, stamp + 2_000);
+    scheduler.recordRecognitionAnswer(state, retry.itemId, false, stamp + scheduler.SHORT_RETRY_GAP * 1_000);
     assert.equal(state.retries[first.itemId].reason, "uncertain_recall");
     assert.equal(state.retries[first.itemId].successCount, 1);
 });
