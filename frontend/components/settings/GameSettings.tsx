@@ -21,7 +21,14 @@ type Props = {
     userSettingsError?: string | null;
 };
 
-export default function GameSettings({
+export default function GameSettings(props: Readonly<Props>) {
+    const { authStatus } = useUserSettings();
+    if (authStatus !== "guest") return null;
+
+    return <GuestGameSettings {...props} />;
+}
+
+function GuestGameSettings({
     backgroundMusic,
     soundEffects,
     readQuestion,
@@ -39,8 +46,6 @@ export default function GameSettings({
         null,
     );
     const [showSettings, setShowSettings] = useState(false);
-    const { authStatus } = useUserSettings();
-    const showGuestAudioSettings = authStatus === "guest";
 
     return (
         <div
@@ -66,17 +71,15 @@ export default function GameSettings({
                 open={showSettings}
                 onClose={() => setShowSettings(false)}
             >
-                {showGuestAudioSettings && (
-                    <div className="flex w-full items-center justify-between pl-3">
-                        <div data-cursor="text">BGM</div>
-                        <Toggle
-                            checked={backgroundMusic}
-                            onChange={onBackgroundMusicChange}
-                            disabled={userSettingsDisabled}
-                            ariaLabel="BGM"
-                        />
-                    </div>
-                )}
+                <div className="flex w-full items-center justify-between pl-3">
+                    <div data-cursor="text">BGM</div>
+                    <Toggle
+                        checked={backgroundMusic}
+                        onChange={onBackgroundMusicChange}
+                        disabled={userSettingsDisabled}
+                        ariaLabel="BGM"
+                    />
+                </div>
                 <div className="flex w-full items-center justify-between pl-3">
                     <div data-cursor="text">効果音</div>
                     <Toggle
@@ -86,7 +89,7 @@ export default function GameSettings({
                         ariaLabel="効果音"
                     />
                 </div>
-                {showGuestAudioSettings && onReadQuestionChange && readQuestion !== undefined && (
+                {onReadQuestionChange && readQuestion !== undefined && (
                     <div className="flex w-full items-center justify-between pl-3">
                         <div data-cursor="text">読み上げ（問題）</div>
                         <Toggle
@@ -97,7 +100,7 @@ export default function GameSettings({
                         />
                     </div>
                 )}
-                {showGuestAudioSettings && onReadAnswerChange && readAnswer !== undefined && (
+                {onReadAnswerChange && readAnswer !== undefined && (
                     <div className="flex w-full items-center justify-between pl-3">
                         <div data-cursor="text">読み上げ（解答）</div>
                         <Toggle

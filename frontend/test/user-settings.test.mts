@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { DEFAULT_USER_SETTINGS, resolveUserSettings, isCustomCursorActive } from "../lib/user-settings";
 
 test("missing settings use the database defaults", () => {
@@ -27,5 +28,14 @@ test("custom cursor is active only for enabled mouse input", () => {
     for (const pointerType of ["mouse", "touch", "pen", ""]) {
         assert.equal(isCustomCursorActive(false, pointerType), false);
         assert.equal(isCustomCursorActive(true, pointerType), pointerType === "mouse");
+    }
+});
+
+test("the shared game settings dialog is mounted only for guests", () => {
+    const source = readFileSync(new URL("../components/settings/GameSettings.tsx", import.meta.url), "utf8");
+    assert.match(source, /if \(authStatus !== "guest"\) return null;\s*return <GuestGameSettings \{\.\.\.props\} \/>;/);
+    for (const mode of ["online", "offline"]) {
+        const page = readFileSync(new URL(`../app/(game)/[link]/${mode}/Client.tsx`, import.meta.url), "utf8");
+        assert.match(page, /<GameSettings\b/);
     }
 });
