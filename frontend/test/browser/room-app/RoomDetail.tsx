@@ -1,3 +1,4 @@
+import RoomBrowser from "@/components/layout/RoomBrowser";
 import RoomDetailShell from "@/components/rooms/detail/RoomDetailShell";
 import { fixtureRoomAddress } from "./room-address";
 import Button from "@/components/ui/Button";
@@ -9,18 +10,20 @@ export default async function Detail({ params }: { params: Promise<{ link: strin
     const room = fixtureRoomAddress(link);
     const length = link === "room-0" ? 2 : 180;
     return (
-        <RoomDetailShell title={link} roomId={link}>
-            {link === "room-0" && <RoomShareActions roomPath={getRoomPath(room)} roomId={link} />}
-            <div className="col-span-full flex flex-col gap-2" data-detail-words>
-                {Array.from({ length }, (_, i) => (
-                    <div key={i} className="flex h-8 items-center bg-(--color-background-secondary)">
-                        Word {i}
-                    </div>
-                ))}
-            </div>
-            <Button href={getRoomPath(room, "edit")} prefetch={false} navigation="push" navigationScope="root">
-                Edit detail
-            </Button>
-        </RoomDetailShell>
+        <RoomBrowser>
+            <RoomDetailShell title={link} roomId={link}>
+                {link === "room-0" && <RoomShareActions roomPath={getRoomPath(room)} roomId={link} />}
+                <div className="col-span-full flex flex-col gap-2" data-detail-words>
+                    {Array.from({ length }, (_, i) => (
+                        <div key={i} className="flex h-8 items-center bg-(--color-background-secondary)">
+                            Word {i}
+                        </div>
+                    ))}
+                </div>
+                <Button href={getRoomPath(room, "edit")} prefetch={false} navigation="push" navigationScope="root">
+                    Edit detail
+                </Button>
+            </RoomDetailShell>
+        </RoomBrowser>
     );
 }

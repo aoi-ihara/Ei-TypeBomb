@@ -7,20 +7,19 @@ import RoomShareActions from "./RoomShareActions";
 import { getTypingAnswer } from "@/lib/answer-mode";
 import { getProfilePath, getRoomPath, withRoomQuery } from "@/lib/room/urls";
 import Link from "next/link";
+import RoomBrowser from "@/components/layout/RoomBrowser";
 import Shell from "@/components/layout/Shell";
 import RoomPasswordGate from "./RoomPasswordGate";
-import RoomViewerHint from "./RoomViewerHint";
-import { readRoomRequest, type RoomPageProps } from "@/lib/room/room-request";
+import type { RoomRequest } from "@/lib/room/user-route";
 
-export default async function RoomPage(props: RoomPageProps) {
-    const { link, username, query } = await readRoomRequest(props);
-    const result = await getRoomPageDataFromLink(link, username);
+export default async function RoomPage({ link, username, query }: RoomRequest) {
+    const result = await getRoomPageDataFromLink(link, username ?? undefined);
     if (!result) notFound();
 
     if (result.requiresPassword && !result.authorized) {
         return (
-            <div data-room-password-gate>
-                <Shell title="パスワードを入力" size="medium" animateAppear showHeader={false}>
+            <div className="w-full" data-room-password-gate>
+                <Shell title="パスワードを入力" size="medium" animateAppear>
                     <RoomPasswordGate roomId={result.id} />
                 </Shell>
             </div>
@@ -42,8 +41,7 @@ export default async function RoomPage(props: RoomPageProps) {
     );
 
     return (
-        <>
-            <RoomViewerHint signedIn={result.isSignedIn} />
+        <RoomBrowser signedIn={result.isSignedIn}>
             <RoomDetailShell title={title} roomId={result.id}>
                 <section className="w-full flex-col flex gap-4">
                     <div className="flex w-full p-4 flex-col gap-4 rounded-lg bg-(--color-background-secondary)">
@@ -149,6 +147,6 @@ export default async function RoomPage(props: RoomPageProps) {
                     )}
                 </section>
             </RoomDetailShell>
-        </>
+        </RoomBrowser>
     );
 }

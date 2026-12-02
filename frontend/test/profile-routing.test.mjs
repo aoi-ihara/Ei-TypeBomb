@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
+import { chromium, expect } from "@playwright/test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 
 const owner = "10000000-0000-4000-8000-000000000001";
@@ -40,9 +41,13 @@ const rooms = [
     room(4, "no-profile", "Legacy Fixture", "public", noProfileOwner),
     room(5, "edit", "Room Named Edit"),
     room(6, "only-other", "Other User Fixture", "public", otherOwner),
+    room(7, "offline", "Room Named Offline"),
+    room(8, "online", "Room Named Online"),
+    room(9, "legacy%40link", "Room With A Literal Percent", "public", noProfileOwner),
 ];
 
 const requestLog = [];
+const production = process.env.ETB_PROFILE_ROUTING_PRODUCTION === "1";
 let db;
 let next;
 let testWorkspace;
@@ -115,7 +120,10 @@ async function copyTestApp() {
     await Promise.all([
         ...entries.map((entry) => cp(join(frontend, entry), join(app, entry), { recursive: true })),
         cp(join(frontend, "../backend/shared"), join(testWorkspace, "backend/shared"), { recursive: true }),
-        symlink(join(frontend, "node_modules"), join(app, "node_modules"), "dir"),
+        // Turbopack requires dependencies to resolve inside its workspace.
+        production
+            ? cp(join(frontend, "node_modules"), join(app, "node_modules"), { recursive: true, verbatimSymlinks: true })
+            : symlink(join(frontend, "node_modules"), join(app, "node_modules"), "dir"),
     ]);
     return app;
 }
@@ -157,10 +165,18 @@ before(async () => {
     await once(db, "listening");
     const app = await copyTestApp();
     const fontFixture = join(testWorkspace, "fonts.cjs");
-    await writeFile(fontFixture, `module.exports = new Proxy({}, {
-        get: () => '@font-face { font-family: Fixture; src: url(https://example.invalid/fixture.woff2); }'
-    });`);
-    next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", "0"], {
+    const fonts = [
+        ["LINE+Seed+JP", "400;700;800"],
+        ["JetBrains+Mono", "400;700"],
+        ["Noto+Serif", "100..900"],
+        ["Noto+Serif+JP", "200..900"],
+    ];
+    const fontResponses = Object.fromEntries(fonts.map(([family, weights]) => [
+        `https://fonts.googleapis.com/css2?family=${family}:wght@${weights}&display=swap`,
+        `@font-face { font-family: '${family.replaceAll("+", " ")}'; src: local('Arial'); }`,
+    ]));
+    await writeFile(fontFixture, "module.exports = " + JSON.stringify(fontResponses));
+    const nextOptions = {
         cwd: app,
         env: {
             ...process.env,
@@ -169,6 +185,9 @@ before(async () => {
             NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fontFixture,
             NEXT_PUBLIC_BETA_ENVIRONMENT: "false",
             NEXT_PUBLIC_JOIN_LINK: "https://etb.test",
+            NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "",
+            NEXT_PUBLIC_POSTHOG_KEY: "",
+            ETB_CLUSTER_CONFIG: "",
             NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${db.address().port}`,
             NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-anon",
             SUPABASE_SERVICE_ROLE_KEY: "fixture-service",
@@ -177,8 +196,21 @@ before(async () => {
             JWT_KEY_ID: keyId,
             JWT_PUBLIC_KEY: JSON.stringify(await exportJWK(publicKey)),
         },
-    });
-    for (const stream of [next.stdout, next.stderr]) stream.on("data", (chunk) => { nextOutput += chunk; });
+    };
+    function runNext(args) {
+        const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", ...args], nextOptions);
+        for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { nextOutput += chunk; });
+        return child;
+    }
+    if (production) {
+        next = runNext(["build"]);
+        const [code] = await once(next, "close");
+        assert.equal(code, 0, nextOutput);
+    }
+    next = runNext([
+        ...(production ? ["start"] : ["dev", "--webpack"]),
+        "--hostname", "127.0.0.1", "--port", "0",
+    ]);
     for (let attempt = 0; attempt < 200; attempt++) {
         origin = nextOutput.match(/Local:\s+(http:\/\/127\.0\.0\.1:\d+)/)?.[1];
         if (origin && nextOutput.includes("Ready")) return;
@@ -186,7 +218,7 @@ before(async () => {
         await delay(100);
     }
     throw new Error("Next.js failed to start\n" + nextOutput);
-}, { timeout: 30_000 });
+}, { timeout: production ? 240_000 : 30_000 });
 
 after(async () => {
     if (next && next.exitCode === null) {
@@ -206,10 +238,17 @@ async function get(path, cookie) {
     }).catch((cause) => { throw new Error(nextOutput, { cause }); });
     const body = await response.text();
     assert.ok(response.status < 500, nextOutput);
-    return { status: response.status, location: response.headers.get("location"), body };
+    return { status: response.status, location: response.headers.get("location"), headers: response.headers, body };
+}
+
+function assertChrome(body, { sidebar }) {
+    const html = body.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
+    assert.equal((html.match(/<header\b[^>]*data-navigation-header/g) ?? []).length, 1);
+    assert.equal((html.match(/<nav\b[^>]*data-sidebar-navigation/g) ?? []).length, Number(sidebar));
 }
 
 test("a guest sees the profile and exclusively its public rooms", async () => {
+    const requestStart = requestLog.length;
     const { status, body } = await get("/@test_user.name");
     assert.equal(status, 200);
     for (const text of ["Profile Owner", "@test_user.name", "Public biography", "Public Study Room"]) {
@@ -217,11 +256,17 @@ test("a guest sees the profile and exclusively its public rooms", async () => {
     }
     assert.match(body, /href="\/@test_user\.name\/study-room"/);
     assert.doesNotMatch(body, /Unlisted Fixture|Private Fixture|Other User Fixture|Legacy Fixture/);
-    const profileQueries = requestLog.filter(({ pathname }) => pathname.endsWith("_user_profiles"));
+    assertChrome(body, { sidebar: true });
+    const profileQueries = requestLog.slice(requestStart).filter(({ pathname, params }) =>
+        pathname.endsWith("_user_profiles") && params.get("username") === "eq.test_user.name",
+    );
     assert.equal(profileQueries.length, 1, "metadata and page share the profile lookup");
     assert.equal(profileQueries[0].authorization, "Bearer fixture-anon");
     assert.ok(requestLog.some(({ params }) => params.get("visibility") === "eq.public" && params.get("user_id") === "eq." + owner));
-    assert.equal((await get("/%40test_user.name")).status, 200);
+    const encoded = await get("/%40test_user.name");
+    assert.equal(encoded.status, 200);
+    assert.match(encoded.body, /<h1\b[^>]*>Profile Owner<\/h1>/);
+    assertChrome(encoded.body, { sidebar: true });
     for (const handle of ["missing.user", "Test_user.name", "_invalid", "ab"]) {
         assert.equal((await get("/@" + handle)).status, 404);
     }
@@ -232,18 +277,36 @@ test("rooms validate the owner and allow a slug that matches an existing subrout
     assert.equal(status, 200);
     assert.match(body, /href="\/@test_user\.name"[^>]*>Profile Owner/);
     assert.match(body, /data-sidebar-navigation/);
+    assertChrome(body, { sidebar: true });
     assert.match(body, /rel="canonical" href="https:\/\/etb\.test\/@test_user\.name\/study-room"/);
     assert.equal((await get("/@other.user/study-room")).status, 404);
     assert.equal((await get("/@test_user.name/no-profile")).status, 404);
     assert.equal((await get("/@test_user.name/missing-room")).status, 404);
     assert.equal((await get("/missing-room")).status, 404);
-    assert.match((await get("/@test_user.name/edit")).body, /Room Named Edit/);
+    for (const [slug, title] of [["edit", "Edit"], ["offline", "Offline"], ["online", "Online"]]) {
+        for (const prefix of ["/@", "/%40"]) {
+            const match = await get(prefix + "test_user.name/" + slug);
+            assert.equal(match.status, 200);
+            assert.match(match.body, new RegExp("Room Named " + title));
+            assertChrome(match.body, { sidebar: true });
+        }
+    }
     assert.equal((await get("/sign-in")).status, 200);
     assert.equal((await get("/account")).location, "/sign-in");
-    assert.match((await get("/latest")).body, /href="\/@test_user\.name\/study-room"/);
+    const guestFeed = await get("/latest");
+    assert.match(guestFeed.body, /href="\/@test_user\.name\/study-room"/);
+    assertChrome(guestFeed.body, { sidebar: true });
+    assert.doesNotMatch(guestFeed.body, /href="\/mine"/);
     const signedInFeed = await get("/latest", ownerCookie);
     assert.equal(signedInFeed.status, 200);
     assert.match(signedInFeed.body, /href="\/@test_user\.name\/study-room"/);
+    assertChrome(signedInFeed.body, { sidebar: true });
+    assert.match(signedInFeed.body, /href="\/mine"/);
+    if (production) {
+        assert.match(guestFeed.headers.get("cache-control"), /s-maxage=3600/);
+        assert.match(signedInFeed.headers.get("cache-control"), /no-store/);
+        assert.match((await get("/latest")).headers.get("x-nextjs-cache"), /HIT/);
+    }
 });
 
 test("legacy links follow profile renames and preserve query values and UUID aliases", async () => {
@@ -254,6 +317,11 @@ test("legacy links follow profile renames and preserve query values and UUID ali
         assert.equal(response.location, path);
     }
     assert.equal((await get("/no-profile?key=a")).status, 200);
+    const escaped = await get("/legacy%2540link");
+    assert.equal(escaped.status, 200);
+    assert.match(escaped.body, /<h1\b[^>]*>Room With A Literal Percent<\/h1>/);
+    assert.match(escaped.body, /rel="canonical" href="https:\/\/etb\.test\/legacy%2540link"/);
+    assert.equal((await get("/legacy%40link")).status, 404);
 
     const internal = await get("/~profiles/test_user.name/study-room?key=1");
     assert.equal(internal.status, 307);
@@ -268,6 +336,9 @@ test("legacy links follow profile renames and preserve query values and UUID ali
     try {
         assert.equal((await get("/study-room")).location, "/@renamed.user/study-room");
         assert.equal((await get("/@test_user.name/study-room")).status, 404);
+        assert.equal((await get("/@test_user.name")).status, 404);
+        assert.equal((await get("/@renamed.user")).status, 200);
+        assert.equal((await get("/@renamed.user/study-room")).status, 200);
     } finally {
         profiles[0].username = "test_user.name";
     }
@@ -278,8 +349,11 @@ test("a private legacy URL shows the existing gate before revealing a canonical 
     assert.equal(gate.status, 200);
     assert.equal(gate.location, null);
     assert.match(gate.body, /data-room-password-gate/);
+    assertChrome(gate.body, { sidebar: false });
     assert.doesNotMatch(gate.body, /@test_user\.name|Private Fixture/);
-    assert.match((await get("/@test_user.name/password-room")).body, /data-room-password-gate/);
+    const canonicalGate = await get("/@test_user.name/password-room");
+    assert.match(canonicalGate.body, /data-room-password-gate/);
+    assertChrome(canonicalGate.body, { sidebar: false });
     assert.equal((await get("/@other.user/password-room")).status, 404);
     assert.equal((await get("/password-room?key=1", privatePlayCookie)).location, "/@test_user.name/password-room?key=1");
     assert.match((await get("/@test_user.name/password-room", privatePlayCookie)).body, /Private Fixture/);
@@ -291,10 +365,12 @@ test("edit and play subroutes enforce their existing authorization and preserve 
     assert.equal((await get("/@test_user.name/study-room/edit", otherCookie)).status, 404);
     assert.equal((await get("/@other.user/study-room/edit", ownerCookie)).status, 404);
     assert.equal((await get("/study-room/edit?view=cards", ownerCookie)).location, "/@test_user.name/study-room/edit?view=cards");
+    assert.equal((await get("/" + publicRoom.id + "/edit?view=cards", ownerCookie)).location, "/@test_user.name/study-room/edit?view=cards");
     const editor = await get("/@test_user.name/study-room/edit", ownerCookie);
     assert.equal(editor.status, 200);
     assert.match(editor.body, /data-room-editor/);
     assert.doesNotMatch(editor.body, /data-sidebar-navigation/);
+    assertChrome(editor.body, { sidebar: false });
     assert.equal((await get("/%40test_user.name/study-room/edit", ownerCookie)).status, 200);
 
     assert.equal((await get("/password-room/offline?source=test")).location, "/password-room?source=test");
@@ -303,11 +379,120 @@ test("edit and play subroutes enforce their existing authorization and preserve 
         const query = "?answerMode=typing&source=test";
         const target = "/@test_user.name/study-room/" + mode + query;
         assert.equal((await get("/study-room/" + mode + query, playCookie)).location, target);
+        assert.equal((await get("/" + publicRoom.id + "/" + mode + query, playCookie)).location, target);
         const game = await get(target, playCookie);
         assert.equal(game.status, 200);
         assert.doesNotMatch(game.body, /data-sidebar-navigation/);
+        assert.match(game.body, /data-page-without-header/);
         assert.equal((await get(target.replace("/@", "/%40"), playCookie)).status, 200);
         assert.equal((await get("/@other.user/study-room/" + mode, playCookie)).status, 404);
         assert.equal((await get(target, privatePlayCookie)).location, "/@test_user.name/study-room" + query);
+    }
+});
+
+test("not-found pages have one header and no sidebar on direct requests or client history", { timeout: 90_000 }, async () => {
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage();
+        const header = page.locator("[data-navigation-header]");
+        const sidebar = page.locator("[data-sidebar-navigation]");
+        const cursor = page.locator("[data-slide-cursor]");
+        async function expectNotFound() {
+            await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();
+            await expect(header).toHaveCount(1);
+            await expect(header).toBeVisible();
+            await expect(sidebar).toHaveCount(0);
+        }
+        for (const path of [
+            "/@missing.user",
+            "/%40test_user.name/missing-room",
+            "/@other.user/study-room",
+            "/does/not/exist/here",
+        ]) {
+            const response = await page.goto(origin + path);
+            assert.equal(response.status(), 404, path);
+            await expectNotFound();
+        }
+
+        if (production) {
+            const roomPath = "/@test_user.name/study-room";
+            const prefetched = page.waitForResponse(response =>
+                decodeURI(new URL(response.url()).pathname) === roomPath &&
+                response.request().headers().rsc === "1",
+            );
+            await page.goto(origin + "/latest");
+            assert.ok((await prefetched).ok());
+            await page.locator(`.room-card-link[href="${roomPath}"]`).click();
+            await expect(page.getByRole("heading", { name: "Public Study Room", exact: true })).toBeVisible();
+            await expect(sidebar).toBeVisible();
+        }
+
+        await page.goto(origin + "/%40test_user.name/study-room");
+        await expect(sidebar).toBeVisible();
+        await header.evaluate(element => element.setAttribute("data-test-persistent-header", "true"));
+        await expect(cursor).toHaveCount(1);
+        await cursor.evaluate(element => element.setAttribute("data-test-persistent-cursor", "true"));
+        profiles[0].username = "renamed.user";
+        await page.getByRole("link", { name: "Profile Owner", exact: true }).click();
+        await expect(page).toHaveURL(origin + "/@test_user.name");
+        await expectNotFound();
+        await expect(header).toHaveAttribute("data-test-persistent-header", "true");
+        await expect(cursor).toHaveAttribute("data-test-persistent-cursor", "true");
+
+        profiles[0].username = "test_user.name";
+        await page.goBack();
+        await expect(page).toHaveURL(origin + "/%40test_user.name/study-room");
+        await expect(page.getByRole("heading", { name: "Public Study Room", exact: true })).toBeVisible();
+        await expect(sidebar).toBeVisible();
+        await expect(header).toHaveAttribute("data-test-persistent-header", "true");
+
+        profiles[0].username = "renamed.user";
+        await page.goForward();
+        await expectNotFound();
+        await page.getByRole("button", { name: "ホームに戻る", exact: true }).click();
+        await expect(page).toHaveURL(origin + "/");
+        await expect(sidebar).toBeVisible();
+        await expect(header).toHaveCount(1);
+        await expect(header).toHaveAttribute("data-test-persistent-header", "true");
+    } finally {
+        profiles[0].username = "test_user.name";
+        await browser.close();
+    }
+});
+
+test("password, editor and game screens keep their standalone layouts", { timeout: 60_000 }, async () => {
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage();
+        const header = page.locator("[data-navigation-header]");
+        const sidebar = page.locator("[data-sidebar-navigation]");
+        const roomPath = origin + "/@test_user.name/";
+
+        await page.goto(roomPath + "password-room");
+        await expect(page.locator("[data-room-password-gate]")).toBeVisible();
+        await expect(header).toHaveCount(1);
+        await expect(header).toBeVisible();
+        await expect(sidebar).toHaveCount(0);
+
+        const cookie = (pair) => {
+            const [name, value] = pair.split("=");
+            return { name, value, url: origin };
+        };
+        await page.context().addCookies([cookie(ownerCookie), cookie(playCookie)]);
+        await page.goto(roomPath + "study-room/edit");
+        await expect(page.locator("[data-room-editor]")).toBeVisible();
+        await expect(header).toHaveCount(1);
+        await expect(header).toBeVisible();
+        await expect(sidebar).toHaveCount(0);
+
+        for (const mode of ["offline", "online"]) {
+            const response = await page.goto(roomPath + "study-room/" + mode);
+            assert.equal(response.status(), 200);
+            await expect(page.locator("[data-page-without-header]")).toHaveCount(1);
+            await expect(header).toBeHidden();
+            await expect(sidebar).toHaveCount(0);
+        }
+    } finally {
+        await browser.close();
     }
 });

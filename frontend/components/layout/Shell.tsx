@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import ProgressSignal from "./ProgressSignal";
 import { useRouter } from "next/navigation";
 import Button from "../ui/Button";
-import Header from "./Header";
 import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 
 /** Register a custom back control with its containing Shell. */
@@ -23,7 +22,6 @@ type ShellProps = {
     backLink?: string;
     back?: string;
     onBackClicked?: () => void;
-    showHeader?: boolean;
     morphTarget?: boolean | string;
     roomEditor?: boolean;
 };
@@ -39,7 +37,6 @@ export default function Shell({
     backLink,
     back,
     onBackClicked,
-    showHeader = true,
     morphTarget = false,
     roomEditor = false,
 }: ShellProps) {
@@ -71,21 +68,19 @@ export default function Shell({
         return () => document.removeEventListener("keydown", onKeyDown);
     }, []);
 
-    if (loading) return <ProgressSignal />;
+    if (loading) return <span hidden data-page-without-header><ProgressSignal /></span>;
 
     const sizeClass = size === "small" ? "max-w-xs" : size === "medium"
         ? "max-w-md" : size === "large" ? "max-w-2xl" : "max-w-4xl";
 
     return (
-        <>
-            {showHeader && <Header />}
-            <div ref={shellRef} data-shell-root className="flex flex-col items-center w-full" data-room-editor={roomEditor ? "" : undefined}>
-                <div
-                    ref={morphRef}
-                    data-room-detail={typeof morphTarget === "string" ? "" : undefined}
-                    data-navigation-morph-target={typeof morphTarget === "string" ? morphTarget : morphTarget ? "" : undefined}
-                    className={morphTarget ? `flex w-full flex-col items-center ${sizeClass}` : "contents"}
-                >
+        <div ref={shellRef} data-shell-root className="flex flex-col items-center w-full" data-room-editor={roomEditor ? "" : undefined}>
+            <div
+                ref={morphRef}
+                data-room-detail={typeof morphTarget === "string" ? "" : undefined}
+                data-navigation-morph-target={typeof morphTarget === "string" ? morphTarget : morphTarget ? "" : undefined}
+                className={morphTarget ? `flex w-full flex-col items-center ${sizeClass}` : "contents"}
+            >
                 {title && (
                     <div
                         className={`relative mb-8 flex items-center ${(showBackButton || backHref) && "max-w-[calc(100vw-32px)]"} px-8`}
@@ -128,9 +123,8 @@ export default function Shell({
                 >
                     {children}
                 </div>
-                </div>
-                {morphTarget && <div className="w-full h-[50vh] shrink-0" aria-hidden="true" />}
             </div>
-        </>
+            {morphTarget && <div className="w-full h-[50vh] shrink-0" aria-hidden="true" />}
+        </div>
     );
 }

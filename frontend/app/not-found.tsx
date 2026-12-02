@@ -1,5 +1,5 @@
-import BlinkText from "@/app/NotFoundClient";
+import NotFoundClient from "./NotFoundClient";
 
-export default function Loading() {
-    return <BlinkText />;
+export default function NotFound() {
+    return <NotFoundClient />;
 }

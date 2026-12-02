@@ -3,7 +3,7 @@ import { getRoomRouteFromLink } from "@/lib/room/route-data";
 import { getAuthToken, isRoomAuthorized } from "@/lib/room/auth";
 import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
 import { getRoomPath, withRoomQuery, type RoomSubroute } from "@/lib/room/urls";
-import type { RoomRequest } from "./room-request";
+import type { RoomRequest } from "./user-route";
 
 export async function requirePlaygroundRoute(
     { link, username, query }: RoomRequest,

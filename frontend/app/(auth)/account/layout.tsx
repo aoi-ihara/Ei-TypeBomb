@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import Header from "@/components/layout/Header";
 import Navigation from "@/components/layout/Navigation";
 import Sidebar, { type SidebarItem } from "@/components/layout/Sidebar";
 import AccountSignOut from "@/components/account/settings/AccountSignOut";
@@ -15,11 +14,8 @@ export default async function Layout({ children }: { children: ReactNode }) {
     const user = await requireAccountUser();
 
     return (
-        <>
-            <Header />
-            <Sidebar items={items} actions={<AccountSignOut user={user} />}>
-                <Navigation>{children}</Navigation>
-            </Sidebar>
-        </>
+        <Sidebar items={items} actions={<AccountSignOut user={user} />}>
+            <Navigation>{children}</Navigation>
+        </Sidebar>
     );
 }

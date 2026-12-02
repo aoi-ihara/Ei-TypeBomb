@@ -1,12 +1,12 @@
 import { notFound, redirect } from "next/navigation";
 import { getRoomForEditFromLink } from "@/lib/room/get";
 import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
-import { getRoomPath, withRoomQuery } from "@/lib/room/urls";
-import { readRoomParams, readRoomRequest, type RoomPageProps } from "@/lib/room/room-request";
+import { getRoomPath, withRoomQuery, type RoomRoute } from "@/lib/room/urls";
+import type { RoomRequest } from "@/lib/room/user-route";
 import { roomMetadata } from "@/lib/room/room-metadata";
 import EditorClient from "./EditorClient";
 
-async function getEditorRoom(link: string, username?: string) {
+async function getEditorRoom(link: string, username: string | null) {
     const room = await getRoomForEditFromLink(link);
     if (!room?.userId) notFound();
     const profile = await getRoomOwnerProfile(room.userId);
@@ -14,13 +14,11 @@ async function getEditorRoom(link: string, username?: string) {
     return { ...room, ownerUsername: profile?.username };
 }
 
-export async function generateMetadata({ params }: Pick<RoomPageProps, "params">) {
-    const { link, username } = readRoomParams(await params);
+export async function generateMetadata({ link, username }: RoomRoute) {
     return roomMetadata(await getEditorRoom(link, username));
 }
 
-export default async function Page(props: RoomPageProps) {
-    const { link, username, query } = await readRoomRequest(props);
+export default async function Page({ link, username, query }: RoomRequest) {
     const room = await getEditorRoom(link, username);
     const canonicalPath = getRoomPath(room, "edit");
     if (canonicalPath !== getRoomPath({ ...room, link, ownerUsername: username }, "edit")) {

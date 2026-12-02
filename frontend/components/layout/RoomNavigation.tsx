@@ -1,6 +1,7 @@
 "use client";
 
 import { getRoomSubroute } from "@/lib/room/urls";
+import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 
 import { Component, createContext, useContext, type ReactNode, type RefObject } from "react";
 import { capturePageMorph, type PageMorph } from "./page-morph";
@@ -39,7 +40,7 @@ type Visual =
 type Commit = { request: Request; visual?: Visual };
 
 const historyKey = "etbRoomEntry";
-const listPaths = new Set(["/", "/latest", "/mine", "/saved"]);
+const listPaths = new Set(getRoomListNavigationItems(true).map(({ url }) => url));
 const normalize = (path: string) => path.replace(/\/+$/, "") || "/";
 const isEditor = (path: string) => getRoomSubroute(path) === "edit";
 
@@ -64,6 +65,7 @@ function morphTarget(root: HTMLElement, key?: string) {
 export default class RoomNavigation extends Component<Props> {
     private entries = new Map<string, Entry>();
     private current?: Entry;
+    private lastListPath = "/";
     private request?: Request;
     private waiting?: Commit;
     private disposeAnimation?: () => void;
@@ -105,6 +107,7 @@ export default class RoomNavigation extends Component<Props> {
         entry.kind = kind;
         entry.roomKey = detail?.dataset.navigationMorphTarget;
         if (kind === "list") entry.returnSelection = request?.selection;
+        if (kind === "list" && listPaths.has(entry.path)) this.lastListPath = entry.path;
         this.current = entry;
         // App Router keeps its own state on the entry. The browser must leave
         // scroll restoration for room entries to the commit below.
@@ -132,6 +135,7 @@ export default class RoomNavigation extends Component<Props> {
         for (let previous = entry; previous?.kind; previous = previous.previous) {
             if (previous.kind === "list") return previous.path;
         }
+        return this.lastListPath;
     };
 
     private clearVisual() {
