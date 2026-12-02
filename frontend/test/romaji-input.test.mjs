@@ -603,3 +603,23 @@ test("spectators canonicalize an older client's Latin prefix without consuming p
     assert.deepEqual(decodeKanaProgress("aちゃ", "AT"), { committed: "a", composing: "T" });
     assert.deepEqual(decodeKanaProgress("aちゃ", "x"), { committed: "", composing: "x" });
 });
+
+test("thi and the support combined kana in normal and editable input", () => {
+    for (const [kana, roman] of [["てぃ", "thi"], ["てぇ", "the"]]) {
+        assert.deepEqual(type(kana, roman), { committed: kana, composing: "" });
+        let cells = ["", ""];
+        let composing = "";
+        for (const key of roman) {
+            assert.equal(shouldIgnoreIncorrectHintKey(kana, 0, composing, key, 2), false);
+            const result = editKanaCell(kana, cells, 0, composing, key);
+            assert.equal(result.accepted, true);
+            cells = result.cells;
+            composing = result.composing;
+        }
+        assert.deepEqual(cells, Array.from(kana));
+        assert.equal(composing, "");
+        assert.equal(kanaCompositionLayout(kana, 0, "th", 2).hintRoman, roman);
+    }
+    assert.deepEqual(type("て", "te"), { committed: "て", composing: "" });
+    assert.deepEqual(type("ち", "ti"), { committed: "ち", composing: "" });
+});
