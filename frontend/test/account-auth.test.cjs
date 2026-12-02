@@ -260,7 +260,8 @@ test("settings link to password recovery and the reset page checks recovery stat
 });
 
 test("account layout preserves apps, security, sign-out and protected nested settings", () => {
-    const page = readAccountRoute("page.tsx");
+    const page = readAccountRoute("apps/page.tsx");
+    const entry = readAccountRoute("page.tsx");
     const layout = readAccountRoute("layout.tsx");
     const security = readAccountRoute("security/page.tsx");
     const accountPage = readAccountRoute("AccountPage.tsx");
@@ -274,8 +275,11 @@ test("account layout preserves apps, security, sign-out and protected nested set
         "utf8",
     );
     assert.match(page, /<Apps \/>/);
+    assert.match(entry, /redirect\("\/account\/settings"\)/);
+    assert.doesNotMatch(entry, /<Apps/);
+    assert.match(layout, /label: "設定", iconName: "settings", href: "\/account\/settings"/);
     assert.doesNotMatch(page + layout, /mcpEnabled|ETB_MCP_OAUTH_ENABLED/);
-    assert.match(layout, /label: "アプリ", iconName: "layoutGrid", href: "\/account"/);
+    assert.match(layout, /label: "アプリ", iconName: "layoutGrid", href: "\/account\/apps"/);
     assert.match(layout, /label: "セキュリティ", iconName: "shield", href: "\/account\/security"/);
     assert.match(layout, /<Sidebar items=\{items\} actions=\{<AccountSignOut user=\{user\}/);
     assert.match(security, /href="\/account\/security\/email"/);
