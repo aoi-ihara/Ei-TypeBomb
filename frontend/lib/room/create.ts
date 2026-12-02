@@ -8,6 +8,8 @@ import { getSignInUrl } from "@/lib/auth/sign-in-url";
 import { after } from "next/server";
 import { createAdminClient } from "../db/server";
 import { getUser } from "../auth/session";
+import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
+import { getRoomPath } from "./urls";
 import { redirect } from "next/navigation";
 import { getPostHogClient } from "@/lib/posthog-server";
 
@@ -53,5 +55,6 @@ export const createNewRoom = async () => {
         await posthog.shutdown();
     });
 
-    return data.link;
+    const profile = await getRoomOwnerProfile(userId).catch(() => null);
+    return getRoomPath({ id: data.id, link: data.link, ownerUsername: profile?.username }, "edit");
 };

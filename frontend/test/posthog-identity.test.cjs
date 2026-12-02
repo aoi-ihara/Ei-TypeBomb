@@ -74,7 +74,7 @@ test("missing email does not create a fabricated person email", () => {
 
 test("room feed and confirmed account page both synchronize person details", () => {
     const roomList = readFileSync(
-        new URL("../app/(game)/(browse)/RoomBrowser.tsx", `file://${__filename}`), "utf8",
+        new URL("../components/layout/RoomBrowser.tsx", `file://${__filename}`), "utf8",
     );
     const account = readFileSync(
         new URL("../components/account/settings/AccountSignOut.tsx", `file://${__filename}`), "utf8",

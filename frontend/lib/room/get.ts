@@ -7,7 +7,9 @@ import { getSignInUrl } from "@/lib/auth/sign-in-url";
 import { createAdminClient } from "../db/server";
 import { getClaimedViewerId, getUser } from "../auth/session";
 import { isRoomAuthorized } from "./auth";
-import { getOwnedRoomsForUser } from "./list-queries";
+import { addPublicRoomUsernames, getOwnedRoomsForUser } from "./list-queries";
+import { getRoomRouteFromLink as getRoomRouteData } from "./route-data";
+import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
 import type { Item, Room } from "@/type";
 import {
     rankPublicRooms,
@@ -44,45 +46,8 @@ type PublicRoomRpcRow = {
 };
 
 export const getRoomRouteFromLink = async (link: string) => {
-    if (!link) return null;
-
-    const supabase = await createAdminClient();
-    const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
-        .select("id, link")
-        .eq("link", link)
-        .maybeSingle();
-
-    if (error) {
-        serverError("failed to resolve room route from link", error, "DB");
-        return null;
-    }
-    if (data) {
-        return {
-            id: data.id as string,
-            link: (data.link as string | null) ?? data.id,
-        };
-    }
-
-    // Keep previously shared /<ROOM ID> URLs working during the migration.
-    if (!isUUID(link, 4)) return null;
-
-    const { data: legacyRoom, error: legacyError } = await supabase
-        .from("ei_typebomb_rooms")
-        .select("id, link")
-        .eq("id", link)
-        .maybeSingle();
-
-    if (legacyError) {
-        serverError("failed to resolve legacy room URL", legacyError, "DB");
-        return null;
-    }
-    if (!legacyRoom) return null;
-
-    return {
-        id: legacyRoom.id as string,
-        link: (legacyRoom.link as string | null) ?? legacyRoom.id,
-    };
+    const room = await getRoomRouteData(link);
+    return room ? { id: room.id, link: room.link } : null;
 };
 
 const ROOM_PAGE_COLUMNS =
@@ -98,19 +63,18 @@ type RoomPageRow = Omit<CacheableRoomData, "visibility"> & {
 type RoomPageData = {
     id: string;
     link: string;
-    title: string | null | undefined;
-    visibility: string;
     requiresPassword: boolean;
     authorized: boolean;
     isSignedIn: boolean;
     isOwner: boolean;
     room: Room | null;
     itemCount: number;
+    author: Awaited<ReturnType<typeof getRoomOwnerProfile>>;
 };
 
 const getCachedRoomPageDataFromLink = cache(
-    async (link: string): Promise<RoomPageData | null> => {
-        if (!link) return null;
+    async (link: string, username?: string): Promise<RoomPageData | null> => {
+        if (!link || (!username && link.startsWith("@"))) return null;
 
         // Cache only the shared room content, never owner/auth/password state.
         // Auth is evaluated on every request, including Redis hits.
@@ -171,6 +135,12 @@ const getCachedRoomPageDataFromLink = cache(
         const authorized =
             isOwner || !requiresPassword || (await isRoomAuthorized(data.id));
         const canViewDetails = !requiresPassword || authorized;
+        // Legacy password gates require no owner lookup and reveal no new URL.
+        const author = (canViewDetails || username) && data.user_id
+            ? await getRoomOwnerProfile(data.user_id)
+            : null;
+        if (username && author?.username !== username) return null;
+
         const items = Array.isArray(data.items) ? (data.items as Item[]) : [];
 
         const room: Room | null = canViewDetails
@@ -194,8 +164,6 @@ const getCachedRoomPageDataFromLink = cache(
         return {
             id: data.id,
             link: data.link ?? data.id,
-            title: canViewDetails ? data.title : undefined,
-            visibility: data.visibility,
             requiresPassword,
             authorized,
             // Viewing a room does not imply that the visitor is signed in.
@@ -203,23 +171,13 @@ const getCachedRoomPageDataFromLink = cache(
             isOwner,
             room,
             itemCount: canViewDetails ? items.length : 0,
+            author: canViewDetails ? author : null,
         };
     },
 );
 
-export const getRoomPageDataFromLink = async (link: string) =>
-    getCachedRoomPageDataFromLink(link);
-
-export const getRoomMetadataFromLink = async (link: string) => {
-    const result = await getCachedRoomPageDataFromLink(link);
-    if (!result) return null;
-
-    return {
-        title: result.title ?? null,
-        explanation: result.room?.explanation ?? null,
-        visibility: result.visibility,
-    };
-};
+export const getRoomPageDataFromLink = async (link: string, username?: string) =>
+    getCachedRoomPageDataFromLink(link, username);
 
 export const getRoomFromLink = async (link: string) => {
     const supabase = await createAdminClient();
@@ -293,7 +251,7 @@ export const getPublicRooms = async (
                     count: cached.rooms.length,
                 });
             }
-            return cached.rooms;
+            return addPublicRoomUsernames(cached.rooms);
         }
 
         const dbStartedAt = performance.now();
@@ -352,7 +310,7 @@ export const getPublicRooms = async (
             });
         }
 
-        return rankedRooms;
+        return addPublicRoomUsernames(rankedRooms);
     })();
 
     publicRoomsRequest = request;

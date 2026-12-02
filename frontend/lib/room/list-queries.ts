@@ -3,6 +3,40 @@ import "server-only";
 import { createAdminClient } from "@/lib/db/server";
 import { serverError, serverLog } from "@/lib/server-console";
 import type { Room } from "@/type";
+import { getRoomOwnerProfile, getUsernamesByUserId } from "@/lib/profile/public-profiles";
+
+const ROOM_LIST_FIELDS =
+    "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, item_count, link, game_duration, visibility";
+
+type RoomListRow = {
+    id: string;
+    title: string;
+    user_id: string;
+    explanation: string;
+    max_players: number;
+    bomb_count: number | null;
+    created_at: string;
+    updated_at: string;
+    item_count: number | null;
+    link: string | null;
+    game_duration: number | null;
+    visibility: Room["visibility"];
+};
+
+const toRoomSummary = (row: RoomListRow): Room => ({
+    id: row.id,
+    title: row.title,
+    explanation: row.explanation,
+    maxPlayers: row.max_players,
+    bombCount: row.bomb_count ?? null,
+    gameDuration: row.game_duration ?? 20,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    items: [],
+    itemCount: Number(row.item_count ?? 0),
+    link: row.link ?? undefined,
+    visibility: row.visibility,
+});
 
 /**
  * Read-only room-list queries with an explicit, already-verified user ID.
@@ -15,9 +49,7 @@ export const getOwnedRoomsForUser = async (
     const supabase = await createAdminClient();
     const { data, error } = await supabase
         .from("ei_typebomb_rooms")
-        .select(
-            "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, item_count, link, game_duration, visibility",
-        )
+        .select(ROOM_LIST_FIELDS)
         .eq("user_id", userId);
 
     if (error || !data) {
@@ -25,20 +57,11 @@ export const getOwnedRoomsForUser = async (
         return null;
     }
 
-    const rooms: Room[] = data.map((room) => ({
-        id: room.id,
-        title: room.title,
-        userId: room.user_id,
-        explanation: room.explanation,
-        maxPlayers: room.max_players,
-        bombCount: room.bomb_count ?? null,
-        gameDuration: room.game_duration ?? 20,
-        createdAt: room.created_at,
-        updatedAt: room.updated_at,
-        items: [],
-        itemCount: Number(room.item_count ?? 0),
-        link: room.link ?? undefined,
-        visibility: room.visibility,
+    const profile = data.length ? await getRoomOwnerProfile(userId) : null;
+    const rooms = data.map((row) => ({
+        ...toRoomSummary(row),
+        userId,
+        ownerUsername: profile?.username,
     }));
 
     serverLog("DB", "rooms fetched", { count: rooms.length });
@@ -80,3 +103,53 @@ export const getOwnedRoomIdsForUser = async (
 
     return data.map(({ id }) => ({ id, userId }));
 };
+
+// The rooms table does not grant anonymous reads. Use the same server-side
+// public visibility boundary as the public feed and carry only card fields.
+export async function getPublicRoomsForProfile(userId: string, username: string): Promise<Room[]> {
+    const supabase = await createAdminClient();
+    const rooms: Room[] = [];
+    const pageSize = 100;
+    for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supabase
+            .from("ei_typebomb_rooms")
+            .select(ROOM_LIST_FIELDS)
+            .eq("user_id", userId)
+            .eq("visibility", "public")
+            .order("updated_at", { ascending: false })
+            .order("id")
+            .range(offset, offset + pageSize - 1);
+        if (error) throw new Error("Failed to load public rooms for profile", { cause: error });
+        rooms.push(...data.map((row) => ({
+            ...toRoomSummary(row),
+            ownerUsername: username,
+        })));
+        if (data.length < pageSize) return rooms;
+    }
+}
+
+// The existing feed RPC/cache omit owner IDs. Resolve just the IDs needed for
+// this feed in batches and attach current public usernames outside Redis.
+export async function addPublicRoomUsernames(rooms: Room[]): Promise<Room[]> {
+    if (rooms.length === 0) return rooms;
+
+    const supabase = await createAdminClient();
+    const ownerIds = new Map<string, string>();
+    for (let offset = 0; offset < rooms.length; offset += 100) {
+        const { data, error } = await supabase
+            .from("ei_typebomb_rooms")
+            .select("id, user_id")
+            .eq("visibility", "public")
+            .in("id", rooms.slice(offset, offset + 100).map(({ id }) => id));
+        if (error) {
+            serverError("failed to load public room owners", error, "DB");
+            continue;
+        }
+        for (const room of data) ownerIds.set(room.id, room.user_id);
+    }
+    const usernames = await getUsernamesByUserId([...ownerIds.values()]);
+    return rooms.map((room) => ({
+        ...room,
+        ownerUsername: usernames.get(ownerIds.get(room.id) ?? ""),
+    }));
+}

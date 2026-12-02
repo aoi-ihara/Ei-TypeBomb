@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { readFileSync } = require("node:fs");
+const { existsSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const ts = require("typescript");
@@ -102,7 +102,7 @@ test("failed private DB lookups fail closed and are never CDN cached", async () 
 
 test("public feeds are ISR pages and never await personalized room list data", () => {
     for (const page of ["page.tsx", "latest/page.tsx"]) {
-        const pathToPage = path.join(__dirname, "../app/(game)/(browse)/", page);
+        const pathToPage = path.join(__dirname, "../app/(room-navigation)/(browse)/", page);
         const code = readFileSync(pathToPage, "utf8");
         assert.match(code, /export const dynamic = "force-static"/);
         assert.match(code, /export const revalidate = 3600/);
@@ -111,7 +111,7 @@ test("public feeds are ISR pages and never await personalized room list data", (
         assert.doesNotMatch(code, /getRoomListData|getUserDetails|searchParams/);
     }
     const client = readFileSync(
-        path.join(__dirname, "../app/(game)/(browse)/RoomList.tsx"),
+        path.join(__dirname, "../components/rooms/RoomList.tsx"),
         "utf8",
     );
     const provider = readFileSync(
@@ -119,10 +119,11 @@ test("public feeds are ISR pages and never await personalized room list data", (
         "utf8",
     );
     const layout = readFileSync(
-        path.join(__dirname, "../app/(game)/(browse)/layout.tsx"),
+        path.join(__dirname, "../app/(room-navigation)/layout.tsx"),
         "utf8",
     );
-    assert.match(layout, /<RoomListViewerProvider>/);
+    const browser = readFileSync(path.join(__dirname, "../components/layout/RoomBrowser.tsx"), "utf8");
+    assert.match(browser, /<RoomListViewerProvider>/);
     assert.match(client, /useRoomListViewer\(\)/);
     assert.match(client, /if \(deferViewer\) \{\s*ensureLoaded\(\);\s*\} else \{\s*reconcile\(/);
     assert.match(layout, /<RoomBrowser>\{children\}<\/RoomBrowser>/);
@@ -133,6 +134,31 @@ test("public feeds are ISR pages and never await personalized room list data", (
     assert.match(provider, /ownedRoomIds/);
 });
 
+test("room invalidation targets both route trees using App Router page paths", () => {
+    const calls = [];
+    const exports = {};
+    const source = readFileSync(path.join(__dirname, "../lib/room/revalidate.ts"), "utf8");
+    const compiled = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS },
+    }).outputText;
+    vm.runInNewContext(compiled, {
+        exports,
+        require(id) {
+            if (id === "server-only") return {};
+            if (id === "next/cache") return { revalidatePath: (...args) => calls.push(args) };
+            throw Error("Unexpected module: " + id);
+        },
+    });
+
+    exports.revalidateRoomContent();
+    assert.deepEqual(calls.filter(([, type]) => !type).map(([url]) => url), ["/", "/latest", "/mine", "/saved"]);
+    const pages = calls.filter(([, type]) => type === "page").map(([pattern]) => pattern);
+    assert.equal(new Set(pages).size, 9);
+    for (const pattern of pages) {
+        assert.ok(existsSync(path.join(__dirname, "../app", pattern.slice(1), "page.tsx")), pattern);
+    }
+});
+
 test("cookie-bearing feed requests bypass guest ISR", () => {
     const proxy = readFileSync(path.join(__dirname, "../proxy.ts"), "utf8");
     assert.match(proxy, /hasAuthCookie\(request\)/);
@@ -140,7 +166,7 @@ test("cookie-bearing feed requests bypass guest ISR", () => {
     assert.match(proxy, /\/viewer-feed-internal/);
     assert.doesNotMatch(proxy, /\/_viewer-feed/);
     for (const page of ["page.tsx", "latest/page.tsx"]) {
-        const source = readFileSync(path.join(__dirname, "../app/(game)/(browse)/viewer-feed-internal", page), "utf8");
+        const source = readFileSync(path.join(__dirname, "../app/(room-navigation)/(browse)/viewer-feed-internal", page), "utf8");
         assert.match(source, /force-dynamic/);
         assert.match(source, /getRoomListData/);
         assert.doesNotMatch(source, /deferViewer/);
@@ -149,7 +175,7 @@ test("cookie-bearing feed requests bypass guest ISR", () => {
 
 test("same-layout sign out clears the shared viewer before redirect and restores it on failure", () => {
     const browser = readFileSync(
-        path.join(__dirname, "../app/(game)/(browse)/RoomBrowser.tsx"),
+        path.join(__dirname, "../components/layout/RoomBrowser.tsx"),
         "utf8",
     );
     const layoutProvider = readFileSync(
@@ -170,11 +196,11 @@ test("same-layout sign out clears the shared viewer before redirect and restores
 
 test("public feed auth transitions preserve navbar, header and CTA dimensions", () => {
     const source = readFileSync(
-        path.join(__dirname, "../app/(game)/(browse)/RoomList.tsx"),
+        path.join(__dirname, "../components/rooms/RoomList.tsx"),
         "utf8",
     );
     const browser = readFileSync(
-        path.join(__dirname, "../app/(game)/(browse)/RoomBrowser.tsx"),
+        path.join(__dirname, "../components/layout/RoomBrowser.tsx"),
         "utf8",
     );
     const provider = readFileSync(
@@ -331,10 +357,10 @@ test("sign-out ignores cached personalized props until fresh auth confirms an id
 
 test("room lists and details share the existing directional navigation and Shell width", () => {
     const read = (file) => readFileSync(path.join(__dirname, "..", file), "utf8");
-    const browser = read("app/(game)/(browse)/RoomBrowser.tsx");
-    const list = read("app/(game)/(browse)/RoomList.tsx");
-    const detail = read("app/(game)/(browse)/[link]/page.tsx");
-    const shell = read("app/(game)/(browse)/[link]/RoomDetailShell.tsx");
+    const browser = read("components/layout/RoomBrowser.tsx");
+    const list = read("components/rooms/RoomList.tsx");
+    const detail = read("components/rooms/detail/RoomPage.tsx");
+    const shell = read("components/rooms/detail/RoomDetailShell.tsx");
     const card = read("components/rooms/RoomCard.tsx");
     assert.match(browser, /isFeed && signedInItems\.some/);
     assert.match(browser, /setBackHref\(listPath\)/);
@@ -342,17 +368,17 @@ test("room lists and details share the existing directional navigation and Shell
     assert.match(detail, /<RoomDetailShell title=\{title\} roomId=\{result.id\}>/);
     assert.match(shell, /size="xlarge"/);
     assert.match(shell, /back=\{backHref\}/);
-    assert.match(card, /navigate\?\.\(\s*`\/\$\{roomLink\}`,\s+"push",\s+event\.preventDefault,\s+source \? \{ transition: "morph", source \}/);
-    assert.match(card, /href=\{`\/\$\{roomLink\}`\}\s+navigation="push"/);
-    assert.match(card, /href=\{`\/\$\{roomLink\}\/edit`\}\s+navigation="push"\s+navigationScope="root"/);
+    assert.match(card, /navigate\?\.\(\s*roomPath,\s+"push",\s+event\.preventDefault,\s+source \? \{ transition: "morph", source \}/);
+    assert.match(card, /href=\{roomPath\}\s+navigation="push"/);
+    assert.match(card, /href=\{editPath\}\s+navigation="push"\s+navigationScope="root"/);
 });
 
 test("editor links use a persistent root navigation across route groups", () => {
     const read = (file) => readFileSync(path.join(__dirname, "..", file), "utf8");
     assert.match(read("app/layout.tsx"), /<Navigation root>\{children\}<\/Navigation>/);
-    assert.match(read("app/(game)/(browse)/[link]/PlayRoom.tsx"), /href=\{"\/" \+ link \+ "\/edit"\}\s+prefetch=\{false\}\s+navigation="push"\s+navigationScope="root"/);
+    assert.match(read("components/rooms/detail/PlayRoom.tsx"), /href=\{getRoomPath\(room, "edit"\)\}\s+prefetch=\{false\}\s+navigation="push"\s+navigationScope="root"/);
     assert.match(read("components/ui/Button.tsx"), /useNavigation\(navigationScope\)/);
-    assert.doesNotMatch(read("app/(editor)/[link]/edit/EditorClient.tsx"), /animateAppear=\{true\}/);
+    assert.doesNotMatch(read("components/rooms/editor/EditorClient.tsx"), /animateAppear=\{true\}/);
 });
 
 test("page morph uses slide timing and retargets the live destination", () => {

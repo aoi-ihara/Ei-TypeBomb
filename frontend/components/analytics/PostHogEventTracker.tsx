@@ -1,5 +1,7 @@
 "use client";
 
+import { getRoomSubroute, parseRoomPath } from "@/lib/room/urls";
+
 import { useEffect } from "react";
 import posthog from "posthog-js";
 
@@ -13,11 +15,11 @@ const GENERATION_EXAMPLES = new Set([
 ]);
 
 function isRoomEditorPath(pathname: string) {
-    return /^\/[^/]+\/edit$/.test(pathname);
+    return getRoomSubroute(pathname) === "edit";
 }
 
 function getRoomId(pathname: string) {
-    return pathname.split("/")[1];
+    return parseRoomPath(pathname)?.link;
 }
 
 function isFeaturePanelElement(element: Element | null) {

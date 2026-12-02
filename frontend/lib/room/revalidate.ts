@@ -20,8 +20,16 @@ export const revalidateRoomLists = () => {
  */
 export const revalidateRoomContent = () => {
     revalidateRoomLists();
-    revalidatePath("/[link]", "page");
-    revalidatePath("/[link]/edit", "page");
-    revalidatePath("/[link]/online", "page");
-    revalidatePath("/[link]/offline", "page");
+    // Pattern tags use the App Router file path, including route groups.
+    const profile = "/(room-navigation)/~profiles/[username]";
+    revalidatePath(profile, "page");
+    for (const room of [
+        "/(room-navigation)/(legacy-room)/[link]",
+        profile + "/[link]",
+    ]) {
+        revalidatePath(room, "page");
+        revalidatePath(room + "/(editor)/edit", "page");
+        revalidatePath(room + "/(game)/online", "page");
+        revalidatePath(room + "/(game)/offline", "page");
+    }
 };

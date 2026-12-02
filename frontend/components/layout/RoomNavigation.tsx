@@ -1,5 +1,7 @@
 "use client";
 
+import { getRoomSubroute } from "@/lib/room/urls";
+
 import { Component, createContext, useContext, type ReactNode, type RefObject } from "react";
 import { capturePageMorph, type PageMorph } from "./page-morph";
 import { capturePageSlide } from "./page-slide";
@@ -39,7 +41,7 @@ type Commit = { request: Request; visual?: Visual };
 const historyKey = "etbRoomEntry";
 const listPaths = new Set(["/", "/latest", "/mine", "/saved"]);
 const normalize = (path: string) => path.replace(/\/+$/, "") || "/";
-const isEditor = (path: string) => /^\/[^/]+\/edit$/.test(path);
+const isEditor = (path: string) => getRoomSubroute(path) === "edit";
 
 type Props = {
     pathname: string | null;
