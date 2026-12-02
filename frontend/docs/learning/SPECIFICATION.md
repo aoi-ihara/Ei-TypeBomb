@@ -7,10 +7,14 @@ The `adaptive-scheduler.ts` module was removed by #648. The same scheduling poli
 for offline study and online interactions; online mode additionally interleaves bot prompts.
 
 In order: eligible retries (earliest deadline first); expired suspensions when capacity allows;
-due long-term reviews within the remaining cycle; unseen cycle items; previously seen cycle items;
+due long-term reviews across the room; unseen cycle items; previously seen cycle items;
 early-practice fillers during retry gaps; pending retry fallback; a nonempty room's uncredited
 held-word practice as a last resort. The queue is fair and bounded, not an unbounded repetition loop.
 Low predicted retention alone does not create extra retries.
+When reviews compete, every fourth user turn reserves a new-word slot unless a retry
+has reached its deadline or an expired suspension takes precedence. Short retries
+use a three-turn gap; confirmations use seven turns, capped by room size. Two
+unaided successes resolve a retry.
 
 A previously exposed word with a corrected/clean rehearsal but no confirmed
 spaced-review timestamp is held out of ordinary cycle/filler selection until
