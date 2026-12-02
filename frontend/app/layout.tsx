@@ -13,7 +13,6 @@ import {
     Noto_Serif_JP,
 } from "next/font/google";
 import { PostHogProvider } from "./providers";
-import { Analytics } from "@vercel/analytics/next";
 import PopUp from "./PopUp";
 import RouteEventTracker from "@/components/analytics/RouteEventTracker";
 
@@ -112,8 +111,6 @@ export default function RootLayout({
                     </main>
 
                     <Cursor />
-
-                    <Analytics />
 
                     <PopUp />
                 </PostHogProvider>

@@ -8,7 +8,8 @@ import { MarkdownReader } from "@/components/docs/MarkdownReader";
 export default async function TermsOfUsePage() {
     const filePath = path.join(
         process.cwd(),
-        "content",
+        "public",
+        "docs",
         "law",
         "terms-of-use.md",
     );
