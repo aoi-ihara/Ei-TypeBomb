@@ -1,4 +1,5 @@
 "use server";
+
 import { revalidateRoomContent } from "./revalidate";
 import { invalidatePublicRooms } from "./get";
 import { invalidateRoomDataCache } from "./room-data-cache";
@@ -22,7 +23,6 @@ export const createNewRoom = async () => {
         .insert({
             id: uuid,
             user_id: userId,
-            link: uuid,
             items: [],
             visibility: "unlisted",
         })
