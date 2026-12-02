@@ -22,3 +22,8 @@ export function resolveUserSettings(value: Partial<UserSettings> | null): UserSe
         read_answer_aloud: value?.read_answer_aloud ?? DEFAULT_USER_SETTINGS.read_answer_aloud,
     };
 }
+
+// Both the native cursor and custom overlay follow the same input policy.
+export function isCustomCursorActive(enabled: boolean, pointerType: string): boolean {
+    return enabled && pointerType === "mouse";
+}

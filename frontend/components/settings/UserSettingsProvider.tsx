@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import posthog from "posthog-js";
+import { usePathname } from "next/navigation";
 import { createClient } from "@/lib/db/client";
 import {
     DEFAULT_USER_SETTINGS,
@@ -14,6 +15,7 @@ import {
 
 type SettingsContextValue = {
     settings: UserSettings;
+    authStatus: "loading" | "guest" | "signed-in";
     ready: boolean;
     saving: boolean;
     error: string | null;
@@ -43,21 +45,25 @@ function loadGuestSettings(): UserSettings {
 }
 
 export function UserSettingsProvider({ children }: { children: ReactNode }) {
+    const pathname = usePathname();
     const [settings, setSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
+    const [authStatus, setAuthStatus] = useState<SettingsContextValue["authStatus"]>("loading");
     const [ready, setReady] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const identity = useRef<string | null | undefined>(undefined);
     const generation = useRef(0);
     const pending = useRef(false);
+    const reconcileIdentity = useRef<((userId: string | null) => void) | null>(null);
+    const authRevision = useRef(0);
 
     useEffect(() => {
         const supabase = createClient();
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-            const userId = session?.user.id ?? null;
+        const reconcile = (userId: string | null) => {
             if (identity.current === userId) return;
             identity.current = userId;
+            setAuthStatus(userId ? "signed-in" : "guest");
             const current = ++generation.current;
             pending.current = false;
             clearTimeout(timer);
@@ -87,16 +93,37 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
                     setError("設定を読み込めませんでした。ページを再読み込みしてください。");
                 }
             }, 0);
+        };
+        reconcileIdentity.current = reconcile;
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+            authRevision.current++;
+            reconcile(session?.user.id ?? null);
         });
 
         return () => {
             clearTimeout(timer);
             subscription.unsubscribe();
+            reconcileIdentity.current = null;
+            authRevision.current++;
             identity.current = undefined;
             generation.current++;
             pending.current = false;
         };
     }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        const revision = authRevision.current;
+        // Server-side sign-in/sign-out updates cookies during navigation.
+        // A browser auth event that arrives meanwhile takes precedence.
+        void createClient().auth.getSession().then(({ data, error }) => {
+            if (cancelled || error || revision !== authRevision.current) return;
+            reconcileIdentity.current?.(data.session?.user.id ?? null);
+        }).catch(() => {
+            // The auth subscription remains the primary source of state.
+        });
+        return () => { cancelled = true; };
+    }, [pathname]);
 
     const setSetting = async (key: UserSettingKey, value: boolean) => {
         if (!ready || pending.current || identity.current === undefined) return;
@@ -139,7 +166,7 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
     };
 
     return (
-        <SettingsContext.Provider value={{ settings, ready, saving, error, setSetting }}>
+        <SettingsContext.Provider value={{ settings, authStatus, ready, saving, error, setSetting }}>
             {children}
         </SettingsContext.Provider>
     );

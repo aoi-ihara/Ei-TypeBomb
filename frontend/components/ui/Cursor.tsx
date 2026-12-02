@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { motion, useSpring, useTransform } from "framer-motion";
 import { useUserSettings } from "@/components/settings/UserSettingsProvider";
+import { isCustomCursorActive } from "@/lib/user-settings";
 import { useFeatureFlagEnabled } from "posthog-js/react";
 import { getSlideCursorTarget, isSlideCursorActive, SLIDE_CURSOR_CHANGE } from "@/components/layout/slide-cursor";
 
@@ -56,7 +57,10 @@ function getMorphCursorTarget(x: number, y: number) {
     return null;
 }
 
-function CustomCursor() {
+export default function Cursor() {
+    const customCursorEnabled = useFeatureFlagEnabled("customCursor") !== false;
+    const { settings, ready } = useUserSettings();
+    const enabled = ready && settings.custom_cursor && customCursorEnabled;
     const rootRef = useRef<HTMLDivElement>(null);
 
     const mouse = useRef({
@@ -231,8 +235,11 @@ function CustomCursor() {
     );
 
     useEffect(() => {
-        const setPointerActive = (active: boolean) => {
-            if (isPointerActiveRef.current === active) return;
+        if (!enabled) return;
+
+        const setPointerActive = (pointerType: string) => {
+            const active = isCustomCursorActive(enabled, pointerType);
+            if (isPointerActiveRef.current === active) return active;
             isPointerActiveRef.current = active;
             setIsPointerActive(active);
             document.documentElement.classList.toggle(
@@ -240,31 +247,29 @@ function CustomCursor() {
                 active,
             );
             if (!active) cursorOpacity.set(0);
+            return active;
         };
 
         const onPointerMove = (e: PointerEvent) => {
-            if (e.pointerType !== "mouse") {
-                setPointerActive(false);
-                return;
-            }
-            setPointerActive(true);
+            if (!setPointerActive(e.pointerType)) return;
+            setIsMouseDown(isMouseDownRef.current);
             handleMouseMove(e.clientX, e.clientY);
         };
 
         const onPointerDown = (e: PointerEvent) => {
-            if (e.pointerType === "mouse") {
-                setPointerActive(true);
+            if (setPointerActive(e.pointerType)) {
                 isMouseDownRef.current = true;
                 setIsMouseDown(true);
                 handleMouseMove(e.clientX, e.clientY);
             } else {
-                setPointerActive(false);
                 isMouseDownRef.current = false;
                 setIsMouseDown(false);
             }
         };
 
-        const refresh = () => handleMouseMove(mouse.current.x, mouse.current.y);
+        const refresh = () => {
+            if (isPointerActiveRef.current) handleMouseMove(mouse.current.x, mouse.current.y);
+        };
 
         const onMouseUp = (e: PointerEvent) => {
             if (e.pointerType !== "mouse") return;
@@ -291,6 +296,9 @@ function CustomCursor() {
             window.removeEventListener("pointerdown", onPointerDown);
 
             window.removeEventListener("pointerup", onMouseUp);
+            isPointerActiveRef.current = false;
+            isMouseDownRef.current = false;
+            cursorOpacity.set(0);
             document.documentElement.classList.remove("custom-cursor-active");
 
             window.removeEventListener("morphcursorchange", refresh);
@@ -300,9 +308,10 @@ function CustomCursor() {
             window.removeEventListener("animationend", refresh, true);
             window.removeEventListener("transitionend", refresh, true);
         };
-    }, [handleMouseMove, cursorOpacity]);
+    }, [enabled, handleMouseMove, cursorOpacity]);
 
     useEffect(() => {
+        if (!enabled) return;
         let timeoutId: number;
 
         const observer = new MutationObserver((mutations) => {
@@ -315,14 +324,14 @@ function CustomCursor() {
             if (shapeChanged) {
                 // Keep cursor shape changes in sync with the selected background.
                 window.clearTimeout(timeoutId);
-                handleMouseMove(mouse.current.x, mouse.current.y);
+                if (isPointerActiveRef.current) handleMouseMove(mouse.current.x, mouse.current.y);
                 return;
             }
 
             // Keep structural DOM updates debounced to avoid unnecessary refreshes.
             window.clearTimeout(timeoutId);
             timeoutId = window.setTimeout(() => {
-                handleMouseMove(mouse.current.x, mouse.current.y);
+                if (isPointerActiveRef.current) handleMouseMove(mouse.current.x, mouse.current.y);
             }, 100);
         });
 
@@ -337,7 +346,9 @@ function CustomCursor() {
             window.clearTimeout(timeoutId);
             observer.disconnect();
         };
-    }, [handleMouseMove]);
+    }, [enabled, handleMouseMove]);
+
+    if (!enabled) return null;
 
     return (
         <motion.div
@@ -367,9 +378,3 @@ function CustomCursor() {
     );
 }
 
-export default function Cursor() {
-    const customCursorEnabled = useFeatureFlagEnabled("customCursor") !== false;
-
-    const { settings, ready } = useUserSettings();
-    return ready && settings.custom_cursor && customCursorEnabled ? <CustomCursor /> : null;
-}

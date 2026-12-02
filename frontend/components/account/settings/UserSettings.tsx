@@ -13,7 +13,9 @@ const rows: { key: UserSettingKey; label: string }[] = [
 ];
 
 export default function UserSettings() {
-    const { settings, ready, saving, error, setSetting } = useUserSettings();
+    const { settings, authStatus, ready, saving, error, setSetting } = useUserSettings();
+
+    if (authStatus !== "signed-in") return null;
 
     return (
         <div className="flex w-full flex-col gap-4">

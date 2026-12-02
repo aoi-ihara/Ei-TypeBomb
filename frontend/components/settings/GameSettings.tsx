@@ -4,6 +4,7 @@ import { useState } from "react";
 import Button from "@/components/ui/Button";
 import MorphDialog from "@/components/ui/MorphDialog";
 import Toggle from "@/components/ui/Toggle";
+import { useUserSettings } from "@/components/settings/UserSettingsProvider";
 
 type Props = {
     backgroundMusic: boolean;
@@ -38,6 +39,8 @@ export default function GameSettings({
         null,
     );
     const [showSettings, setShowSettings] = useState(false);
+    const { authStatus } = useUserSettings();
+    const showGuestAudioSettings = authStatus === "guest";
 
     return (
         <div
@@ -63,15 +66,17 @@ export default function GameSettings({
                 open={showSettings}
                 onClose={() => setShowSettings(false)}
             >
-                <div className="flex w-full items-center justify-between pl-3">
-                    <div data-cursor="text">BGM</div>
-                    <Toggle
-                        checked={backgroundMusic}
-                        onChange={onBackgroundMusicChange}
-                        disabled={userSettingsDisabled}
-                        ariaLabel="BGM"
-                    />
-                </div>
+                {showGuestAudioSettings && (
+                    <div className="flex w-full items-center justify-between pl-3">
+                        <div data-cursor="text">BGM</div>
+                        <Toggle
+                            checked={backgroundMusic}
+                            onChange={onBackgroundMusicChange}
+                            disabled={userSettingsDisabled}
+                            ariaLabel="BGM"
+                        />
+                    </div>
+                )}
                 <div className="flex w-full items-center justify-between pl-3">
                     <div data-cursor="text">効果音</div>
                     <Toggle
@@ -81,7 +86,7 @@ export default function GameSettings({
                         ariaLabel="効果音"
                     />
                 </div>
-                {onReadQuestionChange && readQuestion !== undefined && (
+                {showGuestAudioSettings && onReadQuestionChange && readQuestion !== undefined && (
                     <div className="flex w-full items-center justify-between pl-3">
                         <div data-cursor="text">読み上げ（問題）</div>
                         <Toggle
@@ -92,7 +97,7 @@ export default function GameSettings({
                         />
                     </div>
                 )}
-                {onReadAnswerChange && readAnswer !== undefined && (
+                {showGuestAudioSettings && onReadAnswerChange && readAnswer !== undefined && (
                     <div className="flex w-full items-center justify-between pl-3">
                         <div data-cursor="text">読み上げ（解答）</div>
                         <Toggle
