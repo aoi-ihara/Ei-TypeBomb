@@ -14,6 +14,7 @@ import OfflineMasteryProgress from "@/components/game/OfflineMasteryProgress";
 import type { GameNoticeProps } from "@/components/game/GameNotice";
 import Button from "@/components/ui/Button";
 import GameSettings from "@/components/settings/GameSettings";
+import { useUserSettings } from "@/components/settings/UserSettingsProvider";
 import posthog from "posthog-js";
 import {
     applyRecallObservation,
@@ -51,7 +52,6 @@ type Props = {
     room: Room;
     answerMode: OfflineAnswerMode;
     initialBackgroundMusic: boolean;
-    initialSounDeffects: boolean;
 };
 
 const LOCAL_USER_ID = "playground-player";
@@ -161,7 +161,6 @@ export default function Client({
     room: sourceRoom,
     answerMode: requestedAnswerMode,
     initialBackgroundMusic,
-    initialSounDeffects,
 }: Readonly<Props>) {
     const router = useRouter();
     const answerMode = toLearningAnswerMode(requestedAnswerMode);
@@ -169,34 +168,11 @@ export default function Client({
     const [backgroundMusic, setBackgroundMusic] = useState(
         initialBackgroundMusic,
     );
-    const [soundEffects, setSoundEffects] = useState(initialSounDeffects);
-    const [readQuestion, setReadQuestion] = useState(true);
-    const [readAnswer, setReadAnswer] = useState(true);
-    const [voiceSettingsReady, setVoiceSettingsReady] = useState(false);
-
-    useEffect(() => {
-        try {
-            setReadQuestion(localStorage.getItem("offline-voice-question") !== "false");
-            setReadAnswer(localStorage.getItem("offline-voice-answer") !== "false");
-        } catch {
-            // Keep both enabled if local storage is unavailable.
-        }
-        setVoiceSettingsReady(true);
-    }, []);
-
-    const updateVoiceSetting = (kind: "question" | "answer", enabled: boolean) => {
-        if (kind === "question") setReadQuestion(enabled);
-        else setReadAnswer(enabled);
-        try {
-            localStorage.setItem(`offline-voice-${kind}`, String(enabled));
-        } catch {
-            // The current session still uses the selected value.
-        }
-        posthog.capture("settings_changed", {
-            setting: `offline_voice_${kind}`,
-            value: enabled,
-        });
-    };
+    const { settings, ready, saving, error: settingsError, setSetting } = useUserSettings();
+    const soundEffects = ready && settings.sound_effects;
+    const voiceSettingsReady = ready;
+    const readQuestion = ready && settings.read_question_aloud;
+    const readAnswer = ready && settings.read_answer_aloud;
     const users = SOLO_USERS;
     const room = useMemo<Room>(
         () => ({
@@ -1233,8 +1209,8 @@ export default function Client({
                     soundEffects={soundEffects}
                     readQuestion={readQuestion}
                     readAnswer={readAnswer}
-                    onReadQuestionChange={(next) => updateVoiceSetting("question", next)}
-                    onReadAnswerChange={(next) => updateVoiceSetting("answer", next)}
+                    onReadQuestionChange={(next) => void setSetting("read_question_aloud", next)}
+                    onReadAnswerChange={(next) => void setSetting("read_answer_aloud", next)}
                     onBackgroundMusicChange={(next) => {
                         setBackgroundMusic(next);
                         document.cookie =
@@ -1246,17 +1222,9 @@ export default function Client({
                             value: next,
                         });
                     }}
-                    onSoundEffectsChange={(next) => {
-                        setSoundEffects(next);
-                        document.cookie =
-                            "sound-effects=" +
-                            String(next) +
-                            "; path=/; max-age=31536000; SameSite=Lax";
-                        posthog.capture("settings_changed", {
-                            setting: "sound_effects",
-                            value: next,
-                        });
-                    }}
+                    userSettingsDisabled={!ready || saving}
+                    userSettingsError={settingsError}
+                    onSoundEffectsChange={(next) => void setSetting("sound_effects", next)}
                 />
             </header>
         </>

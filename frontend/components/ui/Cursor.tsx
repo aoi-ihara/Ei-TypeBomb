@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { motion, useSpring, useTransform } from "framer-motion";
+import { useUserSettings } from "@/components/settings/UserSettingsProvider";
 import { useFeatureFlagEnabled } from "posthog-js/react";
 import { getSlideCursorTarget, isSlideCursorActive, SLIDE_CURSOR_CHANGE } from "@/components/layout/slide-cursor";
 
@@ -369,5 +370,6 @@ function CustomCursor() {
 export default function Cursor() {
     const customCursorEnabled = useFeatureFlagEnabled("customCursor") !== false;
 
-    return customCursorEnabled ? <CustomCursor /> : null;
+    const { settings, ready } = useUserSettings();
+    return ready && settings.custom_cursor && customCursorEnabled ? <CustomCursor /> : null;
 }

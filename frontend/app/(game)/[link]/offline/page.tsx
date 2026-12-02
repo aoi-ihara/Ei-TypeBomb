@@ -35,12 +35,10 @@ export default async function OfflinePlayPage({
 
     const backgroundMusic =
         cookieStore.get("background-music")?.value !== "false";
-    const soundEffects = cookieStore.get("sound-effects")?.value !== "false";
     return (
         <Client
             room={room}
             answerMode={answerMode}
-            initialSounDeffects={soundEffects}
             initialBackgroundMusic={backgroundMusic}
         />
     );

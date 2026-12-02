@@ -7,6 +7,7 @@ import requireAccountUser from "./require-account-user";
 
 const items: SidebarItem[] = [
     { label: "アプリ", iconName: "layoutGrid", href: "/account" },
+    { label: "設定", iconName: "settings", href: "/account/settings" },
     { label: "セキュリティ", iconName: "shield", href: "/account/security" },
 ];
 

@@ -22,7 +22,6 @@ export default async function OnlinePlayPage({
     const cookieStore = await cookies();
     const backgroundMusic =
         cookieStore.get("background-music")?.value !== "false";
-    const soundEffects = cookieStore.get("sound-effects")?.value !== "false";
     const clusterServers = process.env.ETB_CLUSTER_CONFIG
         ? parseETBClusterConfig(process.env.ETB_CLUSTER_CONFIG).map(
               (server) => server.endpoint,
@@ -32,7 +31,6 @@ export default async function OnlinePlayPage({
     return (
         <Client
             clusterServers={clusterServers}
-            initialSounDeffects={soundEffects}
             initialBackgroundMusic={backgroundMusic}
         />
     );

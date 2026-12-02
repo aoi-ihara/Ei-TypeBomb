@@ -16,6 +16,8 @@ type Props = {
     onSoundEffectsChange: (value: boolean) => void;
     getLearningDiagnostic?: () => string | null;
     placement?: "inline" | "top-left";
+    userSettingsDisabled?: boolean;
+    userSettingsError?: string | null;
 };
 
 export default function GameSettings({
@@ -29,6 +31,8 @@ export default function GameSettings({
     onSoundEffectsChange,
     placement = "inline",
     getLearningDiagnostic,
+    userSettingsDisabled = false,
+    userSettingsError,
 }: Readonly<Props>) {
     const [diagnosticStatus, setDiagnosticStatus] = useState<boolean | null>(
         null,
@@ -71,6 +75,8 @@ export default function GameSettings({
                     <Toggle
                         checked={soundEffects}
                         onChange={onSoundEffectsChange}
+                            disabled={userSettingsDisabled}
+                            ariaLabel="効果音"
                     />
                 </div>
                 {onReadQuestionChange && readQuestion !== undefined && (
@@ -79,6 +85,8 @@ export default function GameSettings({
                         <Toggle
                             checked={readQuestion}
                             onChange={onReadQuestionChange}
+                            disabled={userSettingsDisabled}
+                            ariaLabel="問題文の読み上げ"
                         />
                     </div>
                 )}
@@ -88,8 +96,13 @@ export default function GameSettings({
                         <Toggle
                             checked={readAnswer}
                             onChange={onReadAnswerChange}
+                            disabled={userSettingsDisabled}
+                            ariaLabel="回答の読み上げ"
                         />
                     </div>
+                )}
+                {userSettingsError && (
+                    <p role="alert" className="text-sm">{userSettingsError}</p>
                 )}
                 {process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true" &&
                     getLearningDiagnostic && (

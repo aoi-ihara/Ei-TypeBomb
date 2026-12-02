@@ -16,6 +16,7 @@ import {
 import { useBombExplosion } from "@/components/game/BombExplosion";
 import GameView from "@/components/game/GameView";
 import GameSettings from "@/components/settings/GameSettings";
+import { useUserSettings } from "@/components/settings/UserSettingsProvider";
 import type { GameNoticeProps } from "@/components/game/GameNotice";
 import { Item, LegacyWord, Room, User } from "@/type";
 import { getAuthToken, getClientSessionToken } from "@/lib/room/auth";
@@ -58,7 +59,6 @@ import {
 type Props = {
     clusterServers: string[];
     initialBackgroundMusic: boolean;
-    initialSounDeffects: boolean;
 };
 type OnlineRoom = Room & { gameId?: string; isStart: boolean; users: User[] };
 
@@ -74,7 +74,6 @@ const ONLINE_HINT_DELAYS_MS = [1_000, 1_500, 2_000, 2_500];
 export default function Clinet({
     clusterServers,
     initialBackgroundMusic,
-    initialSounDeffects,
 }: Props) {
     const { bombRef, explode, resetExplosion, explosionLayer } =
         useBombExplosion();
@@ -127,7 +126,8 @@ export default function Clinet({
     const [backgroundMusic, setBackgroundMusic] = useState(
         initialBackgroundMusic,
     );
-    const [soundEffects, setSoundEffects] = useState(initialSounDeffects);
+    const { settings, ready, saving, error: settingsError, setSetting } = useUserSettings();
+    const soundEffects = ready && settings.sound_effects;
     const [notice, setNotice] = useState<GameNoticeProps>();
     const [result, setResult] = useState<boolean | null>(null);
     const [currentInput, setCurrentInput] = useState("");
@@ -1306,17 +1306,9 @@ export default function Clinet({
                             value: next,
                         });
                     }}
-                    onSoundEffectsChange={(next) => {
-                        setSoundEffects(next);
-                        document.cookie =
-                            "sound-effects=" +
-                            String(next) +
-                            "; path=/; max-age=31536000; SameSite=Lax";
-                        posthog.capture("settings_changed", {
-                            setting: "sound_effects",
-                            value: next,
-                        });
-                    }}
+                    userSettingsDisabled={!ready || saving}
+                    userSettingsError={settingsError}
+                    onSoundEffectsChange={(next) => void setSetting("sound_effects", next)}
                 />
             </header>
         </>
