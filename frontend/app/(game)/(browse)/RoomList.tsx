@@ -204,10 +204,9 @@ function RoomListContent({
         setCreating(true);
         setCreateError("");
         try {
-            const roomLink = await createNewRoom();
-            if (!roomLink) throw new Error("Room creation returned no link");
+            const editor = await createNewRoom();
+            if (!editor) throw new Error("Room creation returned no editor URL");
             startNavigationProgress();
-            const editor = "/" + roomLink + "/edit";
             navigation?.rememberSelection({
                 keyword: deferredKeyword,
                 scrollTop: window.scrollY,

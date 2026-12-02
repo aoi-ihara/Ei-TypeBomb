@@ -24,6 +24,7 @@ const TurnstileChallenge = dynamic(() =>
 import { getRoomStatusFromId } from "@/lib/room/get";
 import { signInToRoom } from "@/lib/room/auth";
 import posthog from "posthog-js";
+import { getRoomPath, withRoomQuery, type RoomAddress } from "@/lib/room/urls";
 
 type PlayMode = "online" | "offline";
 const validDisplayName = (name: string) =>
@@ -37,14 +38,14 @@ export default function PlayRoom({
     itemCount,
     hasTypingAnswers,
     isOwner,
-    link,
+    room,
 }: {
     roomId: string;
     alreadyAuthorized: boolean;
     itemCount: number;
     hasTypingAnswers: boolean;
     isOwner: boolean;
-    link: string;
+    room: RoomAddress;
 }) {
     const router = useRouter();
     const [roomLoading, setRoomLoading] = useState(!alreadyAuthorized);
@@ -111,8 +112,8 @@ export default function PlayRoom({
         startNavigationProgress();
         router.push(
             mode === "offline"
-                ? "/" + link + "/offline?answerMode=" + selectedAnswerMode
-                : "/" + link + "/online",
+                ? withRoomQuery(getRoomPath(room, "offline"), { answerMode: selectedAnswerMode })
+                : getRoomPath(room, "online"),
         );
     };
 
@@ -323,7 +324,7 @@ export default function PlayRoom({
 
             {isOwner && (
                 <Button
-                    href={"/" + link + "/edit"}
+                    href={getRoomPath(room, "edit")}
                     prefetch={false}
                     navigation="push"
                     navigationScope="root"

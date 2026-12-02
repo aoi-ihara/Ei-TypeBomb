@@ -1,5 +1,7 @@
 "use client";
 
+import { getRoomPath, getRoomSubroute } from "@/lib/room/urls";
+
 import {
     promptLengthError,
     answerLengthError,
@@ -113,6 +115,7 @@ export default function EditorClient({
         initialRoom.maxPlayers?.toString() ?? "2",
     );
     const roomId = initialRoom.id;
+    const ownerUsername = initialRoom.ownerUsername;
     const savedRouteLinkRef = useRef(link);
     const [items, setItems] = useState<TypedRecallItem[] | null>(
         () => snapshotFromRoom(initialRoom).items,
@@ -312,7 +315,7 @@ export default function EditorClient({
         };
         const onPopState = () => {
             // Also cover client-side history navigation where pageshow is not fired.
-            if (window.location.pathname.endsWith("/edit"))
+            if (getRoomSubroute(window.location.pathname) === "edit")
                 void refreshRoomData();
         };
         window.addEventListener("pageshow", onPageShow);
@@ -610,7 +613,7 @@ export default function EditorClient({
                 setSyncRevision((revision) => revision + 1);
                 if (persistedSnapshot.roomLink !== savedRouteLinkRef.current) {
                     savedRouteLinkRef.current = persistedSnapshot.roomLink;
-                    router.replace("/" + persistedSnapshot.roomLink + "/edit");
+                    router.replace(getRoomPath({ id: roomId, link: persistedSnapshot.roomLink, ownerUsername }, "edit"));
                 }
                 return true;
             } catch (error) {
@@ -623,11 +626,15 @@ export default function EditorClient({
             () => {},
         );
         return attempt;
-    }, [refreshRoomData, router]);
+    }, [ownerUsername, refreshRoomData, router]);
 
     const handlePlay = async () => {
         startNavigationProgress();
-        const href = "/" + roomLink;
+        const href = getRoomPath({
+            id: roomId,
+            link: validateLink(roomLink) ? syncedSnapshotRef.current.roomLink : roomLink,
+            ownerUsername,
+        });
         let handled = false;
         navigate?.(href, "pop", () => { handled = true; });
         if (!handled) router.push(href);

@@ -1,13 +1,15 @@
 import RoomDetailShell from "@/app/(game)/(browse)/[link]/RoomDetailShell";
 import Button from "@/components/ui/Button";
+import { getRoomPath } from "@/lib/room/urls";
 import RoomShareActions from "@/app/(game)/(browse)/[link]/RoomShareActions";
 
 export default async function Detail({ params }: { params: Promise<{ link: string }> }) {
     const { link } = await params;
+    const room = { id: link };
     const length = link === "room-0" ? 2 : 180;
     return (
         <RoomDetailShell title={link} roomId={link}>
-            {link === "room-0" && <RoomShareActions link={link} roomId={link} />}
+            {link === "room-0" && <RoomShareActions roomPath={getRoomPath(room)} roomId={link} />}
             <div className="col-span-full flex flex-col gap-2" data-detail-words>
                 {Array.from({ length }, (_, i) => (
                     <div key={i} className="flex h-8 items-center bg-(--color-background-secondary)">
@@ -15,7 +17,7 @@ export default async function Detail({ params }: { params: Promise<{ link: strin
                     </div>
                 ))}
             </div>
-            <Button href={`/${link}/edit`} prefetch={false} navigation="push" navigationScope="root">
+            <Button href={getRoomPath(room, "edit")} prefetch={false} navigation="push" navigationScope="root">
                 Edit detail
             </Button>
         </RoomDetailShell>

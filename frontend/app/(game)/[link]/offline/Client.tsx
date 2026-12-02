@@ -1,4 +1,6 @@
 "use client";
+
+import { getRoomPath } from "@/lib/room/urls";
 import { createSpeechLanguageResolver } from "@/lib/speech-language";
 import { getMasteryGraph } from "@/lib/playground/mastery-graph";
 import { LEARNING_DIAGNOSTICS_ENABLED, captureDecision, diagnosticJSON, type CapturedDecision, type AnswerEvent } from "@/lib/playground/diagnostics";
@@ -1055,7 +1057,7 @@ export default function Client({
                                 className="w-full"
                                 iconName="arrowLeft"
                                 onClick={() =>
-                                    router.push("/" + (room.link ?? room.id))
+                                    router.push(getRoomPath(room))
                                 }
                             >
                                 ルームへ戻る
@@ -1167,7 +1169,7 @@ export default function Client({
                 onStop={() => {
                     void flushPendingMemory().finally(() => {
                         startNavigationProgress();
-                        router.push("/" + (room.link ?? room.id));
+                        router.push(getRoomPath(room));
                     });
                 }}
                 resultExtraActions={

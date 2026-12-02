@@ -1,22 +1,12 @@
-import { redirect } from "next/navigation";
 import Client from "./Client";
 import { parseETBClusterConfig } from "@/lib/room/clusterConfig";
-import { getPlaygroundRoomRoute } from "@/lib/room/playground";
+import { requirePlaygroundRoute } from "../../playground-route";
+import { readRoomRequest, type RoomPageProps } from "../../room-request";
 
-export default async function OnlinePlayPage({
-    params,
-}: {
-    params: Promise<{ link: string }>;
-}) {
-    const { link } = await params;
-    const room = await getPlaygroundRoomRoute();
-    if (!room) redirect("/" + link);
+export { generateMetadata } from "../../room-metadata";
 
-    const canonicalLink = room.link ?? room.id;
-    if (link !== canonicalLink) {
-        if (link === room.id) redirect("/" + canonicalLink + "/online");
-        redirect("/" + link);
-    }
+export default async function OnlinePlayPage(props: RoomPageProps) {
+    await requirePlaygroundRoute(await readRoomRequest(props), "online");
 
     const clusterServers = process.env.ETB_CLUSTER_CONFIG
         ? parseETBClusterConfig(process.env.ETB_CLUSTER_CONFIG).map(
@@ -24,9 +14,5 @@ export default async function OnlinePlayPage({
           )
         : [];
 
-    return (
-        <Client
-            clusterServers={clusterServers}
-        />
-    );
+    return <Client clusterServers={clusterServers} />;
 }

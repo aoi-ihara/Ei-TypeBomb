@@ -24,4 +24,9 @@ export const revalidateRoomContent = () => {
     revalidatePath("/[link]/edit", "page");
     revalidatePath("/[link]/online", "page");
     revalidatePath("/[link]/offline", "page");
+    revalidatePath("/~profiles/[username]", "page");
+    revalidatePath("/~profiles/[username]/[link]", "page");
+    revalidatePath("/~profiles/[username]/[link]/edit", "page");
+    revalidatePath("/~profiles/[username]/[link]/online", "page");
+    revalidatePath("/~profiles/[username]/[link]/offline", "page");
 };

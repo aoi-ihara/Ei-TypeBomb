@@ -2,37 +2,21 @@ import { redirect } from "next/navigation";
 import Client from "./Client";
 import { getPlaygroundRoom } from "@/lib/room/playground";
 import { getTypingAnswer, normalizeAnswerMode } from "@/lib/answer-mode";
+import { getRoomPath, withRoomQuery } from "@/lib/room/urls";
+import { requirePlaygroundRoute } from "../../playground-route";
+import { readRoomRequest, type RoomPageProps } from "../../room-request";
 
-export default async function OfflinePlayPage({
-    params,
-    searchParams,
-}: {
-    params: Promise<{ link: string }>;
-    searchParams: Promise<{
-        answerMode?: string | string[];
-        [key: string]: string | string[] | undefined;
-    }>;
-}) {
-    const [{ link }, query] = await Promise.all([params, searchParams]);
-    const room = await getPlaygroundRoom();
+export { generateMetadata } from "../../room-metadata";
 
-    if (!room) redirect("/" + link);
+export default async function OfflinePlayPage(props: RoomPageProps) {
+    const request = await readRoomRequest(props);
+    const address = await requirePlaygroundRoute(request, "offline");
+    const room = await getPlaygroundRoom(address.id);
+    if (!room) redirect(withRoomQuery(getRoomPath(address), request.query));
 
     const answerMode = normalizeAnswerMode(
-        query.answerMode,
+        request.query.answerMode,
         room.items?.some(getTypingAnswer) ?? false,
     );
-    const canonicalLink = room.link ?? room.id;
-    if (link !== canonicalLink) {
-        if (link === room.id)
-            redirect("/" + canonicalLink + "/offline?answerMode=" + answerMode);
-        redirect("/" + link);
-    }
-
-    return (
-        <Client
-            room={room}
-            answerMode={answerMode}
-        />
-    );
+    return <Client room={{ ...room, ownerUsername: address.ownerUsername }} answerMode={answerMode} />;
 }

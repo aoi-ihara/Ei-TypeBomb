@@ -7,16 +7,16 @@ import Button from "@/components/ui/Button";
 import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 
 export default function RoomShareActions({
-    link,
+    roomPath,
     roomId,
 }: {
-    link: string;
+    roomPath: string;
     roomId: string;
 }) {
     const [isCopied, setIsCopied] = useState(false);
     const [showQrCode, setShowQrCode] = useState(false);
     const roomUrl = new URL(
-        "/" + link,
+        roomPath,
         process.env.NEXT_PUBLIC_JOIN_LINK!,
     ).toString();
 
