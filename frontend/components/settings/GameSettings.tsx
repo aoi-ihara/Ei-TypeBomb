@@ -68,6 +68,8 @@ export default function GameSettings({
                     <Toggle
                         checked={backgroundMusic}
                         onChange={onBackgroundMusicChange}
+                        disabled={userSettingsDisabled}
+                        ariaLabel="BGM"
                     />
                 </div>
                 <div className="flex w-full items-center justify-between pl-3">
@@ -75,8 +77,8 @@ export default function GameSettings({
                     <Toggle
                         checked={soundEffects}
                         onChange={onSoundEffectsChange}
-                            disabled={userSettingsDisabled}
-                            ariaLabel="効果音"
+                        disabled={userSettingsDisabled}
+                        ariaLabel="効果音"
                     />
                 </div>
                 {onReadQuestionChange && readQuestion !== undefined && (

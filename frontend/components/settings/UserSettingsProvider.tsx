@@ -27,6 +27,7 @@ function loadGuestSettings(): UserSettings {
     const result = { ...DEFAULT_USER_SETTINGS };
     try {
         const legacy: Partial<Record<UserSettingKey, string | null | undefined>> = {
+            background_musics: document.cookie.split("; ").find((v) => v.startsWith("background-music="))?.split("=")[1],
             sound_effects: document.cookie.split("; ").find((v) => v.startsWith("sound-effects="))?.split("=")[1],
             read_question_aloud: localStorage.getItem("offline-voice-question"),
             read_answer_aloud: localStorage.getItem("offline-voice-answer"),
@@ -122,7 +123,8 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
 
             if (generation.current !== current) return;
             const eventName = key === "read_question_aloud" ? "offline_voice_question"
-                : key === "read_answer_aloud" ? "offline_voice_answer" : key;
+                : key === "read_answer_aloud" ? "offline_voice_answer"
+                : key === "background_musics" ? "background_music" : key;
             posthog.capture("settings_changed", { setting: eventName, value });
         } catch {
             if (generation.current !== current) return;

@@ -5,6 +5,7 @@ import { useUserSettings } from "@/components/settings/UserSettingsProvider";
 import type { UserSettingKey } from "@/lib/user-settings";
 
 const rows: { key: UserSettingKey; label: string }[] = [
+    { key: "background_musics", label: "BGM" },
     { key: "sound_effects", label: "効果音" },
     { key: "read_question_aloud", label: "問題文の読み上げ" },
     { key: "read_answer_aloud", label: "回答の読み上げ" },

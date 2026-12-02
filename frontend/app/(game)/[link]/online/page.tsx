@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Client from "./Client";
 import { parseETBClusterConfig } from "@/lib/room/clusterConfig";
@@ -19,9 +18,6 @@ export default async function OnlinePlayPage({
         redirect("/" + link);
     }
 
-    const cookieStore = await cookies();
-    const backgroundMusic =
-        cookieStore.get("background-music")?.value !== "false";
     const clusterServers = process.env.ETB_CLUSTER_CONFIG
         ? parseETBClusterConfig(process.env.ETB_CLUSTER_CONFIG).map(
               (server) => server.endpoint,
@@ -31,7 +27,6 @@ export default async function OnlinePlayPage({
     return (
         <Client
             clusterServers={clusterServers}
-            initialBackgroundMusic={backgroundMusic}
         />
     );
 }

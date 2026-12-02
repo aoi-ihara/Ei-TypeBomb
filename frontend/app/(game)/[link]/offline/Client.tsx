@@ -51,7 +51,6 @@ import { getEffectiveAnswerMode, getTypingAnswer, getRecognitionChoiceCount, toL
 type Props = {
     room: Room;
     answerMode: OfflineAnswerMode;
-    initialBackgroundMusic: boolean;
 };
 
 const LOCAL_USER_ID = "playground-player";
@@ -160,15 +159,12 @@ const clampTypingDelay = (delayMs: number) =>
 export default function Client({
     room: sourceRoom,
     answerMode: requestedAnswerMode,
-    initialBackgroundMusic,
 }: Readonly<Props>) {
     const router = useRouter();
     const answerMode = toLearningAnswerMode(requestedAnswerMode);
 
-    const [backgroundMusic, setBackgroundMusic] = useState(
-        initialBackgroundMusic,
-    );
     const { settings, ready, saving, error: settingsError, setSetting } = useUserSettings();
+    const backgroundMusic = ready && settings.background_musics;
     const soundEffects = ready && settings.sound_effects;
     const voiceSettingsReady = ready;
     const readQuestion = ready && settings.read_question_aloud;
@@ -1211,17 +1207,7 @@ export default function Client({
                     readAnswer={readAnswer}
                     onReadQuestionChange={(next) => void setSetting("read_question_aloud", next)}
                     onReadAnswerChange={(next) => void setSetting("read_answer_aloud", next)}
-                    onBackgroundMusicChange={(next) => {
-                        setBackgroundMusic(next);
-                        document.cookie =
-                            "background-music=" +
-                            String(next) +
-                            "; path=/; max-age=31536000; SameSite=Lax";
-                        posthog.capture("settings_changed", {
-                            setting: "background_music",
-                            value: next,
-                        });
-                    }}
+                    onBackgroundMusicChange={(next) => void setSetting("background_musics", next)}
                     userSettingsDisabled={!ready || saving}
                     userSettingsError={settingsError}
                     onSoundEffectsChange={(next) => void setSetting("sound_effects", next)}
