@@ -114,8 +114,7 @@ export default function RoomCard({
                 )
                     return;
                 const href = event.target.closest("a")?.getAttribute("href");
-                if (href === roomPath || href === editPath)
-                    onRoomNavigate?.();
+                if (href === roomPath || href === editPath) onRoomNavigate?.();
             }}
         >
             <Link
@@ -242,7 +241,7 @@ export default function RoomCard({
                     {onToggleSaved && (
                         <Button
                             onClick={onToggleSaved}
-                            aria-label={isSaved ? "保存を解除" : "ルームを保存"}
+                            aria-label={isSaved ? "保存を解除" : "保存"}
                             iconName={isSaved ? "bookmarkOff" : "bookmark"}
                             variant="text"
                             padding="middle"

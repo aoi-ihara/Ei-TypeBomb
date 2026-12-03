@@ -4,7 +4,15 @@ import type { ReactNode } from "react";
 import Shell from "@/components/layout/Shell";
 import { useRoomListBackHref } from "@/components/layout/RoomBrowser";
 
-export default function RoomDetailShell({ title, roomId, children }: { title: string; roomId: string; children: ReactNode }) {
+export default function RoomDetailShell({
+    title,
+    roomId,
+    children,
+}: {
+    title: string;
+    roomId: string;
+    children: ReactNode;
+}) {
     const backHref = useRoomListBackHref();
 
     return (
