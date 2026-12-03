@@ -1,4 +1,5 @@
 import {
+    Activity,
     Heart,
     MessageCircle,
     Share,
@@ -56,6 +57,7 @@ import {
 } from "lucide-react";
 
 const icons: Record<string, LucideIcon> = {
+    activity: Activity,
     heart: Heart,
     comment: MessageCircle,
     share: Share,

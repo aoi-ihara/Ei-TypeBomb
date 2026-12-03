@@ -27,31 +27,37 @@ const scheduler = load("lib/playground/scheduler.ts", {
 });
 
 test("short retries precede spaced confirmation checks", () => {
-    assert.equal(scheduler.SHORT_RETRY_GAP, 2);
-    assert.equal(scheduler.CONFIRM_RETRY_GAP, 5);
-
     const ids = Array.from({ length: 20 }, (_, index) => String(index));
     const state = scheduler.createScheduler(ids, () => 0);
-    const first = scheduler.chooseNextUserItem(state);
-    scheduler.recordUserAnswer(state, {
+    const failed = {
         retryNeed: "short",
         reason: "failed_recall",
         independent: false,
-    });
-    assert.equal(state.retries[first.itemId].earliestTurn, 3);
+    };
+    const correct = { retryNeed: "none", independent: true };
 
-    let retry;
-    while (!retry) {
-        const selected = scheduler.chooseNextUserItem(state);
-        scheduler.recordUserAnswer(
-            state,
-            selected.reason === "retry"
-                ? { retryNeed: "none", independent: true }
-                : { retryNeed: "none", independent: true },
-        );
-        if (selected.reason === "retry") retry = selected;
-    }
-    assert.equal(state.retries[first.itemId].earliestTurn, state.turn + 5);
+    const first = scheduler.chooseNextUserItem(state);
+    scheduler.recordUserAnswer(state, failed);
+    assert.equal(state.retries[first.itemId].earliestTurn, first.turn + 3);
+
+    const nextRetry = () => {
+        for (let turn = 0; turn < ids.length; turn++) {
+            const selected = scheduler.chooseNextUserItem(state);
+            if (selected.reason === "retry") return selected;
+            scheduler.recordUserAnswer(state, correct);
+        }
+        assert.fail("retry target never returned");
+    };
+
+    const firstRetry = nextRetry();
+    assert.equal(firstRetry.itemId, first.itemId);
+    scheduler.recordUserAnswer(state, failed);
+    assert.equal(state.retries[first.itemId].earliestTurn, firstRetry.turn + 2);
+
+    const secondRetry = nextRetry();
+    assert.equal(secondRetry.itemId, first.itemId);
+    scheduler.recordUserAnswer(state, correct);
+    assert.equal(state.retries[first.itemId].earliestTurn, secondRetry.turn + 7);
 });
 
 test("retry intervals remain feasible in rooms smaller than the configured gap", () => {
