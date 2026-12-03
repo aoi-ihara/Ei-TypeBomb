@@ -3,7 +3,7 @@
 import { getTypingAnswer, getEffectiveAnswerMode } from "@/lib/answer-mode";
 
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
-import { useEffect, useLayoutEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useLayoutEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { io } from "@/lib/room/socket";
@@ -28,6 +28,8 @@ import {
 import { Position } from "@/type";
 import { newPositions } from "@/lib/ui/position";
 import posthog from "posthog-js";
+import { captureGame } from "@/lib/analytics/events/game";
+import type { RoomVisibility } from "@/type";
 import { legacyWireWordsToItems } from "@/lib/item";
 import {
     loadPlaygroundMemory,
@@ -58,6 +60,8 @@ import {
 
 type Props = {
     clusterServers: string[];
+    roomId: string;
+    visibility: RoomVisibility;
 };
 type OnlineRoom = Room & { gameId?: string; isStart: boolean; users: User[] };
 
@@ -71,13 +75,26 @@ const MAX_CURRENT_INPUT_LENGTH = 4096;
 const ONLINE_HINT_DELAYS_MS = [1_000, 1_500, 2_000, 2_500];
 
 export default function Clinet({
-    clusterServers,
+    clusterServers, roomId: analyticsRoomId, visibility,
 }: Props) {
     const { bombRef, explode, resetExplosion, explosionLayer } =
         useBombExplosion();
     const [userId, setUserId] = useState<string | null>(null);
     const userIdRef = useRef<string | null>(null);
     const gameNumberRef = useRef(0);
+    const activeGameRef = useRef<string | null>(null);
+    const lastStartedGameRef = useRef<string | null>(null);
+    const gameContext = useMemo(() => ({ mode: "online", format: "typing", room_id: analyticsRoomId, visibility } as const), [analyticsRoomId, visibility]);
+    const captureQuit = useCallback(() => {
+        const gameId = activeGameRef.current;
+        if (!gameId) return;
+        activeGameRef.current = null;
+        captureGame("game_quited", gameContext, { game_id: gameId });
+    }, [gameContext]);
+    useEffect(() => {
+        window.addEventListener("pagehide", captureQuit);
+        return () => window.removeEventListener("pagehide", captureQuit);
+    }, [captureQuit]);
 
     const [room, setRoom] = useState<OnlineRoom | null>(null);
     const [serverError, setServerError] = useState<string | null>(null);
@@ -426,7 +443,8 @@ export default function Clinet({
                         tier: candidate.tier,
                         durationMs: connectionTimeMs,
                     });
-                posthog.capture("primary_server_connected", {
+                posthog.capture("server_connected", {
+                    server: "primary",
                     connection_time_ms: connectionTimeMs,
                 });
             } else if (candidate.tier === "secondary") {
@@ -437,7 +455,8 @@ export default function Clinet({
                         durationMs: connectionTimeMs,
                         reason: "primary_unreachable",
                     });
-                posthog.capture("secondary_server_connected", {
+                posthog.capture("server_connected", {
+                    server: "secondary",
                     connection_time_ms: connectionTimeMs,
                 });
                 if (process.env.NEXT_PUBLIC_DEVELOPER_MODE === "true") {
@@ -456,7 +475,8 @@ export default function Clinet({
                         durationMs: connectionTimeMs,
                         reason: "higher_priority_servers_unreachable",
                     });
-                posthog.capture("fallback_server_connected", {
+                posthog.capture("server_connected", {
+                    server: "fallback",
                     connection_time_ms: connectionTimeMs,
                 });
                 if (process.env.NEXT_PUBLIC_DEVELOPER_MODE === "true") {
@@ -654,6 +674,18 @@ export default function Clinet({
                             };
                         }),
                     );
+                    if (newRoom.isStart && newRoom.gameId &&
+                        newRoom.users.some(user => user.id === userIdRef.current) &&
+                        lastStartedGameRef.current !== newRoom.gameId) {
+                        captureQuit();
+                        lastStartedGameRef.current = newRoom.gameId;
+                        activeGameRef.current = newRoom.gameId;
+                        gameNumberRef.current += 1;
+                        captureGame("game_started", gameContext, {
+                            game_id: newRoom.gameId, player_count: newRoom.users.length,
+                            game_number: gameNumberRef.current,
+                        });
+                    }
                     setIsStarted(newRoom.isStart);
                     setCurrentTurn(newRoom.bombHolder);
                     if (newRoom.wordIndex !== undefined) {
@@ -724,7 +756,7 @@ export default function Clinet({
                 connectionLog("CONNECTION", "Player exited the room", {
                     reason: "player_left",
                 });
-                posthog.capture("game_quited");
+                captureQuit();
             });
 
             socket.on(
@@ -739,7 +771,7 @@ export default function Clinet({
                     detectionHeartbeatAgeMs: number;
                 }) => {
                     if (!selected || socketRef.current !== socket) return;
-                    posthog.capture("game_connection_recovery_started", {
+                    posthog.capture("connection_recovery_started", {
                         recovery_id: recoveryId,
                         from_depth: fromDepth,
                         detection_heartbeat_age_ms: detectionHeartbeatAgeMs,
@@ -752,7 +784,7 @@ export default function Clinet({
                 ({ code }: { code?: string }) => {
                     if (!selected || socketRef.current !== socket) return;
                     // The "error" event that follows sets the failed state.
-                    posthog.capture("game_connection_recovery_failed", {
+                    posthog.capture("connection_recovery_failed", {
                         code,
                     });
                 },
@@ -798,7 +830,7 @@ export default function Clinet({
                                 : value,
                         ]),
                     );
-                    posthog.capture("game_connection_snapshot_recovered", {
+                    posthog.capture("connection_snapshot_recovered", {
                         snapshot_recovery_time_ms: snapshotRecoveryMs,
                         ...timingProperties,
                     });
@@ -878,14 +910,12 @@ export default function Clinet({
                         ) ?? [],
                     );
 
-                    if (didLose) {
-                        posthog.capture("game_lost", {
-                            game_number: gameNumberRef.current,
-                        });
-                    } else {
-                        posthog.capture("game_won", {
-                            game_number: gameNumberRef.current,
-                        });
+                    const gameId = activeGameRef.current;
+                    if (gameId) {
+                        activeGameRef.current = null;
+                        const properties = { game_id: gameId, game_number: gameNumberRef.current };
+                        captureGame("game_finished", gameContext, properties);
+                        captureGame(didLose ? "game_lost" : "game_won", gameContext, properties);
                     }
                 },
             );
@@ -954,6 +984,7 @@ export default function Clinet({
             );
 
         return () => {
+            captureQuit();
             finishUnansweredRecall("page_left");
             disposed = true;
             if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -969,7 +1000,7 @@ export default function Clinet({
             secondaryCandidate?.socket.disconnect();
             fallbackCandidate?.socket.disconnect();
         };
-    }, [explode, displayName, clusterServers, finishUnansweredRecall]);
+    }, [explode, displayName, clusterServers, finishUnansweredRecall, captureQuit, gameContext]);
 
     const isFirstRoomRender = useRef(true);
     useEffect(() => {
@@ -1053,21 +1084,15 @@ export default function Clinet({
 
     const handleJoin = (source: "join_button" | "play_again") => {
         connectionLog("CONNECTION", "Room join requested", { reason: source });
-        posthog.capture("room_join_clicked", { source });
         socketRef.current?.emit("room:join");
     };
 
     const handleWatch = () => {
-        posthog.capture("room_watch_clicked");
+        posthog.capture("room_spectating_started", { room_id: analyticsRoomId, visibility });
         setIsSpectator(true);
     };
 
     const handleStartGame = () => {
-        gameNumberRef.current += 1;
-        posthog.capture("game_started", {
-            player_count: users.length,
-            game_number: gameNumberRef.current,
-        });
         socketRef.current?.emit("game:start");
     };
 
@@ -1084,6 +1109,7 @@ export default function Clinet({
     };
 
     const handleLeave = () => {
+        captureQuit();
         finishUnansweredRecall("room_left");
         // Clear immediately; the participant snapshot may arrive later.
         lastRecommendationRef.current = null;
@@ -1243,7 +1269,8 @@ export default function Clinet({
                 }}
                 onSuccess={() => {
                     console.log("Success! Emitting to server...");
-                    posthog.capture("word_succeeded");
+                    if (activeGameRef.current && focusedItem)
+                        posthog.capture("item_answered", { ...gameContext, correct: true, item_id: focusedItem.id });
                     socketRef.current?.emit("word:success");
                 }}
                 onChangeInput={(input, failed, feedback) => {

@@ -17,7 +17,7 @@ export default async function OfflinePlayPage(request: RoomRequest) {
     );
     return (
         <div className="contents" data-page-without-header>
-            <Client room={{ ...room, ownerUsername: address.ownerUsername }} answerMode={answerMode} />
+            <Client room={{ ...room, ownerUsername: address.ownerUsername }} answerMode={answerMode} visibility={address.visibility} />
         </div>
     );
 }

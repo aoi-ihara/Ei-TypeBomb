@@ -50,7 +50,7 @@ export const createNewRoom = async () => {
         posthog.capture({
             distinctId: userId,
             event: "room_created",
-            properties: { room_id: data.id },
+            properties: { room_id: data.id, visibility: "unlisted", app: "ei-typebomb" },
         });
         await posthog.shutdown();
     });

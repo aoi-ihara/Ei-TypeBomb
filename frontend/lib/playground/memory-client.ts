@@ -63,7 +63,7 @@ export function startMemorySync(userId: string, roomId: string, mode: "online" |
             if (!metrics.error_type && Math.random() >= 0.1) return;
             try {
                 posthog.capture(metrics.error_type
-                    ? "playground_memory_sync_failed" : "playground_memory_sync_succeeded",
+                    ? "memory_sync_failed" : "memory_sync_succeeded",
                     { ...metrics, mode, sample_rate: metrics.error_type ? 1 : 0.1 });
             } catch {}
         },

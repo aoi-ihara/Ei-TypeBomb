@@ -4,11 +4,8 @@ type AnalyticsProperties = Record<
 >;
 
 type AnalyticsEvent =
-    | "room_authenticated"
     | "player_joined"
     | "player_left"
-    | "game_started"
-    | "game_finished"
     | "game_cancelled"
     | "server_error";
 

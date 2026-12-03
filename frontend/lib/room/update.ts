@@ -230,7 +230,7 @@ export const updateRoomFromId = async (
     posthog.capture({
         distinctId: userId,
         event: "room_updated",
-        properties: { room_id: room.id },
+        properties: { room_id: room.id, visibility: room.visibility ?? prepared.previousVisibility, app: "ei-typebomb" },
     });
     await posthog.shutdown();
 

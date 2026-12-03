@@ -7,6 +7,8 @@ import {
 } from "@/lib/auth/password-recovery";
 import { validateEmail, validatePassword } from "@/lib/auth/validator";
 import { getEtbUrl } from "@/lib/config/base-url";
+import { after } from "next/server";
+import { captureAccountEvent } from "@/lib/analytics/server";
 
 export async function submitAccountForm(
     mode: string,
@@ -108,6 +110,13 @@ export async function submitAccountForm(
                 return "より強力なパスワードを入力してください。";
         }
         return "操作に失敗しました。入力内容や認証、有効期限を確認して再度お試しください。";
+    }
+    if (mode === "sign-in" && "user" in result.data) {
+        const user = result.data.user;
+        if (user && typeof user === "object" && "id" in user && typeof user.id === "string") {
+            const userId = user.id;
+            after(() => captureAccountEvent("signed_in", userId));
+        }
     }
     if (mode === "password") await clearPasswordRecovery();
     return null;
