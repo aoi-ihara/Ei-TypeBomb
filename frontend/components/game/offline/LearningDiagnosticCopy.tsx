@@ -3,6 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 
+const copyFeedback = {
+    copied: { iconName: "check", message: "出題診断をコピーしました。" },
+    empty: { iconName: "x", message: "コピーできる出題診断がまだありません。" },
+    failed: {
+        iconName: "x",
+        message: "コピーできませんでした。ブラウザの権限を確認して再試行してください。",
+    },
+} as const;
+
 export default function LearningDiagnosticCopy({
     getDiagnostic,
     iconOnly = true,
@@ -10,7 +19,7 @@ export default function LearningDiagnosticCopy({
     getDiagnostic: () => string | null;
     iconOnly?: boolean;
 }) {
-    const [feedback, setFeedback] = useState<{ copied: boolean; message: string } | null>(null);
+    const [result, setResult] = useState<keyof typeof copyFeedback | null>(null);
     const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
     useEffect(() => () => clearTimeout(resetTimer.current), []);
@@ -18,34 +27,33 @@ export default function LearningDiagnosticCopy({
     const copy = async () => {
         try {
             const json = getDiagnostic();
-            if (json) {
-                await navigator.clipboard.writeText(json);
-                setFeedback({ copied: true, message: "出題診断をコピーしました。" });
-            } else {
-                setFeedback({ copied: false, message: "コピーできる出題診断がまだありません。" });
+            if (!json) {
+                setResult("empty");
+                return;
             }
+            await navigator.clipboard.writeText(json);
+            setResult("copied");
         } catch {
-            setFeedback({
-                copied: false,
-                message: "コピーできませんでした。ブラウザの権限を確認して再試行してください。",
-            });
+            setResult("failed");
         } finally {
             clearTimeout(resetTimer.current);
-            resetTimer.current = setTimeout(() => setFeedback(null), 3000);
+            resetTimer.current = setTimeout(() => setResult(null), 3000);
         }
     };
+
+    const feedback = result && copyFeedback[result];
+    const defaultIcon = iconOnly ? "activity" : "clipboardPen";
+    const buttonProps = iconOnly
+        ? { "aria-label": "診断", className: "w-10 shrink-0", padding: "small" as const }
+        : { className: "w-full", children: "出題診断をコピー" };
 
     return (
         <>
             <Button
-                aria-label={iconOnly ? "診断" : undefined}
-                className={iconOnly ? "w-10 shrink-0" : "w-full"}
-                padding={iconOnly ? "small" : "middle"}
+                {...buttonProps}
                 onClick={copy}
-                iconName={feedback === null ? (iconOnly ? "activity" : "clipboardPen") : feedback.copied ? "check" : "x"}
-            >
-                {iconOnly ? undefined : "出題診断をコピー"}
-            </Button>
+                iconName={feedback?.iconName ?? defaultIcon}
+            />
             {feedback && <p role="status" className="sr-only">{feedback.message}</p>}
         </>
     );
