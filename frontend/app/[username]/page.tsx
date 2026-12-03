@@ -21,9 +21,13 @@ export async function generateMetadata({ params }: UserRouteProps) {
     };
 }
 
-export default async function ProfilePage({ params, searchParams }: UserRouteProps) {
+export default async function ProfilePage({
+    params,
+    searchParams,
+}: UserRouteProps) {
     const route = readUserRoute(await params, "page");
-    if (route.kind === "room") return RoomPage({ ...route, query: await searchParams });
+    if (route.kind === "room")
+        return RoomPage({ ...route, query: await searchParams });
     const profile = await getPublicProfile(route.username);
     if (!profile) notFound();
     const [rooms, viewerId] = await Promise.all([
@@ -33,14 +37,27 @@ export default async function ProfilePage({ params, searchParams }: UserRoutePro
 
     return (
         <RoomBrowser signedIn={Boolean(viewerId)}>
-            <Shell title={profile.display_name} size="xlarge" className="flex flex-col gap-4 px-4">
-                <p className="font-mono">@{profile.username}</p>
-                {profile.bio && <p className="whitespace-pre-wrap wrap-anywhere">{profile.bio}</p>}
+            <Shell
+                title={profile.display_name}
+                size="xlarge"
+                className="flex flex-col gap-4 px-4"
+            >
+                <p className="font-mono text-xl">@{profile.username}</p>
+                {profile.bio && (
+                    <p className="whitespace-pre-wrap wrap-anywhere">
+                        {profile.bio}
+                    </p>
+                )}
                 <section className="flex flex-col gap-4">
-                    <h2 className="text-xl font-bold">公開ルーム</h2>
-                    {rooms.length > 0
-                        ? <RoomGrid rooms={rooms} savedIds={[]} editableRoomIds={new Set()} />
-                        : <p className="opacity-50">公開ルームはありません。</p>}
+                    {rooms.length > 0 ? (
+                        <RoomGrid
+                            rooms={rooms}
+                            savedIds={[]}
+                            editableRoomIds={new Set()}
+                        />
+                    ) : (
+                        <p className="opacity-50">公開ルームはありません。</p>
+                    )}
                 </section>
             </Shell>
         </RoomBrowser>

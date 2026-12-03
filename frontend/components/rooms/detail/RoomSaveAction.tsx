@@ -56,11 +56,14 @@ export default function RoomSaveAction({ roomId }: { roomId: string }) {
                 disabled={status !== "ready" || pending}
                 iconName={isSaved ? "bookmarkOff" : "bookmark"}
                 className="w-full"
+                loading={status === "idle"}
             >
-                {status === "idle" ? "読み込み中…" : isSaved ? "保存を解除" : "ルームを保存"}
+                {isSaved ? "保存を解除" : "ルームを保存"}
             </Button>
             {error && (
-                <p className="text-red-500" role="alert">{error}</p>
+                <p className="text-red-500" role="alert">
+                    {error}
+                </p>
             )}
         </>
     );
