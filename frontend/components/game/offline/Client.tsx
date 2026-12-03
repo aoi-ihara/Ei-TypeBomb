@@ -15,6 +15,7 @@ import GameView from "@/components/game/GameView";
 import OfflineMasteryProgress from "@/components/game/OfflineMasteryProgress";
 import type { GameNoticeProps } from "@/components/game/GameNotice";
 import Button from "@/components/ui/Button";
+import LearningDiagnosticCopy from "./LearningDiagnosticCopy";
 import GameSettings from "@/components/settings/GameSettings";
 import { useUserSettings } from "@/components/settings/UserSettingsProvider";
 import posthog from "posthog-js";
@@ -1217,6 +1218,29 @@ export default function Client({
                         void flushPendingMemory();
                     }}
                 />
+                {LEARNING_DIAGNOSTICS_ENABLED && (
+                    <LearningDiagnosticCopy
+                        getDiagnostic={() => {
+                            let latestDiagnostic: unknown = null;
+                            try {
+                                const latest = diagnosticJSON(decisionRef.current, masteryGraph, items.map(({ id }) => id));
+                                if (latest) latestDiagnostic = JSON.parse(latest);
+                            } catch {
+                                // An oversized replay must not prevent copying the export.
+                            }
+
+                            return JSON.stringify({
+                                schemaVersion: 2,
+                                roomId: room.id,
+                                items: items.map(({ id, prompt, answer }) => ({ id, prompt, answer })),
+                                memoryModelVersion: MEMORY_MODEL_VERSION,
+                                persistenceFailed: false,
+                                study: [],
+                                latestDiagnostic,
+                            }, null, 2);
+                        }}
+                    />
+                )}
                 <GameSettings
                     getLearningDiagnostic={LEARNING_DIAGNOSTICS_ENABLED ? () =>
                         diagnosticJSON(decisionRef.current, masteryGraph, items.map(item => item.id)) : undefined}

@@ -1,6 +1,6 @@
 import type { SchedulerState, Selection } from "./scheduler";
 
-export const SCHEDULER_VERSION = "unified-v4-lighter-review";
+export const SCHEDULER_VERSION = "unified-v5-adaptive-retry-gap";
 export type CandidateDecision = {
     itemId: string;
     mode?: "input" | "selection";

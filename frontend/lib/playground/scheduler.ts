@@ -16,6 +16,7 @@ import {
 
 // Product hypotheses. Turns count USER questions only, never BOT presentations.
 export const SHORT_RETRY_GAP = 3;
+const REPEATED_FAILURE_RETRY_GAP = 2;
 export const CONFIRM_RETRY_GAP = 7;
 export const RETRY_WINDOW_WIDTH = 3;
 export const CYCLE_STRIDE = 2;
@@ -277,12 +278,15 @@ export const recordUserAnswer = (
         if (!state.cycleQueue.includes(selected.itemId))
             state.cycleQueue.push(selected.itemId);
     } else if (evaluation.retryNeed === "short") {
+        const repeatedFailure =
+            evaluation.reason === "failed_recall" &&
+            selected.retry?.reason === "failed_recall";
         enqueueRetry(
             state,
             selected.itemId,
             evaluation.reason ?? "failed_recall",
             0,
-            SHORT_RETRY_GAP,
+            repeatedFailure ? REPEATED_FAILURE_RETRY_GAP : SHORT_RETRY_GAP,
         );
     } else if (selected.retry && evaluation.retryNeed === "none") {
         const successes = selected.retry.successCount + 1;
