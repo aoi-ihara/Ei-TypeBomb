@@ -309,11 +309,41 @@ test("rooms validate the owner and allow a slug that matches an existing subrout
     assert.equal(signedInFeed.status, 200);
     assert.match(signedInFeed.body, /href="\/@test_user\.name\/study-room"/);
     assertChrome(signedInFeed.body, { sidebar: true });
-    assert.match(signedInFeed.body, /href="\/mine"/);
+    // The shared layout is identity-neutral on the server. The personalized
+    // page reconciles its viewer snapshot after hydration (tested below).
+    assert.doesNotMatch(signedInFeed.body, /href="\/mine"/);
     if (production) {
         assert.match(guestFeed.headers.get("cache-control"), /s-maxage=3600/);
         assert.match(signedInFeed.headers.get("cache-control"), /no-store/);
         assert.match((await get("/latest")).headers.get("x-nextjs-cache"), /HIT/);
+    }
+});
+
+test("a signed-in feed hydrates account navigation inside the shared layout", { timeout: 60_000 }, async () => {
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage();
+        const separator = ownerCookie.indexOf("=");
+        await page.context().addCookies([{
+            name: ownerCookie.slice(0, separator),
+            value: ownerCookie.slice(separator + 1),
+            url: origin,
+        }]);
+        await page.goto(origin + "/latest");
+        const sidebar = page.locator("[data-sidebar-navigation]");
+        await expect(sidebar).toHaveCount(1);
+        await expect(sidebar.locator('a[href="/mine"]')).toBeVisible();
+        await expect(sidebar.locator('a[href="/saved"]')).toBeVisible();
+        const original = await sidebar.elementHandle();
+        if (!original) throw new Error("Missing sidebar");
+        await sidebar.locator('a[href="/mine"]').click();
+        await expect(page).toHaveURL(origin + "/mine");
+        await expect(sidebar.locator('a[href="/mine"]')).toHaveAttribute("aria-current", "page");
+        expect(await original.evaluate(element =>
+            element === document.querySelector("[data-sidebar-navigation]")
+        )).toBe(true);
+    } finally {
+        await browser.close();
     }
 });
 
