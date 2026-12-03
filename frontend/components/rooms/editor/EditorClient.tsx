@@ -395,7 +395,6 @@ export default function EditorClient({
     };
 
     const handleImportWords = async () => {
-        posthog.capture("words_imported_and_added", { room_id: roomId });
 
         setImportError("");
 
@@ -426,6 +425,7 @@ export default function EditorClient({
 
         const newItems = [...importedItems, ...items];
         setItems(newItems);
+        posthog.capture("items_imported", { room_id: roomId, visibility: roomVisibility, item_count: importedItems.length });
 
         setImportData("");
         setShowImportInput(false);
@@ -505,8 +505,6 @@ export default function EditorClient({
             editVersionRef.current = result.editVersion;
             posthog.capture("room_visibility_changed", {
                 room_id: roomId,
-                is_private: isPrivate,
-                is_public: visibilitySelection === "public",
                 visibility: visibilitySelection,
             });
 
@@ -1043,7 +1041,7 @@ export default function EditorClient({
                                 ...items,
                             ]);
 
-                            posthog.capture("word_added");
+                            posthog.capture("item_added", { room_id: roomId, visibility: roomVisibility });
                         }}
                         className="w-full"
                         iconName="plus"

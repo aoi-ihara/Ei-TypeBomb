@@ -29,7 +29,6 @@ function isFeaturePanelElement(element: Element | null) {
 export default function PostHogEventTracker() {
     useEffect(() => {
         let dragStart: { x: number; y: number } | null = null;
-        let gameFinishedCaptured = false;
         let generationPanelOpen = false;
         let generationRequestPending = false;
         let importPanelOpen = false;
@@ -63,12 +62,12 @@ export default function PostHogEventTracker() {
             }
 
             if (inRoomEditor && icon === "trash" && text !== "ルームを削除") {
-                posthog.capture("word_deleted", { room_id: roomId });
+                posthog.capture("item_deleted", { room_id: roomId });
                 return;
             }
 
             if (inRoomEditor && icon === "download") {
-                posthog.capture("words_exported", { room_id: roomId });
+                posthog.capture("items_exported", { room_id: roomId });
                 return;
             }
 
@@ -79,7 +78,7 @@ export default function PostHogEventTracker() {
                 importRequestPending = false;
 
                 if (generationPanelOpen) {
-                    posthog.capture("word_generation_opened", {
+                    posthog.capture("items_generation_opened", {
                         room_id: roomId,
                     });
                 }
@@ -93,7 +92,7 @@ export default function PostHogEventTracker() {
                 generationRequestPending = false;
 
                 if (importPanelOpen) {
-                    posthog.capture("words_import_opened", {
+                    posthog.capture("items_import_opened", {
                         room_id: roomId,
                     });
                 }
@@ -106,7 +105,7 @@ export default function PostHogEventTracker() {
                 GENERATION_EXAMPLES.has(text ?? "") &&
                 inFeaturePanel
             ) {
-                posthog.capture("word_generation_example_selected", {
+                posthog.capture("items_generation_example_selected", {
                     room_id: roomId,
                     example: text,
                 });
@@ -120,7 +119,7 @@ export default function PostHogEventTracker() {
                 inFeaturePanel
             ) {
                 generationRequestPending = true;
-                posthog.capture("word_generation_requested", {
+                posthog.capture("items_generation_requested", {
                     room_id: roomId,
                 });
                 return;
@@ -132,7 +131,7 @@ export default function PostHogEventTracker() {
                 text === "追加" &&
                 inFeaturePanel
             ) {
-                posthog.capture("generated_words_added", {
+                posthog.capture("generated_items_added", {
                     room_id: roomId,
                 });
                 generationPanelOpen = false;
@@ -146,7 +145,7 @@ export default function PostHogEventTracker() {
                 text === "キャンセル" &&
                 inFeaturePanel
             ) {
-                posthog.capture("word_generation_cancelled", {
+                posthog.capture("items_generation_cancelled", {
                     room_id: roomId,
                 });
                 generationPanelOpen = false;
@@ -155,7 +154,7 @@ export default function PostHogEventTracker() {
             }
 
             if (inRoomEditor && importPanelOpen && text === "詳しく見る") {
-                posthog.capture("words_import_help_opened", {
+                posthog.capture("items_import_help_opened", {
                     room_id: roomId,
                 });
                 return;
@@ -163,7 +162,7 @@ export default function PostHogEventTracker() {
 
             if (inRoomEditor && importPanelOpen && text === "インポート") {
                 importRequestPending = true;
-                posthog.capture("words_import_submitted", {
+                posthog.capture("items_import_submitted", {
                     room_id: roomId,
                 });
                 return;
@@ -175,7 +174,7 @@ export default function PostHogEventTracker() {
                 text === "キャンセル" &&
                 inFeaturePanel
             ) {
-                posthog.capture("words_import_cancelled", {
+                posthog.capture("items_import_cancelled", {
                     room_id: roomId,
                 });
                 importPanelOpen = false;
@@ -183,12 +182,6 @@ export default function PostHogEventTracker() {
                 return;
             }
 
-            if (inRoomEditor && text === "公開設定") {
-                posthog.capture("room_visibility_settings_opened", {
-                    room_id: roomId,
-                });
-                return;
-            }
 
             if (
                 inRoomEditor &&
@@ -218,7 +211,7 @@ export default function PostHogEventTracker() {
             dragStart = null;
 
             if (distance > 8 && isRoomEditorPath(window.location.pathname)) {
-                posthog.capture("words_reordered", {
+                posthog.capture("items_reordered", {
                     room_id: getRoomId(window.location.pathname),
                 });
             }
@@ -227,16 +220,6 @@ export default function PostHogEventTracker() {
         let pendingFrame = 0;
         const analyzeDom = () => {
             pendingFrame = 0;
-            const gameFinishedButton = document.querySelector(
-                'button [data-icon="rotateCcw"]',
-            );
-
-            if (!gameFinishedButton) {
-                gameFinishedCaptured = false;
-            } else if (!gameFinishedCaptured) {
-                gameFinishedCaptured = true;
-                posthog.capture("game_finished");
-            }
 
             if (generationRequestPending && generationPanelOpen) {
                 const generatedWordsAddButton = Array.from(
@@ -249,7 +232,7 @@ export default function PostHogEventTracker() {
 
                 if (generatedWordsAddButton) {
                     generationRequestPending = false;
-                    posthog.capture("word_generation_succeeded", {
+                    posthog.capture("items_generation_succeeded", {
                         room_id: getRoomId(window.location.pathname),
                     });
                 } else {
@@ -263,7 +246,7 @@ export default function PostHogEventTracker() {
 
                     if (generationError) {
                         generationRequestPending = false;
-                        posthog.capture("word_generation_failed", {
+                        posthog.capture("items_generation_failed", {
                             room_id: getRoomId(window.location.pathname),
                         });
                     }
@@ -291,15 +274,13 @@ export default function PostHogEventTracker() {
 
                 if (importError) {
                     importRequestPending = false;
-                    posthog.capture("words_import_failed", {
+                    posthog.capture("items_import_failed", {
                         room_id: getRoomId(window.location.pathname),
                     });
                 } else if (!importButton) {
                     importRequestPending = false;
                     importPanelOpen = false;
-                    posthog.capture("words_import_succeeded", {
-                        room_id: getRoomId(window.location.pathname),
-                    });
+                    // Successful imports are captured after parsing by the editor.
                 }
             }
         };

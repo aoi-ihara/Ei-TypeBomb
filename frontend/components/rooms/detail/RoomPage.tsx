@@ -125,6 +125,7 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                     <RoomShareActions
                         roomPath={canonicalPath}
                         roomId={result.id}
+                        visibility={room.visibility ?? "unlisted"}
                     />
                     {result.isSignedIn &&
                         (room.visibility === "public" ||
@@ -133,12 +134,14 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                             <RoomSaveAction
                                 key={result.id}
                                 roomId={result.id}
+                        visibility={room.visibility ?? "unlisted"}
                             />
                         )}
                 </section>
 
                 <PlayRoom
                     roomId={result.id}
+                        visibility={room.visibility ?? "unlisted"}
                     room={address}
                     alreadyAuthorized={result.authorized}
                     itemCount={itemCount}

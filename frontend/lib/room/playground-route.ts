@@ -28,5 +28,5 @@ export async function requirePlaygroundRoute(
     if (canonical !== getRoomPath(requested, mode)) {
         redirect(withRoomQuery(canonical, query));
     }
-    return address;
+    return { ...address, visibility: route.visibility as import("@/type").RoomVisibility };
 }

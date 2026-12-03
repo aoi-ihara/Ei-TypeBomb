@@ -6,7 +6,6 @@ import { Server } from "socket.io";
 import type { Room, User } from "./type";
 import { verifyToken, verifyClientSessionToken } from "./lib/auth";
 import { getRoomFromId } from "./lib/get";
-import { capturePostHogEvent } from "./lib/posthog";
 import { createSocketRateLimit } from "./lib/socketRateLimit";
 import { createHealthRttProbeRateLimit } from "./lib/healthRttProbeRateLimit";
 import {
@@ -576,13 +575,6 @@ const createRoomIfNeeded = async (
                                     `${activity.event} ${roomId}`,
                                     activityMetadata,
                                 );
-                            if (activity.event !== "word_passed")
-                                capturePostHogEvent(activity.event, {
-                                    player_count: activity.playerCount,
-                                    ...(activity.reason
-                                        ? { reason: activity.reason }
-                                        : {}),
-                                });
                         }
                     }
                 },
@@ -863,7 +855,6 @@ io.on("connection", (socket) => {
                 userId: user.id,
                 displayName: user.displayName,
             });
-            capturePostHogEvent("room_authenticated");
             sendRoomInfo(roomId);
         } catch (error) {
             reportError(

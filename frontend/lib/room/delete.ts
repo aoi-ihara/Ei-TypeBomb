@@ -75,7 +75,7 @@ export const deleteRoom = async (roomId: string) => {
     posthog.capture({
         distinctId: userId,
         event: "room_deleted",
-        properties: { room_id: roomId },
+        properties: { room_id: roomId, visibility: existing.visibility, app: "ei-typebomb" },
     });
     await posthog.shutdown();
 

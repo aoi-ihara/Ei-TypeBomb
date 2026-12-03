@@ -24,6 +24,7 @@ const TurnstileChallenge = dynamic(() =>
 import { getRoomStatusFromId } from "@/lib/room/get";
 import { signInToRoom } from "@/lib/room/auth";
 import posthog from "posthog-js";
+import type { RoomVisibility } from "@/type";
 import { getRoomPath, withRoomQuery, type RoomAddress } from "@/lib/room/urls";
 
 type PlayMode = "online" | "offline";
@@ -33,7 +34,7 @@ const validDisplayName = (name: string) =>
     !/[\p{Cc}\p{Cf}]/u.test(name);
 
 export default function PlayRoom({
-    roomId,
+    roomId, visibility,
     alreadyAuthorized,
     itemCount,
     hasTypingAnswers,
@@ -41,6 +42,7 @@ export default function PlayRoom({
     room,
 }: {
     roomId: string;
+    visibility: RoomVisibility;
     alreadyAuthorized: boolean;
     itemCount: number;
     hasTypingAnswers: boolean;
@@ -106,8 +108,8 @@ export default function PlayRoom({
         selectedAnswerMode: OfflineAnswerMode,
     ) => {
         posthog.capture("room_entered", {
-            room_id: roomId,
-            play_mode: mode,
+            room_id: roomId, visibility,
+            mode,
         });
         startNavigationProgress();
         router.push(
@@ -148,8 +150,8 @@ export default function PlayRoom({
             }
 
             posthog.capture("room_entry_failed", {
-                room_id: roomId,
-                play_mode: mode,
+                room_id: roomId, visibility,
+                mode,
             });
             setError(result);
             setJoining(null);
