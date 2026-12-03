@@ -7,7 +7,6 @@ import RoomShareActions from "./RoomShareActions";
 import RoomSaveAction from "./RoomSaveAction";
 import { getTypingAnswer } from "@/lib/answer-mode";
 import { getProfilePath, getRoomPath, withRoomQuery } from "@/lib/room/urls";
-import Link from "next/link";
 import RoomBrowser from "@/components/layout/RoomBrowser";
 import Shell from "@/components/layout/Shell";
 import RoomPasswordGate from "./RoomPasswordGate";

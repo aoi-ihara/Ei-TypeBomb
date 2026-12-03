@@ -53,10 +53,9 @@ export default function RoomSaveAction({ roomId }: { roomId: string }) {
         <>
             <Button
                 onClick={handleSave}
-                disabled={status !== "ready" || pending}
                 iconName={isSaved ? "bookmarkOff" : "bookmark"}
                 className="w-full"
-                loading={status === "idle"}
+                loading={status !== "ready"}
             >
                 {isSaved ? "保存を解除" : "ルームを保存"}
             </Button>
