@@ -48,7 +48,7 @@ export default async function ProfilePage({
                         {profile.bio}
                     </p>
                 )}
-                <section className="flex flex-col gap-4">
+                <section data-room-list="ready" className="flex flex-col gap-4">
                     {rooms.length > 0 ? (
                         <RoomGrid
                             rooms={rooms}
