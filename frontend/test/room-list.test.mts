@@ -21,6 +21,7 @@ const myPrivate: Room = {
     id: "private-mine",
     title: "My private room",
     visibility: "private",
+    userId: "authenticated-user",
     updatedAt: "2026-11-03T00:00:00Z",
 };
 const otherUnlisted: Room = {
@@ -34,7 +35,8 @@ function select(view: "recommended" | "latest" | "mine" | "saved") {
         view,
         publicRooms: [otherPublic, myPublic, otherUnlisted],
         myRooms: [myPublic, myPrivate],
-        savedRoomIds: ["public-other", "private-mine", "unlisted-other"],
+        savedRoomIds: ["public-other", "private-mine", "unlisted-other", "private-other"],
+        savedRooms: [otherPublic, myPrivate, otherUnlisted, { id: "private-other", visibility: "private", userId: "other-user" }],
         currentUserId: "authenticated-user",
     });
 }
@@ -53,10 +55,11 @@ test("mine includes all owned visibility levels, newest first", () => {
     ]);
 });
 
-test("saved applies the same visibility boundary as the web room feed", () => {
+test("saved includes unlisted and own private rooms but excludes other private rooms", () => {
     assert.deepEqual(select("saved").map(({ id }) => id), [
         "public-other",
         "private-mine",
+        "unlisted-other",
     ]);
 });
 
@@ -78,9 +81,25 @@ test("guest never gains access from saved IDs alone", () => {
         publicRooms: [otherPublic],
         myRooms: [],
         savedRoomIds: ["private-mine", "public-other"],
+        savedRooms: [otherPublic, myPrivate],
         currentUserId: null,
     });
-    assert.deepEqual(result.map(({ id }) => id), ["public-other"]);
+    assert.deepEqual(result.map(({ id }) => id), []);
+});
+
+test("saved ignores stale public feed and unsaved summaries", () => {
+    const result = selectRoomsForView({
+        view: "saved",
+        publicRooms: [otherPublic],
+        myRooms: [myPrivate],
+        savedRoomIds: [otherPublic.id],
+        savedRooms: [
+            { ...otherPublic, visibility: "private", userId: "other-user" },
+            otherUnlisted,
+        ],
+        currentUserId: "authenticated-user",
+    });
+    assert.deepEqual(result, []);
 });
 
 test("latest sorts public rooms by creation date, not update date or recommendation rank", () => {

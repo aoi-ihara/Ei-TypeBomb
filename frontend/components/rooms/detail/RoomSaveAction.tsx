@@ -1,0 +1,67 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import posthog from "posthog-js";
+import Button from "@/components/ui/Button";
+import { useRoomListViewer } from "@/components/rooms/RoomListViewerProvider";
+
+export default function RoomSaveAction({ roomId }: { roomId: string }) {
+    const { snapshot, ensureLoaded, retry, toggleSaved } = useRoomListViewer();
+    const { currentUser, status, savedRoomIds } = snapshot;
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        ensureLoaded();
+    }, [ensureLoaded]);
+
+    const isSaved = savedRoomIds.includes(roomId);
+
+    const handleSave = async () => {
+        if (!currentUser || pending) return;
+        setPending(true);
+        setError("");
+        try {
+            const result = await toggleSaved(currentUser.id, roomId);
+            if (!result) return;
+            if (result.error) {
+                setError(result.error);
+                return;
+            }
+            posthog.capture("room_saved_toggled", {
+                room_id: roomId,
+                saved: result.saved,
+            });
+        } catch (error) {
+            console.error("Failed to update saved room", error);
+            setError("ルームの保存状態を更新できませんでした。");
+        } finally {
+            setPending(false);
+        }
+    };
+
+    if (status === "error") {
+        return (
+            <Button onClick={retry} className="w-full">
+                保存状態を再読み込み
+            </Button>
+        );
+    }
+    if (status === "ready" && !currentUser) return null;
+
+    return (
+        <>
+            <Button
+                onClick={handleSave}
+                disabled={status !== "ready" || pending}
+                iconName={isSaved ? "bookmarkOff" : "bookmark"}
+                className="w-full"
+            >
+                {status === "idle" ? "読み込み中…" : isSaved ? "保存を解除" : "ルームを保存"}
+            </Button>
+            {error && (
+                <p className="text-red-500" role="alert">{error}</p>
+            )}
+        </>
+    );
+}

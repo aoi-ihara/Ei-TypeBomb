@@ -85,6 +85,46 @@ export const getSavedRoomIdsForUser = async (
     return data.map((row) => row.room_id);
 };
 
+/**
+ * Fetch fresh summaries only for IDs saved by this verified viewer.
+ * Unlike the shared public feed, this includes unlisted rooms but never
+ * exposes another owner's private room (including after a visibility change).
+ */
+export const getSavedRoomsForUser = async (
+    userId: string,
+    savedRoomIds: readonly string[],
+): Promise<Room[] | null> => {
+    const supabase = await createAdminClient();
+    const rows: RoomListRow[] = [];
+    for (let offset = 0; offset < savedRoomIds.length; offset += 100) {
+        const { data, error } = await supabase
+            .from("ei_typebomb_rooms")
+            .select(ROOM_LIST_FIELDS)
+            .in("id", savedRoomIds.slice(offset, offset + 100))
+            .or(`visibility.in.(public,unlisted),user_id.eq.${userId}`);
+        if (error || !data) {
+            serverError("failed to load saved room summaries", error, "DB");
+            return null;
+        }
+        rows.push(...data.filter((row) =>
+            row.user_id === userId ||
+            row.visibility === "public" ||
+            row.visibility === "unlisted"
+        ));
+    }
+
+    const usernames = await getUsernamesByUserId(rows.map((row) => row.user_id));
+    const roomsById = new Map(rows.map((row) => [row.id, {
+        ...toRoomSummary(row),
+        userId: row.user_id,
+        ownerUsername: usernames.get(row.user_id),
+    }]));
+    return savedRoomIds.flatMap((id) => {
+        const room = roomsById.get(id);
+        return room ? [room] : [];
+    });
+};
+
 /** Minimal owner IDs for public feeds. Never download full owned-room summaries
  * just to decide whether the signed-in viewer may see an edit button. */
 export const getOwnedRoomIdsForUser = async (
