@@ -419,3 +419,80 @@ test("page morph crops both outgoing and incoming layers without changing page l
     assert.match(morph, /const visible = intersectMorphRect\(next, screenRect\(\)\)/);
     assert.match(morph, /const properties = \[[^\]]*"clip-path"\]/);
 });
+
+
+function loadSavedModule(file, dependencies) {
+    const exports = {};
+    vm.runInNewContext(ts.transpileModule(
+        readFileSync(path.join(__dirname, "..", file), "utf8"),
+        { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } },
+    ).outputText, {
+        exports, console,
+        require(id) {
+            if (!(id in dependencies)) throw Error("Unexpected dependency: " + id);
+            return dependencies[id];
+        },
+    });
+    return exports;
+}
+
+test("saved-room summary lookup is restricted to saved IDs and current visibility", async () => {
+    const calls = [];
+    const rows = [
+        { id: "public", user_id: "other", visibility: "public" },
+        { id: "unlisted", user_id: "other", visibility: "unlisted" },
+        { id: "private-other", user_id: "other", visibility: "private" },
+        { id: "private-own", user_id: "viewer", visibility: "private" },
+    ];
+    const query = {
+        select(fields) { assert.doesNotMatch(fields, /password|items,/); return query; },
+        in(column, ids) { calls.push([column, [...ids]]); return query; },
+        async or(filter) { calls.push(filter); return { data: rows, error: null }; },
+    };
+    const { getSavedRoomsForUser } = loadSavedModule("lib/room/list-queries.ts", {
+        "server-only": {},
+        "@/lib/db/server": { createAdminClient: async () => ({ from: () => query }) },
+        "@/lib/server-console": { serverError() {}, serverLog() {} },
+        "@/lib/profile/public-profiles": {
+            getUsernamesByUserId: async () => new Map([["other", "other.profile"]]),
+        },
+    });
+    const ids = rows.map(row => row.id);
+    const result = await getSavedRoomsForUser("viewer", ids);
+    assert.deepEqual(calls, [["id", ids], "visibility.in.(public,unlisted),user_id.eq.viewer"]);
+    assert.deepEqual(Array.from(result, room => room.id), ["public", "unlisted", "private-own"]);
+    assert.equal(result[1].ownerUsername, "other.profile");
+});
+
+test("save action permits unlisted and own private rooms but rejects other private rooms and guests", async () => {
+    for (const [user, room, allowed] of [
+        ["viewer", { user_id: "other", visibility: "public" }, true],
+        ["viewer", { user_id: "other", visibility: "unlisted" }, true],
+        ["viewer", { user_id: "viewer", visibility: "private" }, true],
+        ["viewer", { user_id: "other", visibility: "private" }, false],
+        ["viewer", null, false],
+        [null, { user_id: "other", visibility: "unlisted" }, false],
+    ]) {
+        const writes = [];
+        let refreshes = 0;
+        const query = {
+            select() { return query; },
+            eq(key, value) { assert.equal(key, "id"); assert.equal(value, "room"); return query; },
+            async maybeSingle() { return { data: room, error: null }; },
+        };
+        const { toggleSavedRoom } = loadSavedModule("lib/room/save.ts", {
+            "./revalidate": { revalidateRoomLists() { refreshes++; } },
+            "@/lib/db/server": { createAdminClient: async () => ({
+                from: () => query,
+                async rpc(name, args) { writes.push([name, args.p_user_id, args.p_room_id]); return { data: true, error: null }; },
+            }) },
+            "./list-queries": {},
+            "@/lib/auth/session": { getUser: async () => user },
+        });
+        const result = await toggleSavedRoom("room");
+        assert.equal(result.error === null, allowed);
+        assert.equal(writes.length, allowed ? 1 : 0);
+        assert.equal(refreshes, allowed ? 1 : 0);
+        if (allowed) assert.deepEqual(writes[0], ["toggle_ei_typebomb_saved_room", user, "room"]);
+    }
+});
