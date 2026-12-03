@@ -404,3 +404,41 @@ test("public sign-in page does not read request-specific search parameters on th
     assert.match(form, /getSignInReturnPath\(window\.location\.search\)/);
     assert.match(form, /window\.location\.assign\(returnTo\)/);
 });
+
+test("session reads do not report missing sessions but report real auth failures and remain fail-closed", async () => {
+    const source = ts.transpileModule(
+        readFileSync(new URL("../lib/auth/session.ts", `file://${__filename}`), "utf8"),
+        { compilerOptions: { module: ts.ModuleKind.CommonJS } },
+    ).outputText;
+    const verify = async (error) => {
+        const exports = {}, calls = [];
+        const auth = {
+            getUser: async () => ({ data: { user: { id: "verified" } }, error }),
+            getSession: async () => ({ data: { session: { user: { id: "verified" } } }, error }),
+        };
+        vm.runInNewContext(source, {
+            exports,
+            require(id) {
+                if (id === "react") return { cache: (fn) => fn };
+                if (id.endsWith("/db/server")) return { createClient: async () => ({ auth }) };
+                if (id.endsWith("/server-console")) return { serverError: (...args) => calls.push(args) };
+                throw Error(id);
+            },
+        });
+        assert.equal(await exports.getUser(), error ? null : "verified");
+        assert.equal(await exports.getSession(), error ? undefined : "verified");
+        return calls;
+    };
+    assert.equal((await verify(null)).length, 0);
+    assert.equal((await verify({ name: "AuthSessionMissingError" })).length, 0);
+    for (const error of [
+        { name: "AuthRetryableFetchError", status: 503 },
+        { name: "AuthApiError", code: "refresh_token_not_found", status: 400 },
+        { name: "AuthUnknownError" },
+    ]) {
+        const calls = await verify(error);
+        assert.deepEqual(calls.map((args) => [args[2], args[3]]), [
+            ["AUTH", "auth.get_user"], ["AUTH", "auth.get_session"],
+        ]);
+    }
+});

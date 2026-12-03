@@ -1,4 +1,4 @@
-import { incidentCode, incidentSource } from "../../backend/shared/incident-reporting";
+import { incidentCode, incidentHttpStatus, incidentSource } from "../../backend/shared/incident-reporting";
 import { reportServerIncident } from "./server-incidents";
 
 type Context = "REQ" | "AUTH" | "DB" | "POSTHOG" | "SERVER";
@@ -45,6 +45,7 @@ export const serverError = (
     message: string,
     error?: unknown,
     context: Context = "SERVER",
+    operation?: string,
 ) => {
     const errorLabel = isInteractive
         ? `${ansi.red}[ERROR]${ansi.reset}`
@@ -55,7 +56,8 @@ export const serverError = (
     // POSTHOG errors must never recurse into the telemetry transport.
     if (context !== "POSTHOG") reportServerIncident({
         service: "web", stage: context.toLowerCase(), code: incidentCode(error),
-        source: incidentSource(new Error().stack),
+        source: incidentSource(new Error().stack), operation,
+        status: incidentHttpStatus(error),
     });
 
     if (error instanceof Error) {
