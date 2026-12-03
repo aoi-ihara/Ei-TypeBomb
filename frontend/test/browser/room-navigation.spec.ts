@@ -402,6 +402,42 @@ test("Escape triggers the editor's custom Shell back control", async ({ page }) 
     await expectCentered(page, 20);
 });
 
+test("direct room details load the viewer's saved state", async ({ page }) => {
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: { id: "fixture", email: null, displayName: null },
+        ownedRoomIds: [],
+        savedRoomIds: ["room-0"],
+    } }));
+    await page.goto(roomUrl(0));
+    await expect(page.getByRole("button", { name: "保存を解除", exact: true })).toBeEnabled();
+});
+
+test("direct room details show save for an unsaved room", async ({ page }) => {
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: { id: "fixture", email: null, displayName: null },
+        ownedRoomIds: [],
+        savedRoomIds: [],
+    } }));
+    await page.goto(roomUrl(0));
+    await expect(page.getByRole("button", { name: "ルームを保存", exact: true })).toBeEnabled();
+});
+
+test("direct room details hide saving for a guest", async ({ page }) => {
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: null,
+        ownedRoomIds: [],
+        savedRoomIds: [],
+    } }));
+    const viewerResponse = page.waitForResponse(response =>
+        response.url().endsWith("/api/room-list-viewer") && response.ok(),
+    );
+    await page.goto(roomUrl(0));
+    await viewerResponse;
+    await expect(page.getByRole("button", { name: "読み込み中…", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "ルームを保存", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "保存を解除", exact: true })).toHaveCount(0);
+});
+
 test("mobile sidebar retains its horizontal offset across feed links and history", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 760 });
     await openList(page);

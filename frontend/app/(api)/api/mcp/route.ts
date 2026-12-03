@@ -209,7 +209,7 @@ const tools = [
     {
         name: "list_rooms",
         description:
-            "おすすめ・自分のルーム・保存済みルームを一覧取得します。view省略時は自分のルーム。おすすめは公開ルームのみ、保存済みはWeb版と同じ閲覧可能なルームのみ返します。",
+            "おすすめ・自分のルーム・保存済みルームを一覧取得します。view省略時は自分のルーム。おすすめは公開ルームのみ、保存済みは公開・限定公開および自分の非公開ルームのみ返します。",
         inputSchema: {
             type: "object",
             properties: {
@@ -453,13 +453,14 @@ async function callTool(
             return toolError("offsetは0以上の整数を指定してください。");
         }
 
-        const { publicRooms, myRooms, savedRoomIds } =
-            await getRoomCollectionsForUser(userId, { strict: true });
+        const { publicRooms, myRooms, savedRoomIds, savedRooms } =
+            await getRoomCollectionsForUser(userId, { strict: true, view });
         const selected = selectRoomsForView({
             view: view as View,
             publicRooms,
             myRooms,
             savedRoomIds,
+            savedRooms,
             currentUserId: userId,
         });
         const ownIds = new Set(myRooms.map((room) => room.id));
