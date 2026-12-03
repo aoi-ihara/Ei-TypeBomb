@@ -337,3 +337,46 @@ test("MCP fallback covers each tool without copying arguments", async () => {
         assert.ok(!event.intent.includes("Private title"));
     }
 });
+
+test("room link validation matches the database format and preserves reserved paths", async () => {
+    const { validateLink, ROOM_LINK_PATTERN } = load("lib/auth/validator.ts", {
+        "../room/item-limits.mjs": require("../lib/room/item-limits.mjs"),
+    });
+    assert.equal(ROOM_LINK_PATTERN, "^[a-z0-9][a-z0-9_.-]{1,62}[a-z0-9]$");
+    const valid = ["a_b", "a..b", "a.-_b", "a-b", "123", "a".repeat(64),
+        "12345678-1234-4234-8234-123456789abc"];
+    const invalid = ["", "ab", "a".repeat(65), "ABC", "aBc", "-ab", "ab-", "_ab",
+        "ab_", ".ab", "ab.", "a b", "a/b", "aあb", "abc\n", "account", "latest", "robots.txt"];
+    for (const link of valid) assert.equal(validateLink(link), null, link);
+    for (const link of invalid) assert.ok(validateLink(link), link);
+
+    for (const link of ["a.._b", "a".repeat(64)]) {
+        const web = editor();
+        assert.equal((await web.update({ id: "room", link }, 3)).status, "saved");
+        assert.equal(web.writes[0].link, link);
+
+        const mcp = editor();
+        assert.equal((await mcp.mcp({ room_id: "room", link, expected_edit_version: 3 })).result.isError, undefined);
+        assert.equal(mcp.writes[0].link, link);
+    }
+    for (const link of ["-ab", "ab_", "ABC", "a".repeat(65), "account"]) {
+        const web = editor();
+        await web.update({ id: "room", title: "Updated", link }, 3);
+        assert.equal(web.writes[0].title, "Updated");
+        assert.ok(!("link" in web.writes[0]));
+
+        for (const name of ["create_room", "update_room"]) {
+            const mcp = editor();
+            assert.equal((await mcp.mcp({ room_id: "room", link, expected_edit_version: 3 }, name)).result.isError, true);
+            assert.equal(mcp.writes.length, 0);
+        }
+    }
+
+    const response = await editor().listTools();
+    for (const name of ["create_room", "update_room"]) {
+        const schema = response.result.tools.find((tool) => tool.name === name).inputSchema.properties.link;
+        assert.equal(schema.minLength, 3);
+        assert.equal(schema.maxLength, 64);
+        assert.equal(schema.pattern, ROOM_LINK_PATTERN);
+    }
+});
