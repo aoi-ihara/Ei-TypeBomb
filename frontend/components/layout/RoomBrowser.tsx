@@ -93,14 +93,14 @@ export default function RoomBrowser({ children, feed, signedIn }: {
     feed?: boolean;
     signedIn?: boolean;
 }) {
-    const { snapshot, enterBrowse } = useRoomListViewer();
+    const { snapshot, enterBrowse, sidebarScrollLeft } = useRoomListViewer();
     useLayoutEffect(enterBrowse, [enterBrowse]);
     const hasViewer = snapshot.status === "idle" ? signedIn : Boolean(snapshot.currentUser);
 
     return (
         <>
             {feed && <HeaderActions><ViewerActions /></HeaderActions>}
-            <Sidebar items={hasViewer ? signedInItems : publicItems}>
+            <Sidebar items={hasViewer ? signedInItems : publicItems} scrollPosition={sidebarScrollLeft}>
                 <Navigation roomBrowse>{children}</Navigation>
             </Sidebar>
         </>

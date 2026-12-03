@@ -401,3 +401,34 @@ test("Escape triggers the editor's custom Shell back control", async ({ page }) 
     await finish(page, "/latest", "slide");
     await expectCentered(page, 20);
 });
+
+test("mobile sidebar retains its horizontal offset across feed links and history", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 760 });
+    await openList(page);
+    const sidebar = page.locator("[data-sidebar-navigation]");
+    const mine = sidebar.getByRole("link", { name: "自分のルーム" });
+    await expect(mine).toBeVisible();
+    const offset = await sidebar.evaluate(element => {
+        element.scrollLeft = element.scrollWidth - element.clientWidth;
+        return element.scrollLeft;
+    });
+    expect(offset).toBeGreaterThan(0);
+    const expectOffset = () => expect.poll(() =>
+        sidebar.evaluate(element => element.scrollLeft)
+    ).toBeCloseTo(offset, 0);
+
+    await mine.click();
+    await expect(page).toHaveURL(/\/mine$/);
+    await expect(mine).toHaveAttribute("aria-current", "page");
+    await expectOffset();
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/latest$/);
+    await expect(sidebar.getByRole("link", { name: "最新" })).toHaveAttribute("aria-current", "page");
+    await expectOffset();
+
+    await page.goForward();
+    await expect(page).toHaveURL(/\/mine$/);
+    await expect(mine).toHaveAttribute("aria-current", "page");
+    await expectOffset();
+});

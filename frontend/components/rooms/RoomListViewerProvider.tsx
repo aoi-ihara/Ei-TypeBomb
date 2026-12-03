@@ -40,6 +40,7 @@ const INITIAL: FeedViewerSnapshot = { ...GUEST, status: "idle" };
 
 type FeedViewerContext = {
     enterBrowse: () => () => void;
+    sidebarScrollLeft: { current: number };
     reconcile: (viewer: Omit<FeedViewerSnapshot, "status" | "savedRoomIds"> & {
         savedRoomIds: string[] | null;
     }) => void;
@@ -83,6 +84,7 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
     const signOutRef = useRef<"pending" | "complete" | null>(null);
     const pendingSaves = useRef(new Map<string, { saved: boolean }>());
     const activeBrowsers = useRef(0);
+    const sidebarScrollLeft = useRef(0);
 
     const commit = useCallback((next: FeedViewerSnapshot) => {
         if (snapshotRef.current.currentUser?.id !== next.currentUser?.id)
@@ -116,6 +118,7 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
             // shared viewer, and reload it when returning from outside browse.
             queueMicrotask(() => {
                 if (activeBrowsers.current || signOutRef.current === "pending") return;
+                sidebarScrollLeft.current = 0;
                 cancelViewerRequest();
                 commit(INITIAL);
             });
@@ -163,6 +166,7 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
     const resetToGuest = useCallback(() => {
         const previous = snapshotRef.current;
         signOutRef.current = "pending";
+        sidebarScrollLeft.current = 0;
         cancelViewerRequest();
         commit(GUEST);
         return previous;
@@ -234,6 +238,7 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
     const contextValue = useMemo(
         () => ({
             enterBrowse,
+            sidebarScrollLeft,
             snapshot,
             reconcile,
             ensureLoaded: fetchViewer,

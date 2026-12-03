@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { memo, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
 import type { IconName } from "@/components/ui/Icon";
 
@@ -15,6 +15,7 @@ type SidebarProps = {
     items: readonly SidebarItem[];
     children: ReactNode;
     actions?: ReactNode;
+    scrollPosition?: { current: number };
 };
 
 const subscribeToHydration = () => () => {};
@@ -22,7 +23,26 @@ const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 const normalizePath = (path: string) => path.replace(/\/+$/, "") || "/";
 
-function Sidebar({ items, children, actions }: SidebarProps) {
+function Sidebar({ items, children, actions, scrollPosition }: SidebarProps) {
+    const nav = useRef<HTMLElement>(null);
+
+    // Browse pages can replace this DOM node. Restore its offset before paint,
+    // including when the viewer's links become available after hydration.
+    useLayoutEffect(() => {
+        const element = nav.current;
+        if (element && scrollPosition && element.scrollWidth > element.clientWidth) {
+            element.scrollLeft = scrollPosition.current;
+        }
+    }, [items, scrollPosition]);
+
+    const rememberScroll = (element: HTMLElement) => {
+        if (!scrollPosition || element.scrollWidth <= element.clientWidth) return;
+        // Safari can report values outside the range during rubber-banding.
+        scrollPosition.current = Math.max(0, Math.min(
+            element.scrollLeft, element.scrollWidth - element.clientWidth,
+        ));
+    };
+
     const pathname = usePathname();
     // Rewrites can give the server a different path from the browser.
     const hydrated = useSyncExternalStore(
@@ -47,6 +67,9 @@ function Sidebar({ items, children, actions }: SidebarProps) {
     return (
         <div className="flex w-full flex-col gap-12 sm:flex-row sm:gap-0">
             <nav
+                ref={nav}
+                onScroll={(event) => rememberScroll(event.currentTarget)}
+                onClickCapture={(event) => rememberScroll(event.currentTarget)}
                 data-sidebar-navigation
                 aria-label="ページナビゲーション"
                 className="w-full sm:w-48 sm:pr-0 shrink-0 px-4 flex sm:flex-col gap-4 overflow-x-scroll no-scrollbar"
