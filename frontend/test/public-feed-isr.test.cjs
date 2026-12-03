@@ -124,7 +124,12 @@ test("public feeds are ISR pages and never await personalized room list data", (
     );
     const frame = readFileSync(path.join(__dirname, "../components/layout/SiteFrame.tsx"), "utf8");
     assert.match(frame, /<RoomListViewerProvider>/);
-    assert.match(client, /<RoomBrowser feed/);
+    const browseLayout = readFileSync(
+        path.join(__dirname, "../app/(browse)/layout.tsx"), "utf8",
+    );
+    assert.match(browseLayout, /<RoomBrowser feed>\{children\}<\/RoomBrowser>/);
+    assert.doesNotMatch(browseLayout, /cookies\(|headers\(|getUser/);
+    assert.doesNotMatch(client, /<RoomBrowser/);
     assert.match(client, /useRoomListViewer\(\)/);
     assert.match(client, /if \(deferViewer\) \{\s*ensureLoaded\(\);\s*\} else \{\s*reconcile\(/);
     assert.match(layout, /<SiteFrame>\{children\}<\/SiteFrame>/);
