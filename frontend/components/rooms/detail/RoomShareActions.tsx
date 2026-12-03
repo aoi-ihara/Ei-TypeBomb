@@ -44,7 +44,10 @@ export default function RoomShareActions({
             <div className="flex gap-4 w-full">
                 <Button
                     onClick={() => {
-                        if (!showQrCode) posthog.capture("room_qr_opened", { room_id: roomId });
+                        if (!showQrCode)
+                            posthog.capture("room_qr_opened", {
+                                room_id: roomId,
+                            });
                         setShowQrCode(true);
                     }}
                     iconName="qrCode"
@@ -87,7 +90,7 @@ export default function RoomShareActions({
                     />
                     <div className="w-64 lg:w-0.5 h-0.5 lg:h-64 bg-(--color-border) shrink-0"></div>
                     <div className="flex items-center justify-center">
-                        <div className="font-bold bg-(--color-background-secondary) px-4 py-2 rounded-lg font-mono text-center tracking-wider leading-normal text-3xl sm:text-4xl">
+                        <div className="font-bold bg-(--color-background-secondary) px-4 py-2 rounded-lg font-mono text-center tracking-wider leading-normal wrap-anywhere text-3xl sm:text-4xl">
                             {roomUrl}
                         </div>
                     </div>
