@@ -347,6 +347,43 @@ test("a signed-in feed hydrates account navigation inside the shared layout", { 
     }
 });
 
+test("room details return to the actual profile or feed without adding history", { timeout: 90_000 }, async () => {
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage();
+        const profile = "/@test_user.name";
+        const roomPath = profile + "/study-room";
+        const back = page.getByRole("link", { name: "戻る", exact: true });
+        const card = page.locator(`.room-card-link[href="${roomPath}"]`);
+        for (const source of [profile, "/latest"]) {
+            await page.goto(origin + source);
+            await page.waitForFunction(() => Boolean(history.state?.etbRoomEntry));
+            await expect(page.locator("[data-room-list]")).toHaveAttribute("data-room-list", "ready");
+            await expect(card).toBeVisible();
+            const sourceEntry = await page.evaluate(() => history.state.etbRoomEntry);
+            await card.click();
+            await expect(page).toHaveURL(origin + roomPath);
+            await expect(back).toHaveAttribute("href", source);
+            const length = await page.evaluate(() => history.length);
+            await back.click();
+            await expect(page).toHaveURL(origin + source);
+            await expect(card).toBeVisible();
+            expect(await page.evaluate(() => history.state.etbRoomEntry)).toBe(sourceEntry);
+            expect(await page.evaluate(() => history.length)).toBe(length);
+            await page.goForward();
+            await expect(page).toHaveURL(origin + roomPath);
+            await expect(back).toHaveAttribute("href", source);
+            await page.keyboard.press("Escape");
+            await expect(page).toHaveURL(origin + source);
+            await expect(card).toBeVisible();
+        }
+        await page.goto(origin + roomPath);
+        await expect(back).toHaveAttribute("href", "/");
+    } finally {
+        await browser.close();
+    }
+});
+
 test("legacy links follow profile renames and preserve query values and UUID aliases", async () => {
     const path = "/@test_user.name/study-room?key=a+b&key=c&empty=";
     for (const link of ["/study-room", "/" + publicRoom.id]) {
