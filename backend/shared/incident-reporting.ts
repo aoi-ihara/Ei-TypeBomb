@@ -6,6 +6,8 @@ export type Incident = {
     stage: string;
     code: string;
     source?: string;
+    /** Fixed, developer-authored operation identifier; never request data. */
+    operation?: string;
     handled?: boolean;
     status?: number;
 };
@@ -25,8 +27,18 @@ const safeCodes = new Set([
     "42501", "42P01", "3F000", "53300", "57P01", "ENOTFOUND",
     "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "MCP_DATABASE_TLS_REQUIRED",
     "MCP_STORAGE_DECRYPTION_FAILED", "ERR_JWT_EXPIRED",
+    "session_not_found", "session_expired", "refresh_token_not_found",
+    "refresh_token_already_used", "bad_jwt", "invalid_jwt", "user_not_found",
+    "request_timeout", "over_request_rate_limit", "unexpected_failure",
+    "23514", "23505", "23503", "23502", "40001", "40P01", "57014",
+    "EAI_AGAIN", "EPIPE", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT",
+    "UND_ERR_BODY_TIMEOUT", "UND_ERR_SOCKET",
 ]);
-const safeNames = new Set(["TypeError", "RangeError", "ReferenceError", "SyntaxError", "AbortError", "TimeoutError"]);
+const safeNames = new Set([
+    "TypeError", "RangeError", "ReferenceError", "SyntaxError", "AbortError", "TimeoutError",
+    "AuthSessionMissingError", "AuthRetryableFetchError", "AuthApiError",
+    "AuthUnknownError", "AuthInvalidJwtError", "AuthInvalidTokenResponseError",
+]);
 
 export function incidentCode(error: unknown): string {
     try {
@@ -38,6 +50,15 @@ export function incidentCode(error: unknown): string {
         }
     } catch { /* unknown thrown values are not telemetry */ }
     return "operation_failed";
+}
+
+export function incidentHttpStatus(error: unknown): number | undefined {
+    try {
+        if (error && typeof error === "object" && "status" in error &&
+            typeof error.status === "number" && Number.isInteger(error.status) &&
+            error.status >= 400 && error.status <= 599) return error.status;
+    } catch { /* ignore untrusted error accessors */ }
+    return undefined;
 }
 
 // Extract only a file/line from a locally generated stack, never the original
@@ -59,7 +80,12 @@ export function buildIncidentEvent(config: IncidentConfig, incident: Incident) {
     const source = label(incident.source, "unknown");
     const environment = ["production", "preview", "development", "test"].includes(config.environment ?? "")
         ? config.environment : "unknown";
-    const title = `ETB ${incident.service}: ${stage} (${code})`;
+    const operation = label(incident.operation, "");
+    // Next.js emits hashed chunk names and minified line numbers. Preserve these
+    // as diagnostic metadata, but never use them to group web issues.
+    // Other runtimes retain their existing call-site separation.
+    const group = operation || (incident.service === "web" ? "unspecified" : source);
+    const title = `ETB ${incident.service}${environment === "production" ? "" : ` [${environment}]`}: ${stage}${operation ? `/${operation}` : ""} (${code})`;
     return {
         api_key: config.token,
         event: "$exception",
@@ -73,18 +99,19 @@ export function buildIncidentEvent(config: IncidentConfig, incident: Incident) {
                 value: title,
                 mechanism: { type: "generic", handled: incident.handled !== false, synthetic: true },
             }],
-            $exception_fingerprint: `etb:${incident.service}:${stage}:${code}:${source}`,
+            $exception_fingerprint: `etb:v2:${environment}:${incident.service}:${stage}:${code}:${group}`,
             $exception_level: "error",
             $issue_name: title,
             service: incident.service,
             stage,
             error_code: code,
             source,
+            ...(operation ? { operation } : {}),
             environment,
             ...(config.commit && /^[a-f0-9]{40}$/i.test(config.commit) ? { git_commit: config.commit } : {}),
             ...(config.deployment && /^dpl_[a-zA-Z0-9]+$/.test(config.deployment) ? { deployment_id: config.deployment } : {}),
             ...(config.region && /^[a-z]{2,5}\d{1,2}$/.test(config.region) ? { region: config.region } : {}),
-            ...(Number.isInteger(incident.status) && incident.status! >= 500 && incident.status! <= 599
+            ...(Number.isInteger(incident.status) && incident.status! >= 400 && incident.status! <= 599
                 ? { http_status: incident.status } : {}),
         },
     };
