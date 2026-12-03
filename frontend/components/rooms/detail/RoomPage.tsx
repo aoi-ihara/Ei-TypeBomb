@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/Icon";
 import { getRoomPageDataFromLink } from "@/lib/room/get";
 import PlayRoom from "./PlayRoom";
 import RoomShareActions from "./RoomShareActions";
+import RoomSaveAction from "./RoomSaveAction";
 import { getTypingAnswer } from "@/lib/answer-mode";
 import { getProfilePath, getRoomPath, withRoomQuery } from "@/lib/room/urls";
 import Link from "next/link";
@@ -108,6 +109,9 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                         </div>
                     </div>
                     <RoomShareActions roomPath={canonicalPath} roomId={result.id} />
+                    {result.isSignedIn && (room.visibility === "public" || isOwner) && (
+                        <RoomSaveAction key={result.id} roomId={result.id} />
+                    )}
                 </section>
 
                 <PlayRoom
