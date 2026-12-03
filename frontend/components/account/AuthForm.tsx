@@ -6,16 +6,18 @@ import Input from "@/components/ui/Input";
 import { Turnstile } from "@marsidev/react-turnstile";
 import { submitAccountForm } from "@/lib/auth/account";
 import { getSignInReturnPath } from "@/lib/auth/return-path";
-import { validateEmail, validatePassword, validateUsername, validateDisplayName } from "@/lib/auth/validator";
+import {
+    validateEmail,
+    validatePassword,
+    validateUsername,
+    validateDisplayName,
+} from "@/lib/auth/validator";
 import SlideTransition from "@/components/layout/SlideTransition";
 import { useNavigation } from "@/components/layout/Navigation";
 
-type Mode = "sign-in" | "sign-up" | "recovery" | "password-link" | "email" | "password";
-export default function AuthForm({
-    mode,
-}: {
-    mode: Mode;
-}) {
+type Mode =
+    "sign-in" | "sign-up" | "recovery" | "password-link" | "email" | "password";
+export default function AuthForm({ mode }: { mode: Mode }) {
     const router = useRouter();
     const navigate = useNavigation("root");
     const [step, setStep] = useState(1);
@@ -36,7 +38,9 @@ export default function AuthForm({
     const lock = useRef(false);
     const captcha =
         useRef<import("@marsidev/react-turnstile").TurnstileInstance>(null);
-    const needsCaptcha = !credentialsStep && ["sign-in", "sign-up", "recovery", "password-link"].includes(mode);
+    const needsCaptcha =
+        !credentialsStep &&
+        ["sign-in", "sign-up", "recovery", "password-link"].includes(mode);
     const needsPassword = ["sign-in", "sign-up", "password"].includes(mode);
 
     const form = (
@@ -56,16 +60,29 @@ export default function AuthForm({
                     return;
                 }
                 if (credentialsStep) {
-                    const validation = validateEmail(email.trim()) ?? validatePassword(password);
-                    if (validation) { setError(validation); return; }
+                    const validation =
+                        validateEmail(email.trim()) ??
+                        validatePassword(password);
+                    if (validation) {
+                        setError(validation);
+                        return;
+                    }
                     setDirection("push");
                     setStep(2);
                     return;
                 }
                 if (profileStep) {
-                    const validation = validateDisplayName(displayName) ?? validateUsername(username);
-                    if (validation) { setError(validation); return; }
-                    if (!token) { setError("ロボットではないことを確認してください。"); return; }
+                    const validation =
+                        validateDisplayName(displayName) ??
+                        validateUsername(username);
+                    if (validation) {
+                        setError(validation);
+                        return;
+                    }
+                    if (!token) {
+                        setError("ロボットではないことを確認してください。");
+                        return;
+                    }
                 }
                 lock.current = true;
                 setBusy(true);
@@ -79,7 +96,9 @@ export default function AuthForm({
                         email,
                         password,
                         token,
-                        signup ? { username, displayName: displayName.trim() } : undefined,
+                        signup
+                            ? { username, displayName: displayName.trim() }
+                            : undefined,
                     );
                     if (result) setError(result);
                     else if (mode === "sign-in")
@@ -88,10 +107,11 @@ export default function AuthForm({
                         setPassword("");
                         setConfirmation("");
                         let handled = false;
-                        navigate?.("/sign-up/check-email", "push", () => { handled = true; });
+                        navigate?.("/sign-up/check-email", "push", () => {
+                            handled = true;
+                        });
                         if (!handled) router.replace("/sign-up/check-email");
-                    }
-                    else {
+                    } else {
                         setPassword("");
                         setConfirmation("");
                         if (mode === "password") setPasswordUpdated(true);
@@ -117,23 +137,27 @@ export default function AuthForm({
             }}
         >
             {mode === "password-link" && !message && (
-                <p>登録済みのメールアドレスに、パスワードの再設定リンクを送信します。</p>
+                <p>
+                    登録済みのメールアドレスに、パスワードの再設定リンクを送信します。
+                </p>
             )}
-            {!profileStep && mode !== "password" && mode !== "password-link" && (
-                <Input
-                    label={
-                        mode === "email"
-                            ? "新しいメールアドレス"
-                            : "メールアドレス"
-                    }
-                    value={email}
-                    type="email"
-                    autoComplete="email"
-                    font="mono"
-                    disabled={busy}
-                    onChange={(e) => setEmail(e.target.value)}
-                />
-            )}
+            {!profileStep &&
+                mode !== "password" &&
+                mode !== "password-link" && (
+                    <Input
+                        label={
+                            mode === "email"
+                                ? "新しいメールアドレス"
+                                : "メールアドレス"
+                        }
+                        value={email}
+                        type="email"
+                        autoComplete="email"
+                        font="mono"
+                        disabled={busy}
+                        onChange={(e) => setEmail(e.target.value)}
+                    />
+                )}
             {!profileStep && needsPassword && !passwordUpdated && (
                 <Input
                     label="パスワード"
@@ -146,21 +170,42 @@ export default function AuthForm({
                     onChange={(e) => setPassword(e.target.value)}
                 />
             )}
-            {!profileStep && needsPassword && mode !== "sign-in" && !passwordUpdated && (
-                <Input
-                    label="パスワードの確認"
-                    value={confirmation}
-                    type="password"
-                    autoComplete="new-password"
-                    disabled={busy}
-                    onChange={(e) => setConfirmation(e.target.value)}
-                />
-            )}
+            {!profileStep &&
+                needsPassword &&
+                mode !== "sign-in" &&
+                !passwordUpdated && (
+                    <Input
+                        label="パスワードの確認"
+                        value={confirmation}
+                        type="password"
+                        autoComplete="new-password"
+                        disabled={busy}
+                        onChange={(e) => setConfirmation(e.target.value)}
+                    />
+                )}
             {profileStep && (
                 <>
-                    <Input label="表示名" value={displayName} autoComplete="nickname" disabled={busy} onChange={(e) => setDisplayName(e.target.value)} />
-                    <Input label="ユーザー名" value={username} autoComplete="username" font="mono" disabled={busy} onChange={(e) => setUsername(e.target.value)} />
-                    <p className="text-sm opacity-70 self-start" data-cursor="text">半角英小文字・数字・ピリオド・アンダースコア・ハイフン（3〜32文字）。先頭と末尾は英小文字または数字。表示名とユーザー名は公開されます。</p>
+                    <Input
+                        label="表示名"
+                        value={displayName}
+                        autoComplete="nickname"
+                        disabled={busy}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                    />
+                    <Input
+                        label="ユーザー名"
+                        value={username}
+                        autoComplete="username"
+                        font="mono"
+                        disabled={busy}
+                        onChange={(e) => setUsername(e.target.value)}
+                    />
+                    <p
+                        className="text-sm opacity-70 self-start"
+                        data-cursor="text"
+                    >
+                        半角英小文字・数字・ピリオド・アンダースコア・ハイフン（3〜32文字）。先頭と末尾は英小文字または数字。表示名とユーザー名は公開されます。
+                    </p>
                 </>
             )}
             {needsCaptcha &&
@@ -192,38 +237,67 @@ export default function AuthForm({
                     type="submit"
                     className="w-full"
                     variant="primary"
-                    iconName={{
-                        "sign-in": "logIn",
-                        "sign-up": credentialsStep ? "arrowRight" : "userRoundPlus",
-                        recovery: "arrowRight",
-                        "password-link": "mail",
-                        email: "arrowRight",
-                        password: "rotateCcw",
-                    }[mode]}
+                    iconName={
+                        {
+                            "sign-in": "logIn",
+                            "sign-up": credentialsStep
+                                ? "arrowRight"
+                                : "userRoundPlus",
+                            recovery: "arrowRight",
+                            "password-link": "mail",
+                            email: "arrowRight",
+                            password: "rotateCcw",
+                        }[mode]
+                    }
                     loading={busy}
                     disabled={busy || (needsCaptcha && !token)}
                 >
-                    {{
-                        "sign-in": "サインイン",
-                        "sign-up": credentialsStep ? "次へ" : "アカウント作成",
-                        recovery: "続ける",
-                        "password-link": message ? "リンクを再送信" : "リンクを送信",
-                        email: "続ける",
-                        password: "変更",
-                    }[mode]}
+                    {
+                        {
+                            "sign-in": "サインイン",
+                            "sign-up": credentialsStep
+                                ? "次へ"
+                                : "アカウント作成",
+                            recovery: "続ける",
+                            "password-link": message
+                                ? "リンクを再送信"
+                                : "リンクを送信",
+                            email: "続ける",
+                            password: "変更",
+                        }[mode]
+                    }
                 </Button>
             )}
-            {credentialsStep && <Button href="/sign-in" variant="text" iconName="logIn">サインイン</Button>}
+            {credentialsStep && (
+                <Button href="/sign-in" variant="text" iconName="logIn">
+                    サインイン
+                </Button>
+            )}
             {profileStep && (
-                <Button type="button" variant="text" iconName="arrowLeft" aria-keyshortcuts="Escape" disabled={busy} onClick={() => {
-                    if (lock.current) return;
-                    setToken("");
-                    setError("");
-                    setDirection("pop");
-                    setStep(1);
-                }}>戻る</Button>
+                <Button
+                    type="button"
+                    variant="text"
+                    iconName="arrowLeft"
+                    aria-keyshortcuts="Escape"
+                    disabled={busy}
+                    onClick={() => {
+                        if (lock.current) return;
+                        setToken("");
+                        setError("");
+                        setDirection("pop");
+                        setStep(1);
+                    }}
+                >
+                    戻る
+                </Button>
             )}
         </form>
     );
-    return signup ? <SlideTransition transitionKey={step} direction={direction}>{form}</SlideTransition> : form;
+    return signup ? (
+        <SlideTransition transitionKey={step} direction={direction}>
+            {form}
+        </SlideTransition>
+    ) : (
+        form
+    );
 }
