@@ -57,6 +57,7 @@ let ownerCookie;
 let otherCookie;
 let playCookie;
 let privatePlayCookie;
+let unlistedPlayCookie;
 let authTokens;
 
 function sendJson(response, body, status = 200) {
@@ -140,6 +141,7 @@ before(async () => {
         .sign(privateKey);
     playCookie = "jwt_token=" + await roomToken(publicRoom.id);
     privatePlayCookie = "jwt_token=" + await roomToken(privateRoom.id);
+    unlistedPlayCookie = "jwt_token=" + await roomToken(unlistedRoom.id);
 
     authTokens = new Map();
     async function sessionCookie(userId) {
@@ -279,7 +281,13 @@ test("rooms validate the owner and allow a slug that matches an existing subrout
     assert.match(body, /data-sidebar-navigation/);
     assertChrome(body, { sidebar: true });
     assert.match(body, /rel="canonical" href="https:\/\/etb\.test\/@test_user\.name\/study-room"/);
-    assert.equal((await get("/@other.user/study-room")).status, 404);
+    for (const handle of ["other.user", "missing.user"]) {
+        const wrongOwner = await get("/@" + handle + "/study-room?key=a+b&key=c&empty=");
+        assert.equal(wrongOwner.status, 307);
+        assert.equal(wrongOwner.location, "/@test_user.name/study-room?key=a+b&key=c&empty=");
+    }
+    assert.equal((await get("/@other.user/link-only")).status, 404);
+    assert.equal((await get("/@other.user/link-only", ownerCookie)).status, 404);
     assert.equal((await get("/@test_user.name/no-profile")).status, 404);
     assert.equal((await get("/@test_user.name/missing-room")).status, 404);
     assert.equal((await get("/missing-room")).status, 404);
@@ -335,7 +343,11 @@ test("legacy links follow profile renames and preserve query values and UUID ali
     profiles[0].username = "renamed.user";
     try {
         assert.equal((await get("/study-room")).location, "/@renamed.user/study-room");
-        assert.equal((await get("/@test_user.name/study-room")).status, 404);
+        const oldPublicURL = await get("/@test_user.name/study-room?source=old");
+        assert.equal(oldPublicURL.status, 307);
+        assert.equal(oldPublicURL.location, "/@renamed.user/study-room?source=old");
+        assert.equal((await get("/@test_user.name/link-only")).status, 404);
+        assert.equal((await get("/@test_user.name/password-room", privatePlayCookie)).status, 404);
         assert.equal((await get("/@test_user.name")).status, 404);
         assert.equal((await get("/@renamed.user")).status, 200);
         assert.equal((await get("/@renamed.user/study-room")).status, 200);
@@ -385,7 +397,17 @@ test("edit and play subroutes enforce their existing authorization and preserve 
         assert.doesNotMatch(game.body, /data-sidebar-navigation/);
         assert.match(game.body, /data-page-without-header/);
         assert.equal((await get(target.replace("/@", "/%40"), playCookie)).status, 200);
-        assert.equal((await get("/@other.user/study-room/" + mode, playCookie)).status, 404);
+        const wrongOwner = await get("/@other.user/study-room/" + mode + query, playCookie);
+        assert.equal(wrongOwner.status, 307);
+        assert.equal(wrongOwner.location, target);
+        const wrongOwnerLegacy = await get("/@other.user/" + publicRoom.id + "/" + mode + query, playCookie);
+        assert.equal(wrongOwnerLegacy.status, 307);
+        assert.equal(wrongOwnerLegacy.location, target);
+        assert.equal((await get("/@other.user/link-only/" + mode, unlistedPlayCookie)).status, 404);
+        assert.equal((await get("/@other.user/password-room/" + mode, privatePlayCookie)).status, 404);
+        const guest = await get("/@other.user/study-room/" + mode + query);
+        assert.equal(guest.location, "/@other.user/study-room" + query);
+        assert.equal((await get(guest.location)).location, "/@test_user.name/study-room" + query);
         assert.equal((await get(target, privatePlayCookie)).location, "/@test_user.name/study-room" + query);
     }
 });
@@ -406,7 +428,7 @@ test("not-found pages have one header and no sidebar on direct requests or clien
         for (const path of [
             "/@missing.user",
             "/%40test_user.name/missing-room",
-            "/@other.user/study-room",
+            "/@other.user/link-only",
             "/does/not/exist/here",
         ]) {
             const response = await page.goto(origin + path);

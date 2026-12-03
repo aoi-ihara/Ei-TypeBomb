@@ -19,7 +19,8 @@ export async function requirePlaygroundRoute(
     if (!route || !(await isRoomAuthorized(route.id))) return backToDetails();
 
     const profile = await getRoomOwnerProfile(route.ownerId);
-    if (username && profile?.username !== username) notFound();
+    if (username && profile?.username !== username &&
+        (route.visibility !== "public" || !profile?.username)) notFound();
     if (route.itemCount === 0) backToDetails();
 
     const address = { id: route.id, link: route.link, ownerUsername: profile?.username };
