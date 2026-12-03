@@ -299,13 +299,15 @@ Supabase-backed login for user authentication.
 
 ## Tools
 
+- `list_rooms`: lists recommended public rooms, owned rooms, or the authenticated user’s saved rooms. Saved lists include public and unlisted rooms and the user’s own private rooms; saving does not grant access to another user’s private room.
 - `create_room`: creates a normal Ei-TypeBomb room owned by the authenticated user.
 - `get_room`: reads an owned room by its ID or share link.
 - `update_room`: updates the supplied settings of an owned room.
 
-All reads and writes are scoped to the OAuth token's `sub` claim. The
-service-role client is only used after JWT validation, and room queries include
-the authenticated user's `user_id`. Password hashes are never returned.
+All personalized reads and writes are scoped to the OAuth token's `sub` claim. The
+service-role client is only used after JWT validation. Owned-room operations
+require the authenticated user's `user_id`; saved lists are scoped to that user's
+bookmarks and current room visibility. Password hashes are never returned.
 Public and unlisted rooms have their password cleared, matching the existing
 room update behavior.
 

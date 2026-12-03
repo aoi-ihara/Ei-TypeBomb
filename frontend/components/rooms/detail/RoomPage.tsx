@@ -109,7 +109,7 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                         </div>
                     </div>
                     <RoomShareActions roomPath={canonicalPath} roomId={result.id} />
-                    {result.isSignedIn && (room.visibility === "public" || isOwner) && (
+                    {result.isSignedIn && (room.visibility === "public" || room.visibility === "unlisted" || isOwner) && (
                         <RoomSaveAction key={result.id} roomId={result.id} />
                     )}
                 </section>

@@ -36,6 +36,7 @@ type CurrentUser = {
 type Props = {
     publicRooms: Room[];
     myRooms: Room[];
+    savedRooms?: Room[];
     initialView: View;
     currentUser: CurrentUser | null;
     initialSavedRoomIds: string[] | null;
@@ -61,6 +62,7 @@ export default function RoomList(props: Props) {
 function RoomListContent({
     publicRooms,
     myRooms: initialMyRooms,
+    savedRooms: initialSavedRooms,
     initialView,
     currentUser: initialCurrentUser,
     initialSavedRoomIds,
@@ -133,9 +135,12 @@ function RoomListContent({
                 publicRooms,
                 myRooms,
                 savedRoomIds,
+                savedRooms: currentUser && currentUser.id === initialCurrentUser?.id
+                    ? initialSavedRooms
+                    : [],
                 currentUserId: currentUser?.id ?? null,
             }),
-        [view, publicRooms, myRooms, savedRoomIds, currentUser?.id],
+        [view, publicRooms, myRooms, savedRoomIds, initialSavedRooms, currentUser?.id, initialCurrentUser?.id],
     );
 
     const editableRoomIds = useMemo(
