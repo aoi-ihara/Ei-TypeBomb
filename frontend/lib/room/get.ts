@@ -139,7 +139,10 @@ const getCachedRoomPageDataFromLink = cache(
         const author = (canViewDetails || username) && data.user_id
             ? await getRoomOwnerProfile(data.user_id)
             : null;
-        if (username && author?.username !== username) return null;
+        // Only public rooms with a known owner profile may correct a wrong handle.
+        // Do not disclose canonical addresses for unlisted or private rooms.
+        if (username && author?.username !== username &&
+            (data.visibility !== "public" || !author?.username)) return null;
 
         const items = Array.isArray(data.items) ? (data.items as Item[]) : [];
 

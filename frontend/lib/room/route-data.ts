@@ -11,7 +11,7 @@ export const getRoomRouteFromLink = cache(async (link: string) => {
     const supabase = await createAdminClient();
     const { data, error } = await supabase
         .from("ei_typebomb_rooms")
-        .select("id, link, user_id, item_count")
+        .select("id, link, user_id, item_count, visibility")
         .eq("link", link)
         .maybeSingle();
 
@@ -24,6 +24,7 @@ export const getRoomRouteFromLink = cache(async (link: string) => {
             id: data.id as string,
             ownerId: data.user_id as string,
             itemCount: Number(data.item_count ?? 0),
+            visibility: data.visibility,
             link: (data.link as string | null) ?? data.id,
         };
     }
@@ -33,7 +34,7 @@ export const getRoomRouteFromLink = cache(async (link: string) => {
 
     const { data: legacyRoom, error: legacyError } = await supabase
         .from("ei_typebomb_rooms")
-        .select("id, link, user_id, item_count")
+        .select("id, link, user_id, item_count, visibility")
         .eq("id", link)
         .maybeSingle();
 
@@ -47,6 +48,7 @@ export const getRoomRouteFromLink = cache(async (link: string) => {
         id: legacyRoom.id as string,
         ownerId: legacyRoom.user_id as string,
         itemCount: Number(legacyRoom.item_count ?? 0),
+        visibility: legacyRoom.visibility,
         link: (legacyRoom.link as string | null) ?? legacyRoom.id,
     };
 });
