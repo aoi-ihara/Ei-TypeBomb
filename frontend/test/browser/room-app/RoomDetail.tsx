@@ -13,8 +13,8 @@ export default async function Detail({ params }: { params: Promise<{ link: strin
     return (
         <RoomBrowser>
             <RoomDetailShell title={link} roomId={link}>
-                {link === "room-0" && <RoomShareActions roomPath={getRoomPath(room)} roomId={link} />}
-                {link === "room-0" && <RoomSaveAction roomId={link} />}
+                {link === "room-0" && <RoomShareActions roomPath={getRoomPath(room)} roomId={link} visibility="public" />}
+                {link === "room-0" && <RoomSaveAction roomId={link} visibility="public" />}
                 <div className="col-span-full flex flex-col gap-2" data-detail-words>
                     {Array.from({ length }, (_, i) => (
                         <div key={i} className="flex h-8 items-center bg-(--color-background-secondary)">

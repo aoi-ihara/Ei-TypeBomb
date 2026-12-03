@@ -78,6 +78,7 @@ createRoot(document.getElementById("root")!).render(
       <UserSettingsProvider>
         <OfflineClient
           room={practiceRoom}
+          visibility="public"
           answerMode={card ? "card" : "selection"}
         />
       </UserSettingsProvider>

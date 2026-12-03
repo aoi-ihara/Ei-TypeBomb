@@ -111,9 +111,12 @@ export async function submitAccountForm(
         }
         return "操作に失敗しました。入力内容や認証、有効期限を確認して再度お試しください。";
     }
-    if (mode === "sign-in" && "user" in result.data && result.data.user?.id) {
-        const userId = result.data.user.id;
-        after(() => captureAccountEvent("signed_in", userId));
+    if (mode === "sign-in" && "user" in result.data) {
+        const user = result.data.user;
+        if (user && typeof user === "object" && "id" in user && typeof user.id === "string") {
+            const userId = user.id;
+            after(() => captureAccountEvent("signed_in", userId));
+        }
     }
     if (mode === "password") await clearPasswordRecovery();
     return null;
