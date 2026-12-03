@@ -17,6 +17,7 @@ function load(overrides = {}) {
             async (...args) => {
                 calls.push([name, ...args]);
                 return {
+                    data: { user: null },
                     error:
                         name === "signInWithPassword"
                             ? (overrides.signInError ?? null)
@@ -44,19 +45,23 @@ function load(overrides = {}) {
         exports,
         require(id) {
             if (id.endsWith("/db/server"))
-                return { createClient: async () => ({ auth }) };
+                return { createClient: async () => ({ auth, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: overrides.taken ? { username: "taken" } : null, error: overrides.lookupError ?? null }) }) }) }) }) };
             if (id.endsWith("/password-recovery"))
                 return {
                     PASSWORD_RESET_PATH: "/sign-in/reset-password",
                     hasPasswordRecovery: async () => overrides.recovery === true,
                     clearPasswordRecovery: async () => { recoveryCleared = true; },
                 };
+            if (id === "next/server") return { after: () => {} };
+            if (id.endsWith("/analytics/server")) return { captureAccountEvent: () => {} };
             if (id.endsWith("/validator"))
                 return {
                     validateEmail: (e) =>
                         e.includes("@") ? null : "invalid email",
                     validatePassword: (p) =>
                         p.length >= 8 ? null : "invalid password",
+                    validateUsername: (v) => /^[a-z0-9][a-z0-9_.-]{1,30}[a-z0-9]$/.test(v ?? "") ? null : "invalid username",
+                    validateDisplayName: (v) => typeof v === "string" && v.trim() && v.trim().length <= 50 ? null : "invalid display name",
                 };
             if (id.endsWith("/base-url"))
                 return { getEtbUrl: (path) => "https://etb.example" + path };
@@ -106,7 +111,8 @@ test("signup success has a dedicated screen with no remaining form", () => {
         new URL("../app/(auth)/sign-up/check-email/page.tsx", `file://${__filename}`),
         "utf8",
     );
-    assert.match(form, /else if \(mode === "sign-up"\)\s+router\.replace\("\/sign-up\/check-email"\)/);
+    assert.match(form, /navigate\?\.\("\/sign-up\/check-email", "push"/);
+    assert.match(form, /<SlideTransition transitionKey=\{step\} direction=\{direction\}/);
     assert.match(form, /setError\("入力内容が不正確です。"\)/);
     assert.match(page, /<Shell title="メールをご確認ください">/);
     assert.doesNotMatch(page, /AuthForm|<Button/);
@@ -140,7 +146,7 @@ test("invalid mode, email and password never call Auth mutations", async () => {
 test("signup and recovery use trusted ETB callbacks and pass CAPTCHA to Auth", async () => {
     const { submit, calls } = load();
     assert.equal(
-        await submit("sign-up", "a@example.com", "password123", "captcha"),
+        await submit("sign-up", "a@example.com", "password123", "captcha", { username: "new-user", displayName: "New User" }),
         null,
     );
     assert.equal(
@@ -148,6 +154,7 @@ test("signup and recovery use trusted ETB callbacks and pass CAPTCHA to Auth", a
         "https://etb.example/auth/confirm",
     );
     assert.equal(calls[0][1].options.captchaToken, "captcha");
+    assert.deepEqual(JSON.parse(JSON.stringify(calls[0][1].options.data)), { etb_signup_profile: { username: "new-user", display_name: "New User" } });
     assert.equal(
         await submit("recovery", "a@example.com", "", "captcha2"),
         null,
@@ -440,5 +447,20 @@ test("session reads do not report missing sessions but report real auth failures
         assert.deepEqual(calls.map((args) => [args[2], args[3]]), [
             ["AUTH", "auth.get_user"], ["AUTH", "auth.get_session"],
         ]);
+    }
+});
+
+
+test("signup rejects invalid or unavailable profiles before sending email", async () => {
+    for (const [overrides, profile] of [
+        [{}, undefined],
+        [{}, { username: "bad name", displayName: "Name" }],
+        [{}, { username: "valid-name", displayName: " " }],
+        [{ taken: true }, { username: "valid-name", displayName: "Name" }],
+        [{ lookupError: { message: "offline" } }, { username: "valid-name", displayName: "Name" }],
+    ]) {
+        const { submit, calls } = load(overrides);
+        assert.ok(await submit("sign-up", "a@example.com", "password123", "captcha", profile));
+        assert.equal(calls.length, 0);
     }
 });

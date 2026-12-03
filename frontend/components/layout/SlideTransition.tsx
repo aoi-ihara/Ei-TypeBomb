@@ -9,6 +9,7 @@ type Props = {
     children: ReactNode;
     transitionKey: number | string;
     enabled?: boolean;
+    direction?: "push" | "pop";
     contentClassName?: string;
     /** Optional destination-based distance, independent of the clipping/layout width. */
     getDistance?: (element: HTMLElement) => number;
@@ -81,14 +82,15 @@ export default class SlideTransition extends Component<Props, object, Snapshot |
         const { timing, offset } = getSlideMotion();
         const distance = this.props.getDistance?.(live);
         const customDistance = typeof distance === "number" && Number.isFinite(distance) && distance > 0 ? distance : undefined;
-        const outgoing = node.animate(slideFrames("under-out", customDistance ?? width, offset), {
+        const pop = this.props.direction === "pop";
+        const outgoing = node.animate(slideFrames(pop ? "pop-out" : "under-out", customDistance ?? width, offset), {
             ...timing,
             fill: "forwards",
         });
         this.outgoing = outgoing;
         this.incoming = animateSlideEntrance(
             live,
-            slideFrames("push-in", customDistance ?? live.offsetWidth, offset),
+            slideFrames(pop ? "under-in" : "push-in", customDistance ?? live.offsetWidth, offset),
             timing,
         );
         const finish = () => {
@@ -110,7 +112,7 @@ export default class SlideTransition extends Component<Props, object, Snapshot |
                     ref={this.overlay}
                     aria-hidden="true"
                     inert
-                    className="absolute inset-0 pointer-events-none"
+                    className={`absolute inset-0 pointer-events-none ${this.props.direction === "pop" ? "z-2" : ""}`}
                 />
                 <div
                     ref={this.live}

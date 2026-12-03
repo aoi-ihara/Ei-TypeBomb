@@ -39,9 +39,11 @@ Authorized apps are managed at `/account/apps`; security remains at
 
 In account settings, **パスワード** sends a reset link to the verified email
 address on the signed-in account. This uses the same Supabase **Reset password**
-template as signed-out recovery. With the default `{{ .ConfirmationURL }}`
-template, open the link in the same browser and on the same device that requested
-it so Supabase can complete PKCE. Use the latest email if the link was resent.
+template as signed-out recovery. Use the token-hash template above and the latest email if the link was resent.
+The GET/HEAD request only renders the confirmation screen; the explicit
+same-origin POST verifies the token. The page has no analytics or external
+resources, and its response is not cached. This protects against ordinary
+link prefetching, not a scanner that actually submits forms.
 
 After the callback verifies the link, ETB gives that Supabase session 15 minutes
 to submit a new password. A successful update clears the recovery cookie. Keep
@@ -53,3 +55,9 @@ Run `npm run test:account` and `npm run test:mcp-oauth` from `frontend`.
 Test confirmation/recovery emails, replayed links, credential changes, sign-out,
 MCP consent, token refresh and grant revocation on a deployed test environment.
 Mocks alone cannot verify live email delivery or browser cookies.
+
+For secure email changes, the first successful token-hash verification has no
+new session and shows the pending screen. The second issues a session and
+shows completion. Neither step relies on a pre-existing browser session.
+Test both old/new email confirmation orders, different browsers, expired and
+replayed tokens, GET/HEAD without consumption, and cross-origin POST rejection.
