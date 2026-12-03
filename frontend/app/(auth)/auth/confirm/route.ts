@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
         const client = await createClient();
         const result = code
             ? await client.auth.exchangeCodeForSession(code)
-            : hash && flow !== "unknown"
+            : hash
               ? await client.auth.verifyOtp({ token_hash: hash, type: flow })
               : null;
         if (!result || result.error) return failure(flow);
