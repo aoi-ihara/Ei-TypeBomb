@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 import { resolve } from "node:path";
+import { USERNAME_PATTERN } from "./lib/room/urls";
+
+const internalProfileRoute = `/~profiles/:username(${USERNAME_PATTERN})/:path*`;
 
 const nextConfig: NextConfig = {
     // Bound browser RSC reuse, including fully prefetched dynamic rooms.
@@ -7,6 +10,7 @@ const nextConfig: NextConfig = {
     outputFileTracingIncludes: {
         "/api/mcp": ["./lib/room/ipadic/COPYING"],
         "/*/edit": ["./lib/room/ipadic/COPYING"],
+        "/*/*/edit": ["./lib/room/ipadic/COPYING"],
     },
     serverExternalPackages: ["oidc-provider", "pg"],
     // Runtime-neutral backend/shared modules are also bundled by the browser.
@@ -40,25 +44,32 @@ const nextConfig: NextConfig = {
         ];
     },
     async rewrites() {
-        return [
-            {
-                source: "/ingest/static/:path*",
-                destination: "https://us-assets.i.posthog.com/static/:path*",
-            },
-            {
-                source: "/ingest/array/:path*",
-                destination: "https://us-assets.i.posthog.com/array/:path*",
-            },
-            {
-                source: "/ingest/:path*",
-                destination: "https://us.i.posthog.com/:path*",
-            },
-        ];
+        return {
+            afterFiles: [
+                {
+                    source: "/ingest/static/:path*",
+                    destination: "https://us-assets.i.posthog.com/static/:path*",
+                },
+                {
+                    source: "/ingest/array/:path*",
+                    destination: "https://us-assets.i.posthog.com/array/:path*",
+                },
+                {
+                    source: "/ingest/:path*",
+                    destination: "https://us.i.posthog.com/:path*",
+                },
+            ],
+        };
     },
     async redirects() {
         // These legacy query links were previously handled by the dynamic
         // home page. Handle them before resolving the shared ISR page.
         return [
+            {
+                source: internalProfileRoute,
+                destination: "/@:username/:path*",
+                permanent: false,
+            },
             {
                 source: "/",
                 has: [{ type: "query", key: "filter", value: "mine" }],

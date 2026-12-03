@@ -5,6 +5,8 @@ import {
     MAX_ANSWER_LENGTH,
 } from "@/lib/room/item-limits.mjs";
 import { getEtbUrl } from "@/lib/config/base-url";
+import { getRoomPath, parseRoomPath } from "@/lib/room/urls";
+import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
 import { canAccessBeta } from "@/lib/beta-access";
 import {
     authenticateMcpRequest,
@@ -151,21 +153,20 @@ function publicToolResult(result: ToolResult): ToolResult {
     };
 }
 
-function normalizeRoomIdentifier(value: string): string | null {
+function normalizeRoomIdentifier(value: string) {
     const identifier = value.trim();
     if (!identifier) return null;
-    if (!/^https?:\/\//i.test(identifier) && !identifier.startsWith("/")) {
-        return identifier;
+    if (!identifier.startsWith("@") && !/^https?:\/\//i.test(identifier) && !identifier.startsWith("/")) {
+        return { link: identifier, username: null };
     }
     try {
-        const url = new URL(identifier, getEtbUrl("/"));
+        const url = new URL(identifier.startsWith("@") ? "/" + identifier : identifier, getEtbUrl("/"));
         const canonical = new URL(getEtbUrl("/"));
         if (url.origin !== canonical.origin || url.username || url.password) {
             return null;
         }
-        const segments = url.pathname.split("/").filter(Boolean);
-        if (segments.length !== 1) return null;
-        return decodeURIComponent(segments[0]) || null;
+        const room = parseRoomPath(url.pathname);
+        return room && !room.subroute ? room : null;
     } catch {
         return null;
     }
@@ -208,7 +209,7 @@ const tools = [
     {
         name: "list_rooms",
         description:
-            "おすすめ・自分のルーム・保存済みルームを一覧取得します。view省略時は自分のルーム。おすすめは公開ルームのみ、保存済みはWeb版と同じ閲覧可能なルームのみ返します。",
+            "おすすめ・自分のルーム・保存済みルームを一覧取得します。view省略時は自分のルーム。おすすめは公開ルームのみ、保存済みは公開・限定公開および自分の非公開ルームのみ返します。",
         inputSchema: {
             type: "object",
             properties: {
@@ -414,6 +415,14 @@ function presentRoom(room: JsonRecord): JsonRecord {
     return { ...safeRoom, has_password: Boolean(password) };
 }
 
+function getOwnedRoomUrl(room: JsonRecord, ownerUsername?: string) {
+    return getEtbUrl(getRoomPath({
+        id: room.id as string,
+        link: room.link as string | null,
+        ownerUsername,
+    }));
+}
+
 async function callTool(
     name: string,
     args: JsonRecord,
@@ -444,13 +453,14 @@ async function callTool(
             return toolError("offsetは0以上の整数を指定してください。");
         }
 
-        const { publicRooms, myRooms, savedRoomIds } =
-            await getRoomCollectionsForUser(userId, { strict: true });
+        const { publicRooms, myRooms, savedRoomIds, savedRooms } =
+            await getRoomCollectionsForUser(userId, { strict: true, view });
         const selected = selectRoomsForView({
             view: view as View,
             publicRooms,
             myRooms,
             savedRoomIds,
+            savedRooms,
             currentUserId: userId,
         });
         const ownIds = new Set(myRooms.map((room) => room.id));
@@ -476,12 +486,13 @@ async function callTool(
                 updated_at: room.updatedAt ?? null,
                 is_owner: ownIds.has(room.id),
                 is_saved: savedIds.has(room.id),
-                url: getEtbUrl(`/${encodeURIComponent(room.link ?? room.id)}`),
+                url: getEtbUrl(getRoomPath(room)),
             })),
         });
     }
 
     const supabase = await createAdminClient();
+    const getOwnerProfile = () => getRoomOwnerProfile(userId);
 
     if (name === "create_room") {
         const { patch, error } = validateRoomPatch(args);
@@ -532,7 +543,7 @@ async function callTool(
         revalidateRoomContent();
         return toolResult({
             room: presentRoom(data as unknown as JsonRecord),
-            url: getEtbUrl(`/${data.link}`),
+            url: getOwnedRoomUrl(data, (await getOwnerProfile().catch(() => null))?.username),
         });
     }
 
@@ -541,10 +552,11 @@ async function callTool(
         if (typeof rawIdentifier !== "string" || !rawIdentifier.trim()) {
             return toolError("room_identifierを指定してください。");
         }
-        const identifier = normalizeRoomIdentifier(rawIdentifier);
-        if (!identifier) {
+        const address = normalizeRoomIdentifier(rawIdentifier);
+        if (!address) {
             return toolError("有効なEi-TypeBombのルームIDまたは共有リンクを指定してください。");
         }
+        const { link: identifier, username } = address;
         // The id column is UUID-typed, while custom room links are arbitrary strings.
         // Avoid sending non-UUID links to the id filter (which causes a Postgres cast error).
         const isUuid =
@@ -589,12 +601,15 @@ async function callTool(
             if (data) room = data as unknown as JsonRecord;
         }
 
-        if (!room)
+        const profile = room
+            ? await (username ? getOwnerProfile() : getOwnerProfile().catch(() => null))
+            : null;
+        if (!room || (username && profile?.username !== username))
             return toolError(
                 "ルームが見つからないか、アクセス権限がありません。",
                 "ROOM_NOT_FOUND",
             );
-        return toolResult({ room: presentRoom(room) });
+        return toolResult({ room: presentRoom(room), url: getOwnedRoomUrl(room, profile?.username) });
     }
 
     if (name === "update_room") {
@@ -673,7 +688,7 @@ async function callTool(
                 : invalidateRoomDataCache(roomId, prepared.previousLink, data.link),
         ]);
         revalidateRoomContent();
-        return toolResult({ room: presentRoom(data as unknown as JsonRecord) });
+        return toolResult({ room: presentRoom(data), url: getOwnedRoomUrl(data, (await getOwnerProfile().catch(() => null))?.username) });
     }
 
     return toolError(`未対応のToolです: ${name}`);

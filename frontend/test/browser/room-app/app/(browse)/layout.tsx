@@ -1,1 +1,1 @@
-export { default } from "@/app/(game)/(browse)/layout";
+export { default } from "@/app/(browse)/layout";

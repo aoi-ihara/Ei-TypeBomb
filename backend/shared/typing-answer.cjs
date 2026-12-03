@@ -21,6 +21,8 @@ const ROMAJI = Object.freeze({
     tu: "つ",
     tsu: "つ",
     te: "て",
+    thi: "てぃ",
+    the: "てぇ",
     to: "と",
     na: "な",
     ni: "に",

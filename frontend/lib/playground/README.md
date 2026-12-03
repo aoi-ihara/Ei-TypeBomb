@@ -35,24 +35,25 @@ reproduced 33 presentations of the failed word versus 8–9 of each other word i
 
 1. Serve eligible short-term retries, then expired holds when a retry slot opens.
 2. Genuinely spaced reviews are eligible across the entire room, including
-   words already consumed in the current round. They precede new words, then
+   words already consumed in the current round. They normally precede new words, then
    remaining-round rehearsal. Memory risk orders due reviews; last exposure
    orders rehearsal. A due review outside the round does not consume another
    round entry. Recent exposures postpone its next eligible long-term review,
    so repeatedly practicing the same word cannot inflate retention or starve
    other words indefinitely. Retry presentations consume their round entry.
-3. While four retries are active, stop introducing new words. Previously answered
-   words fill retry gaps. Resume introductions as retries are resolved; there is
+3. Reserve a new-word slot every fourth user turn when reviews compete, unless
+   an expired suspension or a retry deadline takes precedence. Otherwise, when
+   four retries are active, previously answered words fill retry gaps. There is
    no fixed eight-word session ceiling or reset button required to keep learning.
 4. If no filler exists, permit the earliest retry. If all words are held, allow
    rehearsal without cancelling their holds. Nonempty rooms never wait on a timer.
 
-A failure/full reveal schedules a retry after two user turns, followed by a
-five-turn confirmation after the first unaided success. Two such
-successes finish the retry. A confident, independently recovered single typo
-starts halfway through confirmation and gets the longer confirmation gap.
-A later independent single-typo correction can advance that confirmation instead
-of resetting it. Multiple errors, hints and failures never earn this credit.
+A failure/full reveal schedules a retry after three user turns, followed by a
+seven-turn confirmation after the first unaided success. Two such
+successes finish the retry. An unaided correct answer after any number of
+typing corrections advances an existing retry, but never starts a new one.
+Hints and actual failures retain their retry rules. Typing errors only reduce
+the continuous quality multiplier, which is bounded below by 0.85.
 Tiny rooms shorten gaps. BOT presentations do not advance user turns. Holds retain the existing escalating deadlines for persistent
 struggle and remain protected while early rehearsal fills an otherwise empty game.
 

@@ -395,16 +395,21 @@ test("recognition mistakes reuse typing's short retry and confirmation schedule"
     assert.equal(scheduler.recordRecognitionAnswer(state, first.itemId, true, stamp), true);
     assert.equal(state.userAnswered[first.itemId], 1);
     assert.equal(state.retries[first.itemId].reason, "failed_recall");
-    assert.equal(state.retries[first.itemId].earliestTurn, 3);
+    assert.equal(state.retries[first.itemId].earliestTurn, first.turn + scheduler.SHORT_RETRY_GAP);
 
-    const filler = scheduler.chooseNextUserItem(state, {}, () => 0.5, stamp + 1_000);
-    assert.notEqual(filler.itemId, first.itemId);
-    scheduler.recordRecognitionAnswer(state, filler.itemId, false, stamp + 1_000);
+    for (let offset = 1; offset < scheduler.SHORT_RETRY_GAP; offset++) {
+        const filler = scheduler.chooseNextUserItem(state, {}, () => 0.5, stamp + offset * 1_000);
+        assert.notEqual(filler.itemId, first.itemId);
+        scheduler.recordRecognitionAnswer(state, filler.itemId, false, stamp + offset * 1_000);
+    }
 
-    const retry = scheduler.chooseNextUserItem(state, {}, () => 0.5, stamp + 2_000);
+    // Mark the alternatives as known so the periodic introduction slot does not
+    // postpone this eligible retry.
+    const known = Object.fromEntries(state.itemIds.map(id => [id, { ...memory.createInitialMemory("u", "r", id), reviewCount: 1 }]));
+    const retry = scheduler.chooseNextUserItem(state, known, () => 0.5, stamp + scheduler.SHORT_RETRY_GAP * 1_000);
     assert.equal(retry.itemId, first.itemId);
     assert.equal(retry.reason, "retry");
-    scheduler.recordRecognitionAnswer(state, retry.itemId, false, stamp + 2_000);
+    scheduler.recordRecognitionAnswer(state, retry.itemId, false, stamp + scheduler.SHORT_RETRY_GAP * 1_000);
     assert.equal(state.retries[first.itemId].reason, "uncertain_recall");
     assert.equal(state.retries[first.itemId].successCount, 1);
 });
@@ -755,7 +760,7 @@ test("a successful independent recall reduces hold severity without treating typ
         incorrectInputCount: 1,
         firstAttemptCorrect: false,
     }));
-    assert.equal(typo.retryNeed, "confirm");
+    assert.equal(typo.retryNeed, "none");
     gradeStruggle(state, "hard", typo, now.getTime() + 1_000);
     assert.equal(state.struggles.hard.suspensionLevel, 2);
     assert.equal(state.struggles.hard.consecutiveFailures, 0);
@@ -1016,7 +1021,7 @@ test("light corrected typo is distinct from a fully revealed answer", () => {
         revealedHintChars: 8,
     });
     assert.equal(memory.evaluateRecall(typo).memoryEvidence, "recall");
-    assert.equal(memory.evaluateRecall(typo).retryNeed, "confirm");
+    assert.equal(memory.evaluateRecall(typo).retryNeed, "none");
     assert.equal(
         memory.evaluateRecall(full).memoryEvidence,
         "insufficient_evidence",
@@ -1036,7 +1041,7 @@ test("slow unaided correctness and typing errors do not become recall failures",
     });
     const evaluation = memory.evaluateRecall(slow);
     assert.equal(evaluation.memoryEvidence, "recall");
-    assert.equal(evaluation.retryNeed, "confirm");
+    assert.equal(evaluation.retryNeed, "none");
     assert.equal(evaluation.independent, true);
     assert.equal(apply({ ...initial(), stability: 5 }, slow).stability,
         apply({ ...initial(), stability: 5 }, observation()).stability);
@@ -1164,7 +1169,7 @@ test("BOT never introduces an unseen word when only a protected answered word ex
 // Exercise the real queue callback, including arrivals during an in-flight request.
 function getCallback(name, globals) {
     const source = fs.readFileSync(
-        path.join(root, "app/(game)/[link]/offline/Client.tsx"),
+        path.join(root, "components/game/offline/Client.tsx"),
         "utf8",
     );
     const ast = ts.createSourceFile(
@@ -1388,7 +1393,7 @@ test("memory sync adapter handles beta auth errors and reports sampled safe metr
 
 function clientCallbacks(names, globals) {
     const source = fs.readFileSync(
-        path.join(root, "app/(game)/[link]/offline/Client.tsx"),
+        path.join(root, "components/game/offline/Client.tsx"),
         "utf8",
     );
     const ast = ts.createSourceFile(
@@ -1698,7 +1703,7 @@ test("actual input callbacks retain a wrong character through Backspace correcti
     assert.equal(observations[0].success, true);
     assert.equal(observations[0].firstAttemptCorrect, false);
     assert.equal(observations[0].incorrectInputCount, 1);
-    assert.equal(memory.evaluateRecall(observations[0]).retryNeed, "confirm");
+    assert.equal(memory.evaluateRecall(observations[0]).retryNeed, "none");
 });
 test("a renewed failure resets confirmation; clean rehearsal finishes short-term retries", () => {
     const state = scheduler.createScheduler(
@@ -2183,7 +2188,7 @@ test("single-option Client answers persist exposure without recognition credit",
 
 test("offline question transitions are requested only after success", () => {
     const source = fs.readFileSync(
-        path.join(root, "app/(game)/[link]/offline/Client.tsx"),
+        path.join(root, "components/game/offline/Client.tsx"),
         "utf8",
     );
     assert.match(source, /setTrackedItem\(resolveTurnWithItem\(\), true\)/);

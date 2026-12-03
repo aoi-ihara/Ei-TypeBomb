@@ -16,7 +16,7 @@ const bundle = async (beta) => build({
         build.onResolve(
           {
             filter:
-              /^(next\/navigation|next\/link|posthog-js|posthog-js\/react|\.\/auth|@\/lib\/room\/auth|@\/lib\/playground\/memory-client)$/,
+              /^(next\/navigation|next\/link|posthog-js|posthog-js\/react|\.\/auth|@\/lib\/room\/auth|@\/lib\/playground\/memory-client|@\/lib\/db\/client)$/,
           },
           ({ path }) => ({ path, namespace: "fixture" }),
         );
@@ -32,7 +32,16 @@ const bundle = async (beta) => build({
                     ? "export const useFeatureFlagEnabled = () => false;"
                     : path === "posthog-js"
                       ? "export default {capture(){}};"
-                      : "export const loadPlaygroundMemory = async () => ({userId:null, memoryByItem:{}}); export const startMemorySync = () => { throw new Error('guest fixture must not create a sync queue'); };",
+                      : path === "@/lib/db/client"
+                        ? `export const createClient = () => ({ auth: {
+                            onAuthStateChange(callback) {
+                              let active = true;
+                              queueMicrotask(() => { if (active) callback("INITIAL_SESSION", null); });
+                              return { data: { subscription: { unsubscribe() { active = false; } } } };
+                            },
+                            async getSession() { return { data: { session: null }, error: null }; },
+                          }, from() { throw new Error("guest fixture must not query settings"); } });`
+                        : "export const loadPlaygroundMemory = async () => ({userId:null, memoryByItem:{}}); export const startMemorySync = () => { throw new Error('guest fixture must not create a sync queue'); };",
           resolveDir: process.cwd(),
           loader: "js",
         }));

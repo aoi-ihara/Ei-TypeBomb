@@ -14,7 +14,7 @@ export function Footer() {
                 className="rounded-xs px-0.5"
             >
                 <Link
-                    href="/terms-of-use"
+                    href="/docs/terms-of-use"
                     className="underline active:no-underline active:scale-95 transition-all duration-(--duration-etb) ease-etb flex"
                 >
                     利用規約

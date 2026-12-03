@@ -1,5 +1,7 @@
 "use client";
 
+import { getRoomPath } from "@/lib/room/urls";
+
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
@@ -36,7 +38,8 @@ export default function RoomCard({
     const surfaceRef = useRef<HTMLDivElement>(null);
     const titleId = useId();
     const [copied, setCopied] = useState(false);
-    const roomLink = room.link ?? room.id;
+    const roomPath = getRoomPath(room);
+    const editPath = getRoomPath(room, "edit");
 
     const prefetchOnIntent = useCallback(() => {
         if (!prefetchRooms || room.visibility !== "public" || eagerPrefetch)
@@ -44,11 +47,11 @@ export default function RoomCard({
         // ETB currently keeps dynamic Router Cache entries for 30 seconds.
         // Limit duplicate prefetches but allow a new one after expiry.
         const last = lastPrefetchRef.current;
-        if (last?.link === roomLink && Date.now() - last.at < 25_000) return;
+        if (last?.link === roomPath && Date.now() - last.at < 25_000) return;
 
-        lastPrefetchRef.current = { link: roomLink, at: Date.now() };
-        router.prefetch(`/${roomLink}`);
-    }, [room.visibility, eagerPrefetch, roomLink, router]);
+        lastPrefetchRef.current = { link: roomPath, at: Date.now() };
+        router.prefetch(roomPath);
+    }, [room.visibility, eagerPrefetch, roomPath, router]);
 
     // Preload rooms as they approach the viewport, paced across cards.
     // Unlike eagerly prefetching every Link, this scales to long room lists.
@@ -69,7 +72,7 @@ export default function RoomCard({
                 if (!entry.isIntersecting) return;
                 observer.disconnect();
                 cancelPrefetch = scheduleRoomPrefetch(
-                    `/${roomLink}`,
+                    roomPath,
                     prefetchOnIntent,
                 );
             },
@@ -80,11 +83,11 @@ export default function RoomCard({
             observer.disconnect();
             cancelPrefetch?.();
         };
-    }, [room.visibility, eagerPrefetch, roomLink, prefetchOnIntent]);
+    }, [room.visibility, eagerPrefetch, roomPath, prefetchOnIntent]);
 
     const copyRoomLink = async () => {
         try {
-            const path = "/" + roomLink;
+            const path = roomPath;
             await navigator.clipboard.writeText(window.location.origin + path);
             setCopied(true);
             window.setTimeout(() => setCopied(false), 2000);
@@ -111,8 +114,7 @@ export default function RoomCard({
                 )
                     return;
                 const href = event.target.closest("a")?.getAttribute("href");
-                if (href === `/${roomLink}` || href === `/${roomLink}/edit`)
-                    onRoomNavigate?.();
+                if (href === roomPath || href === editPath) onRoomNavigate?.();
             }}
         >
             <Link
@@ -125,7 +127,7 @@ export default function RoomCard({
                     startNavigationProgress();
                     const source = surfaceRef.current;
                     navigate?.(
-                        `/${roomLink}`,
+                        roomPath,
                         "push",
                         event.preventDefault,
                         source ? { transition: "morph", source } : undefined,
@@ -138,7 +140,7 @@ export default function RoomCard({
                 }
                 onMouseEnter={prefetchOnIntent}
                 onFocus={prefetchOnIntent}
-                href={`/${roomLink}`}
+                href={roomPath}
             />
             <div
                 ref={surfaceRef}
@@ -203,7 +205,7 @@ export default function RoomCard({
 
                 <div className="mt-auto flex flex-wrap items-center justify-end [&>*]:pointer-events-auto">
                     <Button
-                        href={`/${roomLink}`}
+                        href={roomPath}
                         navigation="push"
                         navigationTransition="morph"
                         navigationMorphSource={surfaceRef}
@@ -219,7 +221,7 @@ export default function RoomCard({
                     />
                     {isOwner && (
                         <Button
-                            href={`/${roomLink}/edit`}
+                            href={editPath}
                             navigation="push"
                             navigationScope="root"
                             prefetch={false}
@@ -239,7 +241,7 @@ export default function RoomCard({
                     {onToggleSaved && (
                         <Button
                             onClick={onToggleSaved}
-                            aria-label={isSaved ? "保存を解除" : "ルームを保存"}
+                            aria-label={isSaved ? "保存を解除" : "保存"}
                             iconName={isSaved ? "bookmarkOff" : "bookmark"}
                             variant="text"
                             padding="middle"

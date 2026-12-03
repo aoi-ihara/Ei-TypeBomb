@@ -153,7 +153,7 @@ export default function OAuthConsent({ uid }: { uid: string }) {
                         className="w-full"
                         variant="danger"
                     >
-                        許可する
+                        許可
                     </Button>
                 </form>
             </div>

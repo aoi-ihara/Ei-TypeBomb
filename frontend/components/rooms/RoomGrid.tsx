@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useRoomNavigation } from "@/components/layout/RoomNavigation";
 import type { Room } from "@/type";
 import RoomCard from "@/components/rooms/RoomCard";
 import Button from "@/components/ui/Button";
@@ -13,7 +15,7 @@ export default function RoomGrid({
     savedIds,
     editableRoomIds,
     onToggleSaved,
-    restoreRoomId,
+    restoreRoomId: suppliedRestoreRoomId,
     onRoomNavigate,
 }: {
     rooms: Room[];
@@ -23,6 +25,20 @@ export default function RoomGrid({
     restoreRoomId?: string;
     onRoomNavigate?: (room: Room) => void;
 }) {
+    const pathname = usePathname();
+    const navigation = useRoomNavigation();
+    // Plain grids (such as public profiles) use the same history as the feed.
+    // Filtered feeds can supply their own selection and restoration state.
+    const restoreRoomId = suppliedRestoreRoomId ??
+        (onRoomNavigate ? undefined : (pathname ? navigation?.listReturn(pathname)?.roomId : undefined));
+    const rememberRoom = (room: Room) => {
+        if (onRoomNavigate) onRoomNavigate(room);
+        else navigation?.rememberSelection({
+            roomId: room.id,
+            keyword: "",
+            scrollTop: window.scrollY,
+        });
+    };
     const [loadedCount, setRenderCount] = useState(() =>
         roomListRenderCount(
             rooms.map((room) => room.id),
@@ -79,7 +95,7 @@ export default function RoomGrid({
                         isSaved={savedIds.includes(room.id)}
                         isOwner={editableRoomIds.has(room.id)}
                         eagerPrefetch={index < 2}
-                        onRoomNavigate={() => onRoomNavigate?.(room)}
+                        onRoomNavigate={() => rememberRoom(room)}
                         onToggleSaved={
                             onToggleSaved
                                 ? () => onToggleSaved(room.id)

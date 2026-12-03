@@ -1,9 +1,10 @@
-import RoomList from "@/app/(game)/(browse)/RoomList";
+import RoomList from "@/components/rooms/RoomList";
+import { fixtureRoomAddress } from "../../../room-address";
 import type { Room } from "@/type";
 
 const viewer = { id: "fixture", email: null, displayName: null };
 const rooms: Room[] = Array.from({ length: 85 }, (_, index) => ({
-    id: "room-" + index,
+    ...fixtureRoomAddress("room-" + index),
     title: index % 2 ? "Match " + index : "Other " + index,
     visibility: "public",
     userId: viewer.id,

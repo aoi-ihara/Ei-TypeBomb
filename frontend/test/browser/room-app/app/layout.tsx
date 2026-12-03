@@ -1,12 +1,12 @@
 import "./fixture.css";
-import Navigation from "@/components/layout/Navigation";
+import SiteFrame from "@/components/layout/SiteFrame";
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     return (
         <html lang="ja">
             <body>
                 <main className="flex flex-col h-dvh w-full items-center">
-                    <Navigation root>{children}</Navigation>
+                    <SiteFrame>{children}</SiteFrame>
                 </main>
             </body>
         </html>

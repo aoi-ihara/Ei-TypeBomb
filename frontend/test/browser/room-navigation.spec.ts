@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { getRoomPath, type RoomSubroute } from "../../lib/room/urls";
+import { fixtureRoomAddress } from "./room-app/room-address";
 
 type Frame = {
     timestamp: number;
@@ -13,6 +15,8 @@ type Frame = {
 };
 
 const feed = "http://127.0.0.1:3102/latest";
+const roomPath = (id: number, mode?: RoomSubroute) => getRoomPath(fixtureRoomAddress("room-" + id), mode);
+const roomUrl = (id: number, mode?: RoomSubroute) => new URL(roomPath(id, mode), feed).href;
 type TransitionWindow = Window & { roomTransitions: { pathname: string; mode: string }[] };
 
 async function openList(page: Page, waitForViewer = () => new Promise<void>(resolve => setTimeout(resolve, 170))) {
@@ -114,7 +118,7 @@ async function sample(page: Page, overlap?: { selected: number; neighbor: number
 }
 
 async function finish(page: Page, path: string, mode: "slide" | "morph") {
-    await expect(page).toHaveURL(new RegExp(path + "$"));
+    await expect(page).toHaveURL(new URL(path, feed).href);
     await page.waitForFunction(({ path, mode }) =>
         (window as unknown as TransitionWindow).roomTransitions.some(entry => entry.pathname === path && entry.mode === mode),
     { path, mode });
@@ -170,9 +174,14 @@ for (const [name, viewport] of [
             await card(page, 45).evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
             const from = await card(page, 45).boundingBox();
             const top = await page.evaluate(() => window.scrollY);
+            await page.locator("[data-navigation-header]").evaluate(el =>
+                el.setAttribute("data-test-persistent-header", "true"),
+            );
             const readEntry = await sample(page);
             await card(page, 45).locator(".room-card-link").click();
-            await finish(page, "/room-45", "morph");
+            await finish(page, roomPath(45), "morph");
+            await expect(page.locator("[data-navigation-header]")).toHaveAttribute("data-test-persistent-header", "true");
+            await expect(page.locator('[data-sidebar-navigation] a[href="/mine"]')).toBeVisible();
             const enter = await readEntry();
             const playing = enter.filter(frame => frame.overlay === "morph");
             expect(playing.length).toBeGreaterThan(2);
@@ -196,7 +205,7 @@ for (const [name, viewport] of [
             await expect(page.locator("[data-navigation-morphing]")).toHaveCount(0);
 
             await page.evaluate(() => history.forward());
-            await finish(page, "/room-45", "morph");
+            await finish(page, roomPath(45), "morph");
             expect(await page.evaluate(() => window.scrollY)).toBe(0);
             await page.evaluate(() => history.back());
             await finish(page, "/latest", "morph");
@@ -214,7 +223,7 @@ for (const [name, viewport] of [
             const top = await page.evaluate(() => window.scrollY);
             const readEntry = await sample(page);
             await card(page, 63).getByRole("link", { name: "ルームを編集" }).click();
-            await finish(page, "/room-63/edit", "slide");
+            await finish(page, roomPath(63, "edit"), "slide");
             const frames = await readEntry();
             const waiting = frames.filter(frame => frame.pathname === "/latest");
             expect(waiting.at(-1)!.timestamp - waiting[0].timestamp).toBeGreaterThan(500);
@@ -232,14 +241,14 @@ for (const [name, viewport] of [
         test("restores a long detail's exact scroll and clamps a short room's list return", async ({ page }) => {
             await openList(page);
             await card(page, 0).locator(".room-card-link").click();
-            await finish(page, "/room-0", "morph");
+            await finish(page, roomPath(0), "morph");
             await page.getByRole("link", { name: "戻る", exact: true }).click();
             await finish(page, "/latest", "morph");
             await expectCentered(page, 0);
             if (name === "desktop") expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
             await card(page, 10).locator(".room-card-link").click();
-            await finish(page, "/room-10", "morph");
+            await finish(page, roomPath(10), "morph");
             const edit = page.getByRole("link", { name: "Edit detail" });
             await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
             await expect(edit).toBeInViewport();
@@ -247,11 +256,11 @@ for (const [name, viewport] of [
             expect(detailTop).toBeGreaterThan(4000);
             const readEntry = await sample(page);
             await edit.click();
-            await finish(page, "/room-10/edit", "slide");
+            await finish(page, roomPath(10, "edit"), "slide");
             expectSlide(await readEntry(), 0);
             const readReturn = await sample(page);
             await page.evaluate(() => history.back());
-            await finish(page, "/room-10", "slide");
+            await finish(page, roomPath(10), "slide");
             expect(await page.evaluate(() => window.scrollY)).toBe(detailTop);
             expectSlide(await readReturn(), detailTop);
         });
@@ -266,7 +275,7 @@ for (const [name, viewport] of [
             await expect(card(page, 84)).toBeAttached();
             await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
             await card(page, 84).locator(".room-card-link").click();
-            await finish(page, "/room-84", "morph");
+            await finish(page, roomPath(84), "morph");
             const readReturn = await sample(page);
             await page.getByRole("link", { name: "戻る", exact: true }).click();
             await finish(page, "/latest", "morph");
@@ -287,11 +296,11 @@ test("supersedes a slow editor navigation and accepts a back action during a sli
     await openList(page);
     await card(page, 0).getByRole("link", { name: "ルームを編集" }).click();
     await card(page, 1).locator(".room-card-link").click();
-    await finish(page, "/room-1", "morph");
+    await finish(page, roomPath(1), "morph");
     await page.getByRole("link", { name: "Edit detail" }).click();
     await expect(overlay(page)).toHaveAttribute("data-room-navigation-overlay", "slide");
     await page.getByRole("button", { name: "Return from editor" }).evaluate((button: HTMLButtonElement) => button.click());
-    await finish(page, "/room-1", "slide");
+    await finish(page, roomPath(1), "slide");
     await expect(page.locator("[data-room-slide-live]")).toHaveCount(0);
 });
 
@@ -300,7 +309,7 @@ test("a slow viewer response cannot move the list after the outgoing cover times
     const viewer = Promise.withResolvers<void>();
     await openList(page, () => returning ? viewer.promise : Promise.resolve());
     await card(page, 20).getByRole("link", { name: "ルームを編集" }).click();
-    await finish(page, "/room-20/edit", "slide");
+    await finish(page, roomPath(20, "edit"), "slide");
 
     returning = true;
     await page.getByRole("button", { name: "Return from editor" }).click();
@@ -338,7 +347,7 @@ test("the whole room card opens the detail and its independent copy button remai
     await page.mouse.down();
     await expect.poll(() => surface.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).a)).toBeCloseTo(0.95);
     await page.mouse.up();
-    await finish(page, "/room-0", "morph");
+    await finish(page, roomPath(0), "morph");
 });
 
 test("reduced motion keeps the same scrolling policy", async ({ page }) => {
@@ -346,7 +355,7 @@ test("reduced motion keeps the same scrolling policy", async ({ page }) => {
     await openList(page);
     await card(page, 20).scrollIntoViewIfNeeded();
     await card(page, 20).locator(".room-card-link").click();
-    await expect(page).toHaveURL(/\/room-20$/);
+    await expect(page).toHaveURL(roomUrl(20));
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await page.goBack();
     await expect(page).toHaveURL(/\/latest$/);
@@ -361,7 +370,7 @@ test("Escape uses the Shell back control and Return dismisses the QR overlay", a
     await expect(page).toHaveURL(/\/latest$/);
 
     await card(page, 0).locator(".room-card-link").click();
-    await finish(page, "/room-0", "morph");
+    await finish(page, roomPath(0), "morph");
     const back = page.getByRole("link", { name: "戻る", exact: true });
     await expect(back).toHaveAttribute("aria-keyshortcuts", "Escape");
     const qrButton = page.getByRole("button", { name: "QRコード", exact: true });
@@ -386,9 +395,85 @@ test("Escape uses the Shell back control and Return dismisses the QR overlay", a
 test("Escape triggers the editor's custom Shell back control", async ({ page }) => {
     await openList(page);
     await card(page, 20).getByRole("link", { name: "ルームを編集" }).click();
-    await finish(page, "/room-20/edit", "slide");
+    await finish(page, roomPath(20, "edit"), "slide");
     await expect(page.getByRole("button", { name: "Return from editor" })).toHaveAttribute("aria-keyshortcuts", "Escape");
     await page.keyboard.press("Escape");
     await finish(page, "/latest", "slide");
     await expectCentered(page, 20);
+});
+
+test("direct room details load the viewer's saved state", async ({ page }) => {
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: { id: "fixture", email: null, displayName: null },
+        ownedRoomIds: [],
+        savedRoomIds: ["room-0"],
+    } }));
+    await page.goto(roomUrl(0));
+    await expect(page.getByRole("button", { name: "保存を解除", exact: true })).toBeEnabled();
+});
+
+test("direct room details show save for an unsaved room", async ({ page }) => {
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: { id: "fixture", email: null, displayName: null },
+        ownedRoomIds: [],
+        savedRoomIds: [],
+    } }));
+    await page.goto(roomUrl(0));
+    await expect(page.getByRole("button", { name: "ルームを保存", exact: true })).toBeEnabled();
+});
+
+test("direct room details hide saving for a guest", async ({ page }) => {
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: null,
+        ownedRoomIds: [],
+        savedRoomIds: [],
+    } }));
+    const viewerResponse = page.waitForResponse(response =>
+        response.url().endsWith("/api/room-list-viewer") && response.ok(),
+    );
+    await page.goto(roomUrl(0));
+    await viewerResponse;
+    await expect(page.getByRole("button", { name: "読み込み中…", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "ルームを保存", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "保存を解除", exact: true })).toHaveCount(0);
+});
+
+test("mobile browse navigation keeps the same sidebar DOM and horizontal offset", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 760 });
+    await openList(page);
+    const sidebar = page.locator("[data-sidebar-navigation]");
+    const mine = sidebar.getByRole("link", { name: "自分のルーム" });
+    const saved = sidebar.getByRole("link", { name: "保存済み" });
+    await expect(saved).toBeVisible();
+    const original = await sidebar.elementHandle();
+    if (!original) throw new Error("Missing sidebar");
+    const offset = await sidebar.evaluate(element => {
+        element.scrollLeft = element.scrollWidth - element.clientWidth;
+        return element.scrollLeft;
+    });
+    expect(offset).toBeGreaterThan(0);
+
+    const expectSidebar = async (href: string) => {
+        await expect(page).toHaveURL(new URL(href, feed).href);
+        await expect(sidebar.locator(`a[href="${href}"]`)).toHaveAttribute("aria-current", "page");
+        expect(await original.evaluate(element =>
+            element === document.querySelector("[data-sidebar-navigation]")
+        )).toBe(true);
+        await expect.poll(() => sidebar.evaluate(element => element.scrollLeft))
+            .toBeCloseTo(offset, 0);
+    };
+
+    await mine.click();
+    await expectSidebar("/mine");
+    await saved.click();
+    await expectSidebar("/saved");
+
+    await page.goBack();
+    await expectSidebar("/mine");
+    await page.goBack();
+    await expectSidebar("/latest");
+    await page.goForward();
+    await expectSidebar("/mine");
+    await page.goForward();
+    await expectSidebar("/saved");
 });

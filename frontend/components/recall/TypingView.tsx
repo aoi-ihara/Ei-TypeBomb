@@ -22,7 +22,7 @@ import {
     editKanaCell,
     hasHiragana,
     nextKanaCursor,
-    normalizeHyphenInput,
+    normalizeTypingInput,
     displayTypingCharacter,
     shouldIgnoreNonSpaceAtSpace,
     shouldClearForTimedHint,
@@ -74,7 +74,11 @@ function TypingAttempt({
     japanese: string;
     english: string | null;
     onSuccess: () => void;
-    onChangeInput: (input: string, failed?: boolean) => void;
+    onChangeInput: (
+        input: string,
+        failed?: boolean,
+        feedback?: "timed-hint-reset",
+    ) => void;
     currentInput: string | null;
     bombStatus?: number | null;
     hasDuplicateMeaning?: boolean;
@@ -300,7 +304,9 @@ function TypingAttempt({
                     kanaCommitSpansRef.current = [];
                     setCurrentSelection(0);
                     setCharInput("");
-                    onChangeInputRef.current("");
+                    // A timed hint clears the attempt, but is not a separate
+                    // submitted wrong answer for learning statistics.
+                    onChangeInputRef.current("", false, "timed-hint-reset");
                 }
 
                 if (nextLength < english.length) schedule();
@@ -604,7 +610,11 @@ function TypingAttempt({
             ? syncedInput
             : currentInput
         : input.join("");
-    const displayChars = isReadonly ? [...displayInput] : input;
+    const displayChars = isReadonly
+        ? [...displayInput].map((char, index) =>
+              normalizeTypingInput(english[index], char),
+          )
+        : input;
     const remoteKanaProgress =
         isKanaAnswer && isReadonly
             ? decodeKanaProgress(english, displayInput)
@@ -897,7 +907,7 @@ function TypingAttempt({
                                 if (char !== " ") {
                                     const next = [...input];
                                     next[currentSelection] =
-                                        normalizeHyphenInput(targetChar, char);
+                                        normalizeTypingInput(targetChar, char);
                                     setInput(next);
                                     moveToNext(next);
                                 }

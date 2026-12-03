@@ -88,6 +88,8 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         "@/lib/beta-access": { canAccessBeta: async () => true },
         "@/lib/mcp/descriptions": { getMcpPresentation: async (tools, instructions) => ({ tools, instructions }) },
         "@/lib/room/item-limits.mjs": require("../lib/room/item-limits.mjs"),
+        "@/lib/room/urls": load("lib/room/urls.ts", {}),
+        "@/lib/profile/public-profiles": { getRoomOwnerProfile: async () => ({ username: "owner.profile" }) },
         "@/lib/config/base-url": { getEtbUrl: (p) => "https://ei-typebomb.com" + p },
         "@/lib/mcp/oauth": {
             authenticateMcpRequest: async () => user ? { userId: user } : null,
@@ -254,15 +256,18 @@ test("admitted password hashes remain compatible with the existing Argon2 verifi
 
 test("MCP get_room accepts canonical room URLs without changing ownership filters", async () => {
     for (const identifier of ["custom-room", "/custom-room",
-        "https://ei-typebomb.com/custom-room?ref=chat"]) {
+        "https://ei-typebomb.com/custom-room?ref=chat", "/@owner.profile/custom-room",
+        "@owner.profile/custom-room", "https://ei-typebomb.com/@owner.profile/custom-room?ref=chat"]) {
         const h = editor();
         const response = await h.mcp({ room_identifier: identifier }, "get_room");
         assert.equal(response.result.isError, undefined);
         assert.equal(response.result.structuredContent.room.link, "custom-room");
+        assert.equal(response.result.structuredContent.url, "https://ei-typebomb.com/@owner.profile/custom-room");
         assert.equal(h.telemetry[0].isError, false);
     }
     for (const identifier of ["https://example.org/custom-room",
-        "https://ei-typebomb.com/another/path"]) {
+        "https://ei-typebomb.com/another/path", "/@someone.else/custom-room",
+        "/@owner.profile/custom-room/edit"]) {
         const h = editor();
         const response = await h.mcp({ room_identifier: identifier }, "get_room");
         assert.equal(response.result.isError, true);
