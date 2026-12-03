@@ -153,8 +153,11 @@ export const validateUsername = (username?: string) => {
     return null;
 };
 
-const MAX_LINK_LENGTH = 64;
-const MIN_LINK_LENGTH = 3;
+export const MAX_LINK_LENGTH = 64;
+export const MIN_LINK_LENGTH = 3;
+// Match the PostgreSQL ei_typebomb_rooms_link_check constraint.
+export const ROOM_LINK_PATTERN = "^[a-z0-9][a-z0-9_.-]{1,62}[a-z0-9]$";
+const roomLinkPattern = new RegExp(ROOM_LINK_PATTERN);
 
 export const validateLink = (link?: string) => {
     if (!link) {
@@ -169,8 +172,8 @@ export const validateLink = (link?: string) => {
         return "リンクは64文字以内で入力してください。";
     }
 
-    if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/.test(link)) {
-        return "リンクには半角英小文字、数字、ピリオド、ハイフンのみ使用できます。";
+    if (!roomLinkPattern.test(link)) {
+        return "リンクには半角英小文字、数字、ピリオド、アンダースコア、ハイフンのみ使用でき、先頭と末尾は英小文字または数字にしてください。";
     }
 
     const reservedLinks = new Set([

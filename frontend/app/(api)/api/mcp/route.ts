@@ -16,6 +16,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
 import { hashPassword } from "@/lib/auth/hash";
 import {
+    MAX_LINK_LENGTH,
+    MIN_LINK_LENGTH,
+    ROOM_LINK_PATTERN,
     validateExplanation,
     validateGameDuration,
     validateItems,
@@ -196,7 +199,13 @@ const roomProperties = {
     bomb_count: { type: "integer", minimum: 1, maximum: 4 },
     game_duration: { type: "integer", minimum: 1, maximum: 2147473 },
     password: { type: "string", minLength: 8, maxLength: 64 },
-    link: { type: "string", minLength: 3, maxLength: 64 },
+    link: {
+        type: "string",
+        minLength: MIN_LINK_LENGTH,
+        maxLength: MAX_LINK_LENGTH,
+        pattern: ROOM_LINK_PATTERN,
+        description: "3〜64文字の半角英小文字・数字・ピリオド・アンダースコア・ハイフン。先頭と末尾は英小文字または数字。予約語は使用不可。",
+    },
     items: {
         type: "array",
         maxItems: 512,
