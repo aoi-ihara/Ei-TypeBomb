@@ -21,7 +21,7 @@ type Mode =
     "sign-in" | "sign-up" | "recovery" | "password-link" | "email" | "password";
 export default function AuthForm({ mode }: { mode: Mode }) {
     const router = useRouter();
-    const navigate = useNavigation("root");
+    const navigate = useNavigation();
     const [step, setStep] = useState(1);
     const [username, setUsername] = useState("");
     const [displayName, setDisplayName] = useState("");

@@ -111,6 +111,12 @@ test("signup success has a dedicated screen with no remaining form", () => {
         new URL("../app/(auth)/sign-up/check-email/page.tsx", `file://${__filename}`),
         "utf8",
     );
+    const layout = readFileSync(
+        new URL("../app/(auth)/sign-up/layout.tsx", `file://${__filename}`),
+        "utf8",
+    );
+    assert.match(layout, /<Navigation>\{children\}<\/Navigation>/);
+    assert.match(form, /const navigate = useNavigation\(\)/);
     assert.match(form, /navigate\?\.\("\/sign-up\/check-email", "push"/);
     assert.match(form, /<SlideTransition\s+transitionKey=\{step\}\s+direction=\{direction\}\s+getDistance=\{getAuthSlideDistance\}\s*>\s*<Shell title="サインアップ">\{form\}<\/Shell>\s*<\/SlideTransition>/);
     assert.match(form, /setError\("入力内容が不正確です。"\)/);
@@ -372,7 +378,9 @@ test("root navigation preserves the full-height game layout and anchors game set
     const nav = read("components/layout/Navigation.tsx");
     const root = read("app/layout.tsx");
     const game = read("components/game/GameView.tsx");
-    assert.match(root, /<main className="[^"]*\bh-dvh\b[^"]*">\s*<Navigation root>/);
+    const frame = read("components/layout/SiteFrame.tsx");
+    assert.match(root, /<main className="[^"]*\bh-dvh\b[^"]*">\s*<SiteFrame>\{children\}<\/SiteFrame>/);
+    assert.match(frame, /<Navigation root>/);
     assert.ok(nav.includes('root ? "h-full min-h-0 shrink-0" : ""'));
     assert.match(nav, /<div ref=\{content\} className=\{root \? "h-full" : undefined\}>/);
     assert.match(game, /w-full h-full\x60\}/);
