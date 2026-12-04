@@ -203,7 +203,7 @@ export default function RoomCard({
                     </div>
                 </div>
 
-                <div className="mt-auto flex flex-wrap items-center justify-end :pointer-events-auto">
+                <div className="mt-auto flex flex-wrap items-center justify-end *:pointer-events-auto">
                     <Button
                         href={roomPath}
                         navigation="push"
