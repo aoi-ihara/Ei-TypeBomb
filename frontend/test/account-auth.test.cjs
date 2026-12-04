@@ -112,7 +112,7 @@ test("signup success has a dedicated screen with no remaining form", () => {
         "utf8",
     );
     assert.match(form, /navigate\?\.\("\/sign-up\/check-email", "push"/);
-    assert.match(form, /<SlideTransition transitionKey=\{step\} direction=\{direction\}/);
+    assert.match(form, /<SlideTransition\s+transitionKey=\{step\}\s+direction=\{direction\}\s+getDistance=\{getAuthSlideDistance\}\s*>\s*<Shell title="サインアップ">\{form\}<\/Shell>\s*<\/SlideTransition>/);
     assert.match(form, /setError\("入力内容が不正確です。"\)/);
     assert.match(page, /<Shell title="メールをご確認ください">/);
     assert.doesNotMatch(page, /AuthForm|<Button/);
@@ -463,4 +463,28 @@ test("signup rejects invalid or unavailable profiles before sending email", asyn
         assert.ok(await submit("sign-up", "a@example.com", "password123", "captcha", profile));
         assert.equal(calls.length, 0);
     }
+});
+
+
+test("signup slide measures the Shell content without narrowing its viewport", () => {
+    const read = (path) => readFileSync(new URL("../" + path, `file://${__filename}`), "utf8");
+    const page = read("app/(auth)/sign-up/page.tsx");
+    const slide = read("components/layout/SlideTransition.tsx");
+    assert.match(page, /<AuthForm mode="sign-up" \/>/);
+    assert.doesNotMatch(page, /<Shell/);
+    assert.match(slide, /w-full flex-col overflow-x-clip/);
+    const source = ts.transpileModule(read("components/account/auth-slide-distance.ts"), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS },
+    }).outputText;
+    const exports = {};
+    const window = { matchMedia: () => ({ matches: true }) };
+    new Function("exports", "window", source)(exports, window);
+    const element = { offsetWidth: 1200, querySelector: (selector) => {
+        assert.equal(selector, "[data-navigation-shell-width]");
+        return { offsetWidth: 448 };
+    } };
+    assert.equal(exports.getAuthSlideDistance(element), 448);
+    assert.equal(exports.getAuthSlideDistance({ ...element, querySelector: () => null }), 1200);
+    window.matchMedia = () => ({ matches: false });
+    assert.equal(exports.getAuthSlideDistance({ ...element, offsetWidth: 375 }), 375);
 });

@@ -13,6 +13,8 @@ import {
     validateDisplayName,
 } from "@/lib/auth/validator";
 import SlideTransition from "@/components/layout/SlideTransition";
+import Shell from "@/components/layout/Shell";
+import { getAuthSlideDistance } from "./auth-slide-distance";
 import { useNavigation } from "@/components/layout/Navigation";
 
 type Mode =
@@ -294,8 +296,12 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         </form>
     );
     return signup ? (
-        <SlideTransition transitionKey={step} direction={direction}>
-            {form}
+        <SlideTransition
+            transitionKey={step}
+            direction={direction}
+            getDistance={getAuthSlideDistance}
+        >
+            <Shell title="サインアップ">{form}</Shell>
         </SlideTransition>
     ) : (
         form
