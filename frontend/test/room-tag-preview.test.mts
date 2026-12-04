@@ -1,54 +1,101 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import {
-    ROOM_TAGS,
     createRoomTagRequest,
     parseRoomTagScores,
     roomTagInputSchema,
+    roomTagContentSchema,
+    roomTagMasterSchema,
     roomTagScoresSchema,
 } from "../lib/room/room-tag-preview";
 
-test("Jev receives only the requested room content and three independent questions", () => {
-    const input = roomTagInputSchema.parse({
-        title: "コロイドの練習",
-        explanation: "化学",
-        words: [{ prompt: "分散質とは？", answer: "分散される物質", id: "discard" }],
-    });
-    const request = createRoomTagRequest(input);
+const roomId = "d78ec495-e2b6-4aa7-9539-0d3fb46a9e6b";
+const input = roomTagContentSchema.parse({
+    title: "コロイドの練習",
+    explanation: "化学",
+    words: [{ prompt: "分散質とは？", answer: "分散される物質", id: "discard" }],
+});
+const master = roomTagMasterSchema.parse([
+    { category: "教科", tags: ["国語", "英語"] },
+    { category: "分野", tags: ["コロイド"] },
+]);
+const prompt = "教材の学習目的と内容に基づき、各タグへの該当性を独立して判定する。";
+
+test("client may submit only a valid room UUID", () => {
+    assert.ok(roomTagInputSchema.safeParse({ roomId }).success);
+    assert.equal(roomTagInputSchema.safeParse({ roomId: "bad" }).success, false);
+    assert.equal(roomTagInputSchema.safeParse({ roomId, visibility: "public" }).success, false);
+    assert.equal(roomTagInputSchema.safeParse({ roomId, title: "forged" }).success, false);
+});
+
+test("Jev receives the common prompt once and only permitted room content", () => {
+    const { request, entries } = createRoomTagRequest(input, master, prompt);
     assert.equal(request.model, "jev-latest");
     assert.deepEqual(request.state, {
+        instructions: prompt,
         title: "コロイドの練習",
         explanation: "化学",
         words: [{ prompt: "分散質とは？", answer: "分散される物質" }],
     });
-    assert.deepEqual(Object.keys(request.questions), ["japanese", "english", "colloid"]);
-    assert.ok(Object.values(request.questions).every((question) => question.type === "noul"));
-    assert.deepEqual(ROOM_TAGS, ["国語", "英語", "コロイド"]);
+    assert.deepEqual(Object.keys(request.questions), ["q0", "q1", "q2"]);
+    assert.ok(Object.values(request.questions).every(question => question.type === "noul"));
+    assert.equal(request.questions.q2.instructions, "「分野」の「コロイド」に該当しますか？");
+    assert.equal(entries.length, 3);
 });
 
-test("probabilities become independent integer scores in the 0–99 range", () => {
+test("100 tags form a single request and duplicate names in different categories remain distinct", () => {
+    const largeMaster = Array.from({ length: 4 }, (_, category) => ({
+        category: `分類${category}`,
+        tags: Array.from({ length: 25 }, (_, tag) => `タグ${tag}`),
+    }));
+    const { request, entries } = createRoomTagRequest(input, largeMaster, prompt);
+    assert.equal(entries.length, 100);
+    assert.equal(Object.keys(request.questions).length, 100);
+    const scores = parseRoomTagScores({
+        answers: Object.fromEntries(entries.map(({ id }) => [id, { noul: 0.9 }])),
+    }, entries);
+    assert.equal(scores["分類0"]["タグ0"], 89);
+    assert.equal(scores["分類3"]["タグ24"], 89);
+    assert.equal(Object.keys(scores).length, 4);
+});
+
+test("probabilities become independent nested integer scores in the 0–99 range", () => {
+    const { entries } = createRoomTagRequest(input, master, prompt);
     const scores = parseRoomTagScores({
         answers: {
-            japanese: { noul: 0 },
-            english: { noul: 0.5 },
-            colloid: { noul: 1 },
+            q0: { noul: 0 },
+            q1: { noul: 0.5 },
+            q2: { noul: 1 },
         },
-    });
-    assert.deepEqual(scores, { 国語: 0, 英語: 50, コロイド: 99 });
+    }, entries);
+    assert.deepEqual(scores, { 教科: { 国語: 0, 英語: 50 }, 分野: { コロイド: 99 } });
     assert.ok(roomTagScoresSchema.safeParse(scores).success);
 });
 
-test("invalid or missing probabilities never produce partial scores", () => {
+test("invalid, unexpected or missing probabilities never produce partial scores", () => {
+    const { entries } = createRoomTagRequest(input, master, prompt);
     for (const value of [-0.01, 1.01, "0.5", null, NaN]) {
         assert.throws(() => parseRoomTagScores({
-            answers: {
-                japanese: { noul: value },
-                english: { noul: 0.5 },
-                colloid: { noul: 1 },
-            },
-        }));
+            answers: { q0: { noul: value }, q1: { noul: 0.5 }, q2: { noul: 1 } },
+        }, entries));
     }
-    assert.throws(() => parseRoomTagScores({ answers: { japanese: { noul: 0 } } }));
-    assert.equal(roomTagInputSchema.safeParse({ title: "test", explanation: "", words: [], roomId: "not allowed" }).success, false);
-    assert.equal(roomTagScoresSchema.safeParse({ 国語: 100, 英語: 0, コロイド: 99 }).success, false);
+    assert.throws(() => parseRoomTagScores({ answers: { q0: { noul: 0 } } }, entries));
+    assert.throws(() => parseRoomTagScores({
+        answers: { q0: { noul: 0 }, q1: { noul: 0 }, unexpected: { noul: 1 } },
+    }, entries));
+    assert.throws(() => createRoomTagRequest(input, [], prompt));
+    assert.throws(() => createRoomTagRequest(input, master, ""));
+    assert.equal(roomTagScoresSchema.safeParse({ 教科: { 国語: 100 } }).success, false);
+});
+
+test("route checks database visibility before obtaining a managed prompt or calling Jev", () => {
+    const route = readFileSync(new URL("../app/(api)/api/room-tag-preview/route.ts", import.meta.url), "utf8");
+    const filter = route.indexOf('.eq("visibility", "public")');
+    const guard = route.indexOf('if (!room || room.visibility !== "public")');
+    const managedPrompt = route.indexOf("getTagCreationPrompt()");
+    const jev = route.indexOf('fetch("https://api.typesafe.ai/v1/systemone"');
+    assert.ok(filter >= 0 && guard > filter && managedPrompt > guard && jev > managedPrompt);
+    assert.equal(route.split('fetch("https://api.typesafe.ai/v1/systemone"').length - 1, 1);
+    assert.doesNotMatch(route, /\.(?:update|upsert|insert)\(/);
 });
