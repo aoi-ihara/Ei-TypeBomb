@@ -29,7 +29,13 @@ export default function RoomTagPreview({ roomId }: { roomId: string }) {
             });
             const data = await response.json();
             if (!response.ok) {
-                setError(typeof data.error === "string" ? data.error : "タグの解析に失敗しました。");
+                const message = typeof data?.error === "string" ? data.error : "タグの解析に失敗しました。";
+                const code = typeof data?.code === "string" && /^[A-Z_]{1,64}$/.test(data.code)
+                    ? data.code : null;
+                const requestId = typeof data?.requestId === "string" &&
+                    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.requestId)
+                    ? data.requestId : null;
+                setError([message, code, requestId && `診断ID: ${requestId}`].filter(Boolean).join("\n"));
                 return;
             }
 
@@ -65,7 +71,7 @@ export default function RoomTagPreview({ roomId }: { roomId: string }) {
                     ))}
                 </p>
             )}
-            {error && <p className="text-sm text-red-500" role="alert">{error}</p>}
+            {error && <p className="whitespace-pre-wrap break-all text-sm text-red-500" role="alert">{error}</p>}
         </div>
     );
 }
