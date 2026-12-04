@@ -1,9 +1,4 @@
-import Shell from "@/components/layout/Shell";
 import AuthForm from "@/components/account/AuthForm";
 export default function Page() {
-    return (
-        <Shell title="サインアップ">
-            <AuthForm mode="sign-up" />
-        </Shell>
-    );
+    return <AuthForm mode="sign-up" />;
 }
