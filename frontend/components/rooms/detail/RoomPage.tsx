@@ -139,14 +139,10 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                         visibility={room.visibility ?? "unlisted"}
                             />
                         )}
-                    {isBetaEnvironment() && result.isSignedIn && process.env.JEV_API_KEY && (
+                    {isBetaEnvironment() && result.isSignedIn && room.visibility === "public" && process.env.JEV_API_KEY && (
                         <RoomTagPreview
                             key={`tag-preview-${result.id}`}
-                            input={{
-                                title: room.title ?? "",
-                                explanation: room.explanation ?? "",
-                                words: items.map(({ prompt, answer }) => ({ prompt, answer })),
-                            }}
+                            roomId={result.id}
                         />
                     )}
                 </section>
