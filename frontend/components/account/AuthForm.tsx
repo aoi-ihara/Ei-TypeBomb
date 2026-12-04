@@ -202,12 +202,6 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                         disabled={busy}
                         onChange={(e) => setUsername(e.target.value)}
                     />
-                    <p
-                        className="text-sm opacity-70 self-start"
-                        data-cursor="text"
-                    >
-                        半角英小文字・数字・ピリオド・アンダースコア・ハイフン（3〜32文字）。先頭と末尾は英小文字または数字。表示名とユーザー名は公開されます。
-                    </p>
                 </>
             )}
             {needsCaptcha &&
@@ -258,7 +252,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                         {
                             "sign-in": "サインイン",
                             "sign-up": credentialsStep
-                                ? "次へ"
+                                ? "続ける"
                                 : "アカウント作成",
                             recovery: "続ける",
                             "password-link": message
