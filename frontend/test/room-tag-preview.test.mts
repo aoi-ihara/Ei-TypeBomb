@@ -99,3 +99,24 @@ test("route checks database visibility before obtaining a managed prompt or call
     assert.equal(route.split('fetch("https://api.typesafe.ai/v1/systemone"').length - 1, 1);
     assert.doesNotMatch(route, /\.(?:update|upsert|insert)\(/);
 });
+
+test("tag preview returns stage-specific failures and correlates safe server logs", () => {
+    const route = readFileSync(new URL("../app/(api)/api/room-tag-preview/route.ts", import.meta.url), "utf8");
+    for (const code of ["PROMPT_FETCH_FAILED", "TAG_MASTER_FETCH_FAILED", "JEV_REQUEST_FAILED", "JEV_RESPONSE_INVALID", "JEV_TIMEOUT"]) {
+        assert.ok(route.includes(code), code);
+    }
+    assert.match(route, /Promise\.allSettled\(/);
+    assert.match(route, /NextResponse\.json\(\{ error, code, requestId \}/);
+    assert.match(route, /safeErrorDetails\(cause\)/);
+    assert.match(route, /upstreamStatus/);
+    assert.doesNotMatch(route, /console\.(?:warn|error|log)\([^\n]*(?:cause|apiKey|response\.text\()/);
+    assert.match(route, /pendingUsers\.delete\(userId\)/);
+});
+
+test("tag preview UI displays the diagnostic code and ID", () => {
+    const client = readFileSync(new URL("../components/rooms/detail/RoomTagPreview.tsx", import.meta.url), "utf8");
+    assert.match(client, /data\?\.code/);
+    assert.match(client, /data\?\.requestId/);
+    assert.match(client, /診断ID:/);
+    assert.match(client, /role="alert"/);
+});
