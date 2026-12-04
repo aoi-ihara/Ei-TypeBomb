@@ -5,6 +5,8 @@ import { getRoomPageDataFromLink } from "@/lib/room/get";
 import PlayRoom from "./PlayRoom";
 import RoomShareActions from "./RoomShareActions";
 import RoomSaveAction from "./RoomSaveAction";
+import RoomTagPreview from "./RoomTagPreview";
+import { isBetaEnvironment } from "@/lib/beta-access";
 import { getTypingAnswer } from "@/lib/answer-mode";
 import { getProfilePath, getRoomPath, withRoomQuery } from "@/lib/room/urls";
 import RoomBrowser from "@/components/layout/RoomBrowser";
@@ -137,6 +139,16 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                         visibility={room.visibility ?? "unlisted"}
                             />
                         )}
+                    {isBetaEnvironment() && result.isSignedIn && process.env.JEV_API_KEY && (
+                        <RoomTagPreview
+                            key={result.id}
+                            input={{
+                                title: room.title ?? "",
+                                explanation: room.explanation ?? "",
+                                words: items.map(({ prompt, answer }) => ({ prompt, answer })),
+                            }}
+                        />
+                    )}
                 </section>
 
                 <PlayRoom
