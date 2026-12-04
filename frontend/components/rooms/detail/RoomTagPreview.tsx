@@ -3,13 +3,11 @@
 import { useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import {
-    ROOM_TAGS,
     roomTagScoresSchema,
-    type RoomTagInput,
     type RoomTagScores,
 } from "@/lib/room/room-tag-preview";
 
-export default function RoomTagPreview({ input }: { input: RoomTagInput }) {
+export default function RoomTagPreview({ roomId }: { roomId: string }) {
     const inFlight = useRef(false);
     const [pending, setPending] = useState(false);
     const [scores, setScores] = useState<RoomTagScores | null>(null);
@@ -26,7 +24,7 @@ export default function RoomTagPreview({ input }: { input: RoomTagInput }) {
             const response = await fetch("/api/room-tag-preview", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(input),
+                body: JSON.stringify({ roomId }),
                 cache: "no-store",
             });
             const data = await response.json();
@@ -60,7 +58,11 @@ export default function RoomTagPreview({ input }: { input: RoomTagInput }) {
             </p>
             {scores && (
                 <p className="text-sm font-mono" role="status" data-cursor="text">
-                    {ROOM_TAGS.map((tag) => `${tag}: ${scores[tag]}/99`).join(" / ")}
+                    {Object.entries(scores).map(([category, tags]) => (
+                        <span key={category} className="block">
+                            {category}: {Object.entries(tags).map(([tag, score]) => `${tag}: ${score}/99`).join(" / ")}
+                        </span>
+                    ))}
                 </p>
             )}
             {error && <p className="text-sm text-red-500" role="alert">{error}</p>}
