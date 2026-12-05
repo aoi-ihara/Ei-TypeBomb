@@ -111,7 +111,11 @@ function RoomListContent({
             if (result.mode === "keyword") {
                 setRankedIds(null);
                 setFallbackQuery(keyword.trim());
-                setRetryAt(result.retryAfter > 0 ? new Date(Date.now() + result.retryAfter * 1000) : null);
+                setRetryAt(
+                    result.retryAfter > 0
+                        ? new Date(Date.now() + result.retryAfter * 1000)
+                        : null,
+                );
             } else {
                 setFallbackQuery("");
                 setRankedIds(result.ids);
@@ -213,7 +217,9 @@ function RoomListContent({
             const byId = new Map(roomsInView.map((room) => [room.id, room]));
             return rankedIds.flatMap((id) => byId.get(id) ?? []);
         }
-        const query = (semanticSearch ? fallbackQuery : deferredKeyword).trim().toLowerCase();
+        const query = (semanticSearch ? fallbackQuery : deferredKeyword)
+            .trim()
+            .toLowerCase();
 
         return roomsInView.filter((room) => {
             if (!query) return true;
@@ -230,7 +236,13 @@ function RoomListContent({
 
             return searchableText.includes(query);
         });
-    }, [roomsInView, deferredKeyword, semanticSearch, rankedIds, fallbackQuery]);
+    }, [
+        roomsInView,
+        deferredKeyword,
+        semanticSearch,
+        rankedIds,
+        fallbackQuery,
+    ]);
 
     const listReady =
         !returnSelection || (!viewerLoading && deferredKeyword === keyword);
@@ -328,6 +340,7 @@ function RoomListContent({
                         <Button
                             disabled={!keyword}
                             type="submit"
+                            variant="primary"
                             loading={searching}
                             iconName="search"
                             className="shrink-0"
@@ -340,18 +353,18 @@ function RoomListContent({
                     loading={creating}
                     disabled={viewerLoading || viewerError}
                     padding="large"
-                    variant="primary"
                     iconName="plus"
                     className="w-fit shrink-0"
                 >
-                    新規作成
+                    {!semanticSearch && "新規作成"}
                 </Button>
             </div>
 
             {fallbackQuery && (
                 <p role="status">
                     キーワード検索の結果を表示しています。
-                    {retryAt && `AI検索は${retryAt.toLocaleTimeString("ja-JP")}以降に再試行できます。`}
+                    {retryAt &&
+                        `AI検索は${retryAt.toLocaleTimeString("ja-JP")}以降に再試行できます。`}
                 </p>
             )}
             {searchError && <p role="alert">{searchError}</p>}
