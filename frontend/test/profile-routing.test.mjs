@@ -59,17 +59,22 @@ let playCookie;
 let privatePlayCookie;
 let unlistedPlayCookie;
 let authTokens;
+let beforeRoomPatch;
 
 function sendJson(response, body, status = 200) {
     response.writeHead(status, { "Content-Type": "application/json" });
     response.end(JSON.stringify(body));
 }
 
-function serveDatabase(request, response) {
+async function serveDatabase(request, response) {
     const { pathname, searchParams } = new URL(request.url, "http://127.0.0.1");
     const key = request.headers.apikey;
     const authorization = request.headers.authorization;
     requestLog.push({ pathname, params: searchParams, key, authorization });
+
+    if (pathname === "/batch/" || pathname === "/flags/") {
+        return sendJson(response, {});
+    }
 
     if (pathname === "/auth/v1/user") {
         const id = authTokens.get(authorization);
@@ -80,6 +85,9 @@ function serveDatabase(request, response) {
 
     if (pathname === "/rest/v1/rpc/get_ei_typebomb_public_rooms") {
         return sendJson(response, rooms.filter((row) => row.visibility === "public"));
+    }
+    if (pathname === "/rest/v1/ei_typebomb_ai_usage" && key === "fixture-service") {
+        return sendJson(response, []);
     }
 
     let rows;
@@ -92,10 +100,23 @@ function serveDatabase(request, response) {
     }
 
     for (const [column, value] of searchParams) {
-        if (value.startsWith("eq.")) rows = rows.filter((row) => row[column] === value.slice(3));
+        if (value.startsWith("eq.")) rows = rows.filter((row) => String(row[column]) === value.slice(3));
         if (value.startsWith("in.(")) {
             const ids = value.slice(4, -1).split(",");
             rows = rows.filter((row) => ids.includes(row[column]));
+        }
+    }
+    if (request.method === "PATCH" && pathname === "/rest/v1/ei_typebomb_rooms") {
+        let body = "";
+        for await (const chunk of request) body += chunk;
+        const changes = JSON.parse(body);
+        if (rows.length === 1) {
+            const row = rows[0];
+            if (changes.link && rooms.some((other) => other !== row && other.link === changes.link)) {
+                return sendJson(response, { code: "23505", message: "Link already in use" }, 409);
+            }
+            await beforeRoomPatch?.(changes);
+            Object.assign(row, changes, { edit_version: row.edit_version + 1 });
         }
     }
     const columns = searchParams.get("select").split(",");
@@ -187,7 +208,8 @@ before(async () => {
             NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fontFixture,
             NEXT_PUBLIC_BETA_ENVIRONMENT: "false",
             NEXT_PUBLIC_JOIN_LINK: "https://etb.test",
-            NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "",
+            NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "fixture-token",
+            NEXT_PUBLIC_POSTHOG_HOST: `http://127.0.0.1:${db.address().port}`,
             NEXT_PUBLIC_POSTHOG_KEY: "",
             ETB_CLUSTER_CONFIG: "",
             NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${db.address().port}`,
@@ -440,17 +462,19 @@ test("a private legacy URL shows the existing gate before revealing a canonical 
 });
 
 test("edit and play subroutes enforce their existing authorization and preserve queries", async () => {
+    const editorPath = "/@test_user.name/" + publicRoom.id + "/edit";
     assert.equal((await get("/study-room/edit")).location, "/sign-in");
     assert.equal((await get("/@test_user.name/study-room/edit", otherCookie)).status, 404);
     assert.equal((await get("/@other.user/study-room/edit", ownerCookie)).status, 404);
-    assert.equal((await get("/study-room/edit?view=cards", ownerCookie)).location, "/@test_user.name/study-room/edit?view=cards");
-    assert.equal((await get("/" + publicRoom.id + "/edit?view=cards", ownerCookie)).location, "/@test_user.name/study-room/edit?view=cards");
-    const editor = await get("/@test_user.name/study-room/edit", ownerCookie);
+    assert.equal((await get("/study-room/edit?view=cards", ownerCookie)).location, editorPath + "?view=cards");
+    assert.equal((await get("/" + publicRoom.id + "/edit?view=cards", ownerCookie)).location, editorPath + "?view=cards");
+    assert.equal((await get("/@test_user.name/study-room/edit", ownerCookie)).location, editorPath);
+    const editor = await get(editorPath, ownerCookie);
     assert.equal(editor.status, 200);
     assert.match(editor.body, /data-room-editor/);
     assert.doesNotMatch(editor.body, /data-sidebar-navigation/);
     assertChrome(editor.body, { sidebar: false });
-    assert.equal((await get("/%40test_user.name/study-room/edit", ownerCookie)).status, 200);
+    assert.equal((await get(editorPath.replace("/@", "/%40"), ownerCookie)).status, 200);
 
     assert.equal((await get("/password-room/offline?source=test")).location, "/password-room?source=test");
     assert.equal((await get("/missing-room/offline?source=test")).location, "/missing-room?source=test");
@@ -581,6 +605,109 @@ test("password, editor and game screens keep their standalone layouts", { timeou
             await expect(header).toBeHidden();
             await expect(sidebar).toHaveCount(0);
         }
+    } finally {
+        await browser.close();
+    }
+});
+
+test("renaming a room preserves the editor draft and a taken link displays one field error", { timeout: 60_000 }, async () => {
+    const browser = await chromium.launch();
+    const originalRoom = { ...publicRoom };
+    const finishRename = Promise.withResolvers();
+    let renameStarted = false;
+    beforeRoomPatch = (changes) => {
+        if (changes.link === "renamed-study") {
+            renameStarted = true;
+            return finishRename.promise;
+        }
+    };
+
+    try {
+        const page = await browser.newPage();
+        const [name, value] = ownerCookie.split("=");
+        await page.context().addCookies([{ name, value, url: origin }]);
+        const url = origin + "/@test_user.name/" + publicRoom.id + "/edit";
+        const requestStart = requestLog.length;
+        await page.goto(url);
+        await expect.poll(() => requestLog.slice(requestStart).some(({ params }) =>
+            params.get("id") === "eq." + publicRoom.id && !params.has("user_id") &&
+            params.get("select")?.includes("edit_version"),
+        )).toBe(true);
+        const editor = page.locator("[data-room-editor]");
+        const originalEditor = await editor.elementHandle();
+        const link = page.getByLabel("リンク", { exact: true });
+        const answer = page.getByLabel("回答", { exact: true });
+        await link.fill("renamed-study");
+        await expect.poll(() => renameStarted, { timeout: 15_000 }).toBe(true);
+        await answer.fill("edited during rename");
+        finishRename.resolve();
+
+        await expect.poll(() => publicRoom.link).toBe("renamed-study");
+        await expect.poll(() => publicRoom.items[0]?.answer).toBe("edited during rename");
+        await expect(page).toHaveURL(url);
+        assert.equal(await originalEditor.evaluate((node) => node === document.querySelector("[data-room-editor]")), true);
+        await expect(answer).toHaveValue("edited during rename");
+
+        await link.fill("link-only");
+        await answer.fill("edited with a taken link");
+        const linkError = editor.getByRole("alert").filter({ hasText: "このリンクはすでに使用されています。" });
+        await expect(linkError).toHaveCount(1);
+        await expect(linkError).toBeVisible();
+        await expect.poll(() => publicRoom.items[0]?.answer).toBe("edited with a taken link");
+        assert.equal(publicRoom.link, "renamed-study");
+        const input = await link.boundingBox();
+        const error = await linkError.boundingBox();
+        assert.equal(Math.round(error.y - input.y - input.height), 16);
+
+        await link.fill("renamed-study");
+        await expect(linkError).toHaveCount(0);
+        await page.reload();
+        await expect(link).toHaveValue("renamed-study");
+        await expect(answer).toHaveValue("edited with a taken link");
+    } catch (error) {
+        throw new Error(nextOutput.slice(-4500), { cause: error });
+    } finally {
+        finishRename.resolve();
+        beforeRoomPatch = undefined;
+        await browser.close();
+        Object.assign(publicRoom, originalRoom);
+    }
+});
+
+test("room search falls back to keywords and logs its diagnostics to the console", { timeout: 60_000 }, async () => {
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage();
+        const logs = [];
+        page.on("console", (message) => {
+            if (message.text().startsWith("[room-search]")) logs.push(message.type());
+        });
+        const replies = [
+            (route) => route.fulfill({ json: { mode: "keyword", retryAfter: 30 } }),
+            (route) => route.fulfill({ json: { ids: [rooms[4].id] } }),
+            (route) => route.fulfill({ status: 503, json: { error: "AI search unavailable" } }),
+            (route) => route.abort(),
+        ];
+        await page.route("**/api/room-search", (route) => replies.shift()(route));
+        await page.goto(origin + "/latest");
+        const search = page.getByRole("textbox", { name: "ルームを検索" });
+        const cards = page.locator("[data-room-list-card]");
+        const submit = async (query) => {
+            await search.fill(query);
+            await search.press("Enter");
+        };
+
+        await submit("Public Study");
+        await expect(cards).toHaveCount(1);
+        await expect(cards).toHaveAttribute("data-room-list-card", publicRoom.id);
+        await submit("ranked");
+        await expect(cards).toHaveAttribute("data-room-list-card", rooms[4].id);
+        await submit("Public Study");
+        await expect(cards).toHaveAttribute("data-room-list-card", publicRoom.id);
+        await submit("Room Named Online");
+        await expect(cards).toHaveAttribute("data-room-list-card", rooms[7].id);
+        await expect(page.getByText(/キーワード検索の結果を表示しています|AI検索は|AI search unavailable/)).toHaveCount(0);
+        assert.deepEqual(logs, ["info", "warning", "warning"]);
     } finally {
         await browser.close();
     }

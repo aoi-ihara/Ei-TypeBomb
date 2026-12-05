@@ -24,7 +24,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { getRoomFromId, getRoomFromLink } from "@/lib/room/get";
+import { getRoomFromId } from "@/lib/room/get";
 import {
     rebaseEditorSnapshot,
     sameEditorSnapshot,
@@ -57,6 +57,14 @@ import MorphDialog from "@/components/ui/MorphDialog";
 
 const VISIBILITY_OPTIONS: RoomVisibility[] = ["public", "unlisted", "private"];
 
+function EditorError({ message }: { message?: string | null }) {
+    return message ? (
+        <div className="w-full text-red-500" data-cursor="text" role="alert">
+            {message}
+        </div>
+    ) : null;
+}
+
 function SortableItem({
     id,
     children,
@@ -88,13 +96,7 @@ function SortableItem({
     );
 }
 
-export default function EditorClient({
-    link,
-    initialRoom,
-}: {
-    link: string;
-    initialRoom: Room;
-}) {
+export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     const router = useRouter();
     const editorBack = useEditorBack();
     const navigate = useNavigation("root");
@@ -116,7 +118,6 @@ export default function EditorClient({
     );
     const roomId = initialRoom.id;
     const ownerUsername = initialRoom.ownerUsername;
-    const savedRouteLinkRef = useRef(link);
     const [items, setItems] = useState<TypedRecallItem[] | null>(
         () => snapshotFromRoom(initialRoom).items,
     );
@@ -125,6 +126,7 @@ export default function EditorClient({
     );
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [isDeletingRoom, setIsDeletingRoom] = useState(false);
+    const [deleteError, setDeleteError] = useState("");
     const [showImportDialog, setShowImportDialog] = useState(false);
     const [importData, setImportData] = useState("");
     const [importError, setImportError] = useState("");
@@ -160,6 +162,11 @@ export default function EditorClient({
     const refreshSequenceRef = useRef(0);
     const saveGenerationRef = useRef(0);
     const [editorSyncError, setEditorSyncError] = useState("");
+    const [saveError, setSaveError] = useState("");
+    const [linkSaveError, setLinkSaveError] = useState<{
+        value: string;
+        message: string;
+    } | null>(null);
     const [syncRevision, setSyncRevision] = useState(0);
     const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
     const maxSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -247,6 +254,8 @@ export default function EditorClient({
         editVersionRef.current = room.editVersion ?? -1;
         pendingLatestRoomRef.current = null;
         setEditorSyncError("");
+        setSaveError("");
+        setLinkSaveError(null);
         setRoomVisibility(room.visibility ?? "unlisted");
         applyEditorSnapshot(latest);
         isLoadedRef.current = true;
@@ -290,6 +299,8 @@ export default function EditorClient({
             editVersionRef.current = latest.editVersion;
             pendingLatestRoomRef.current = null;
             setEditorSyncError("");
+            setSaveError("");
+            setLinkSaveError(null);
             setRoomVisibility(latest.visibility ?? "unlisted");
             applyEditorSnapshot(merged);
             isLoadedRef.current = true;
@@ -363,16 +374,24 @@ export default function EditorClient({
         if (!roomId || isDeletingRoom) return;
 
         setIsDeletingRoom(true);
+        setDeleteError("");
 
         try {
             const result = await deleteRoom(roomId);
 
-            if (result) throw result;
+            if (result) {
+                setDeleteError(result);
+                return;
+            }
             startNavigationProgress();
             router.push("/mine");
         } catch (error) {
+            console.error("Failed to delete room:", error);
+            setDeleteError(
+                "ルームを削除できませんでした。もう一度お試しください。",
+            );
+        } finally {
             setIsDeletingRoom(false);
-            throw error;
         }
     };
 
@@ -440,10 +459,11 @@ export default function EditorClient({
     };
 
     const handleVisibilityUpdate = async () => {
+        if (isUpdatingVisibilitySettings) return;
         setVisibilityError("");
 
         if (!roomId) {
-            console.error("Room ID is required.");
+            setVisibilityError("ルームを取得できませんでした。");
             return;
         }
 
@@ -490,10 +510,13 @@ export default function EditorClient({
             const result = await attempt;
 
             if (result.status === "conflict") {
-                await refreshRoomData();
-                setVisibilityError(
-                    "ほかの場所で更新されました。内容を確認してもう一度保存してください。",
-                );
+                if (await refreshRoomData()) {
+                    setVisibilityError(
+                        "ほかの場所で更新されました。内容を確認してもう一度保存してください。",
+                    );
+                } else {
+                    setShowVisibilitySettings(false);
+                }
                 return;
             }
 
@@ -545,16 +568,7 @@ export default function EditorClient({
             }
 
             try {
-                const existingRoomId = validateLink(roomLink)
-                    ? null
-                    : await getRoomFromLink(roomLink);
-                if (
-                    !isLoadedRef.current ||
-                    generation !== saveGenerationRef.current
-                ) {
-                    return false;
-                }
-
+                const baseline = syncedSnapshotRef.current;
                 const updatedRoom = validRoomUpdate({
                     id: roomId,
                     title: roomTitle,
@@ -563,59 +577,79 @@ export default function EditorClient({
                     gameDuration: Number(gameDuration),
                     bombCount,
                     items,
-                    link:
-                        existingRoomId && existingRoomId !== roomId
-                            ? undefined
-                            : roomLink,
+                    ...(roomLink !== baseline.roomLink
+                        ? { link: roomLink }
+                        : {}),
                 });
-                const persistedSnapshot = snapshotFromRoom({
-                    title: syncedSnapshotRef.current.roomTitle,
-                    explanation: syncedSnapshotRef.current.roomExplanation,
-                    maxPlayers: Number(syncedSnapshotRef.current.maxPlayers),
-                    gameDuration: syncedSnapshotRef.current.gameDuration,
-                    bombCount: syncedSnapshotRef.current.bombCount,
-                    items: syncedSnapshotRef.current.items ?? [],
-                    link: syncedSnapshotRef.current.roomLink,
+                let persistedSnapshot = snapshotFromRoom({
+                    title: baseline.roomTitle,
+                    explanation: baseline.roomExplanation,
+                    maxPlayers: Number(baseline.maxPlayers),
+                    gameDuration: baseline.gameDuration,
+                    bombCount: baseline.bombCount,
+                    items: baseline.items ?? [],
+                    link: baseline.roomLink,
                     ...updatedRoom,
                 });
-                if (
-                    sameEditorSnapshot(
-                        persistedSnapshot,
-                        syncedSnapshotRef.current,
-                    )
-                )
+                if (sameEditorSnapshot(persistedSnapshot, baseline))
                     return true;
-                const result = await updateRoomFromId(
+
+                let result = await updateRoomFromId(
                     updatedRoom,
                     editVersionRef.current,
                 );
+                if (
+                    generation === saveGenerationRef.current &&
+                    result.status === "error" &&
+                    result.field === "link" &&
+                    updatedRoom.link !== undefined
+                ) {
+                    setLinkSaveError({
+                        value: updatedRoom.link,
+                        message: result.message,
+                    });
+                    // A rejected link can coexist with valid edits in the same draft.
+                    delete updatedRoom.link;
+                    persistedSnapshot = {
+                        ...persistedSnapshot,
+                        roomLink: baseline.roomLink,
+                    };
+                    if (sameEditorSnapshot(persistedSnapshot, baseline))
+                        return false;
+                    result = await updateRoomFromId(
+                        updatedRoom,
+                        editVersionRef.current,
+                    );
+                }
+
+                if (generation !== saveGenerationRef.current) {
+                    if (result.status === "saved") void refreshRoomData();
+                    return false;
+                }
                 if (result.status === "conflict") {
                     await refreshRoomData();
                     return false;
                 }
                 if (result.status === "error") {
-                    console.error("Failed to save room:", result.message);
-                    return false;
-                }
-
-                if (generation !== saveGenerationRef.current) {
-                    // A navigation/refresh happened while the write was in flight.
-                    void refreshRoomData();
+                    setSaveError(result.message);
                     return false;
                 }
 
                 editVersionRef.current = result.editVersion;
                 syncedSnapshotRef.current = persistedSnapshot;
+                setSaveError("");
+                if (updatedRoom.link !== undefined) setLinkSaveError(null);
                 // Another edit may have happened while this save was in flight.
                 // Recheck the current form against the newly persisted baseline.
                 setSyncRevision((revision) => revision + 1);
-                if (persistedSnapshot.roomLink !== savedRouteLinkRef.current) {
-                    savedRouteLinkRef.current = persistedSnapshot.roomLink;
-                    router.replace(getRoomPath({ id: roomId, link: persistedSnapshot.roomLink, ownerUsername }, "edit"));
-                }
                 return true;
             } catch (error) {
                 console.error("Failed to save room:", error);
+                if (generation === saveGenerationRef.current) {
+                    setSaveError(
+                        "ルームを保存できませんでした。もう一度お試しください。",
+                    );
+                }
                 return false;
             }
         });
@@ -624,17 +658,20 @@ export default function EditorClient({
             () => {},
         );
         return attempt;
-    }, [ownerUsername, refreshRoomData, router]);
+    }, [refreshRoomData]);
 
     const handlePlay = async () => {
+        await saveRoomData();
         startNavigationProgress();
         const href = getRoomPath({
             id: roomId,
-            link: validateLink(roomLink) ? syncedSnapshotRef.current.roomLink : roomLink,
+            link: syncedSnapshotRef.current.roomLink,
             ownerUsername,
         });
         let handled = false;
-        navigate?.(href, "pop", () => { handled = true; });
+        navigate?.(href, "pop", () => {
+            handled = true;
+        });
         if (!handled) router.push(href);
     };
 
@@ -694,20 +731,22 @@ export default function EditorClient({
     }, []);
 
     return (
-        <Shell
-            roomEditor
-            className="flex flex-col px-4 gap-4"
-            size="large"
-        >
-            {editorSyncError && (
+        <Shell roomEditor className="flex flex-col px-4 gap-4" size="large">
+            {(editorSyncError || saveError) && (
                 <div
-                    className="flex items-center gap-3 text-sm text-red-500"
+                    className="flex items-center gap-4 text-sm text-red-500"
                     role="alert"
                 >
-                    <span data-cursor="text">{editorSyncError}</span>
+                    <span data-cursor="text">
+                        {editorSyncError || saveError}
+                    </span>
                     <Button
                         padding="small"
                         onClick={() => {
+                            if (!editorSyncError) {
+                                void saveRoomData();
+                                return;
+                            }
                             const pending = pendingLatestRoomRef.current;
                             if (pending) {
                                 ++saveGenerationRef.current;
@@ -717,49 +756,49 @@ export default function EditorClient({
                             }
                         }}
                     >
-                        最新を読み込む
+                        {editorSyncError ? "最新を読み込む" : "再試行"}
                     </Button>
                 </div>
             )}
-            <div className="flex mb-8 items-center w-full">
-                <ShellBackButton
-                    variant="text"
-                    iconName="arrowLeft"
-                    padding="small"
-                    aria-label="戻る"
-                    onClick={() => editorBack ? editorBack() : router.back()}
-                />
-                <Button
-                    variant="text"
-                    iconName={
-                        roomVisibility === "public"
-                            ? "earth"
-                            : roomVisibility === "unlisted"
-                              ? "link"
-                              : "lock"
-                    }
-                    padding="small"
-                    onClick={openVisibilitySettings}
-                />
-                <input
-                    className="w-full outline-none text-2xl font-bold font-mono"
-                    value={roomTitle}
-                    placeholder="ルーム名"
-                    data-cursor="text"
-                    onChange={(e) => setRoomTitle(e.target.value)}
-                />
-            </div>
-            {validateTitle(roomTitle) && (
-                <div className="text-red-500" data-cursor="text">
-                    {validateTitle(roomTitle)}
+            <div className="mb-8 flex w-full flex-col gap-4">
+                <div className="flex w-full items-center">
+                    <ShellBackButton
+                        variant="text"
+                        iconName="arrowLeft"
+                        padding="small"
+                        aria-label="戻る"
+                        onClick={() =>
+                            editorBack ? editorBack() : router.back()
+                        }
+                    />
+                    <Button
+                        variant="text"
+                        iconName={
+                            roomVisibility === "public"
+                                ? "earth"
+                                : roomVisibility === "unlisted"
+                                  ? "link"
+                                  : "lock"
+                        }
+                        padding="small"
+                        onClick={openVisibilitySettings}
+                    />
+                    <input
+                        className="w-full outline-none text-2xl font-bold font-mono"
+                        value={roomTitle}
+                        placeholder="ルーム名"
+                        data-cursor="text"
+                        onChange={(e) => setRoomTitle(e.target.value)}
+                    />
                 </div>
-            )}
+                <EditorError message={validateTitle(roomTitle)} />
+            </div>
 
             <div data-cursor="text" className="font-bold flex w-fit text-lg">
                 一般
             </div>
 
-            <div className="min-w-0 min-[360px]:col-span-2 lg:col-span-1">
+            <div className="flex min-w-0 flex-col gap-4">
                 <Input
                     onChange={(e) => setRoomExplanation(e.target.value)}
                     label="説明"
@@ -767,6 +806,7 @@ export default function EditorClient({
                     inputClassName="resize-none h-24"
                     value={roomExplanation}
                 />
+                <EditorError message={validateExplanation(roomExplanation)} />
             </div>
 
             <div className="grid w-full grid-cols-1 gap-4 min-[360px]:grid-cols-2 lg:grid-cols-3 lg:items-start">
@@ -815,14 +855,6 @@ export default function EditorClient({
                     itemIcons={[null, null, null]}
                     onSelected={(index) => setGameDuration(index * 10 + 10)}
                 />
-                {validateExplanation(roomExplanation) && (
-                    <div
-                        className="text-red-500 min-[360px]:col-span-2 lg:col-span-4"
-                        data-cursor="text"
-                    >
-                        {validateExplanation(roomExplanation)}
-                    </div>
-                )}
             </div>
 
             <div className="flex gap-4 w-full">
@@ -841,11 +873,14 @@ export default function EditorClient({
                             /
                         </div>
                     </Input>
-                    {validateLink(roomLink) && (
-                        <div className="text-red-500" data-cursor="text">
-                            {validateLink(roomLink)}
-                        </div>
-                    )}
+                    <EditorError
+                        message={
+                            validateLink(roomLink) ??
+                            (linkSaveError?.value === roomLink
+                                ? linkSaveError.message
+                                : null)
+                        }
+                    />
                 </div>
 
                 <div className="w-16">
@@ -963,30 +998,27 @@ export default function EditorClient({
                             完了
                         </Button>
                     </div>
-                    {visibilityError && (
-                        <div className="text-red-500" data-cursor="text">
-                            {visibilityError}
-                        </div>
-                    )}
+                    <EditorError message={visibilityError} />
                 </MorphDialog>
 
-                <Button
-                    onClick={() => handleExportWords()}
-                    className=""
-                    iconName={isExported ? "check" : "download"}
-                >
-                    {!isExported && "エクスポート"}
-                </Button>
-                {exportError && (
-                    <div className="text-red-500" role="alert">
-                        {exportError}
-                    </div>
-                )}
+                <div className="flex flex-col gap-4">
+                    <Button
+                        onClick={() => handleExportWords()}
+                        className=""
+                        iconName={isExported ? "check" : "download"}
+                    >
+                        {!isExported && "エクスポート"}
+                    </Button>
+                    <EditorError message={exportError} />
+                </div>
 
                 <MorphDialog
                     button={
                         <Button
-                            onClick={() => setShowDeleteDialog(true)}
+                            onClick={() => {
+                                setDeleteError("");
+                                setShowDeleteDialog(true);
+                            }}
                             variant="danger"
                             className=""
                             iconName="trash"
@@ -1016,6 +1048,7 @@ export default function EditorClient({
                     >
                         キャンセル
                     </Button>
+                    <EditorError message={deleteError} />
                 </MorphDialog>
             </div>
 
@@ -1220,11 +1253,7 @@ export default function EditorClient({
                             </div>
                         )}
 
-                        {generationError && (
-                            <div className="text-red-500" data-cursor="text">
-                                {generationError}
-                            </div>
-                        )}
+                        <EditorError message={generationError} />
                     </Collapsible>
                     <Collapsible
                         open={showImportInput}
@@ -1267,11 +1296,7 @@ export default function EditorClient({
                                 </Button>
                             </div>
                         )}
-                        {importError && (
-                            <div className="text-red-500" data-cursor="text">
-                                {importError}
-                            </div>
-                        )}
+                        <EditorError message={importError} />
                     </Collapsible>
                     <div ref={itemListRef} className="flex flex-col gap-4">
                         <DndContext
@@ -1313,26 +1338,15 @@ export default function EditorClient({
                                                             setItems(newItems);
                                                         }}
                                                     />
-                                                    {promptLengthError(
-                                                        item.prompt,
-                                                    ) && (
-                                                        <div
-                                                            className="text-red-500"
-                                                            data-cursor="text"
-                                                        >
-                                                            {promptLengthError(
-                                                                item.prompt,
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                    {!item.prompt && (
-                                                        <div
-                                                            className="text-red-500"
-                                                            data-cursor="text"
-                                                        >
-                                                            この項目は必須です。
-                                                        </div>
-                                                    )}
+                                                    <EditorError
+                                                        message={
+                                                            !item.prompt.trim()
+                                                                ? "この項目は必須です。"
+                                                                : promptLengthError(
+                                                                      item.prompt,
+                                                                  )
+                                                        }
+                                                    />
                                                 </div>
                                                 <div className="flex flex-col gap-4">
                                                     <Input
@@ -1359,26 +1373,15 @@ export default function EditorClient({
                                                             setItems(newItems);
                                                         }}
                                                     />
-                                                    {answerLengthError(
-                                                        item.answer,
-                                                    ) && (
-                                                        <div
-                                                            className="text-red-500"
-                                                            data-cursor="text"
-                                                        >
-                                                            {answerLengthError(
-                                                                item.answer,
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                    {!item.answer.trim() && (
-                                                        <div
-                                                            className="text-red-500"
-                                                            data-cursor="text"
-                                                        >
-                                                            この項目は必須です。
-                                                        </div>
-                                                    )}
+                                                    <EditorError
+                                                        message={
+                                                            !item.answer.trim()
+                                                                ? "この項目は必須です。"
+                                                                : answerLengthError(
+                                                                      item.answer,
+                                                                  )
+                                                        }
+                                                    />
                                                 </div>
                                             </div>
 

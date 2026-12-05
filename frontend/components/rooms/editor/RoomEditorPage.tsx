@@ -21,10 +21,12 @@ export async function generateMetadata({ link, username }: RoomRoute) {
 export default async function Page({ link, username, query }: RoomRequest) {
     const room = await getEditorRoom(link, username);
     const canonicalPath = getRoomPath(room, "edit");
-    if (canonicalPath !== getRoomPath({ ...room, link, ownerUsername: username }, "edit")) {
+    if (
+        canonicalPath !==
+        getRoomPath({ id: link, ownerUsername: username }, "edit")
+    ) {
         redirect(withRoomQuery(canonicalPath, query));
     }
 
-    const canonicalLink = room.link ?? room.id;
-    return <EditorClient key={canonicalLink} link={canonicalLink} initialRoom={room} />;
+    return <EditorClient key={room.id} initialRoom={room} />;
 }
