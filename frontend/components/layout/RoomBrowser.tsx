@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, type ReactNode } from "react";
 import { unstable_rethrow, usePathname, useRouter } from "next/navigation";
 import posthog from "posthog-js";
 import { HeaderActions } from "@/components/layout/SiteFrame";
@@ -14,6 +14,7 @@ import { getSignInUrl } from "@/lib/auth/sign-in-url";
 import { signOut } from "@/lib/auth/sign-out";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
+import { getProfilePath, isUsername } from "@/lib/room/urls";
 import { useRoomNavigation } from "@/components/layout/RoomNavigation";
 
 const getSidebarItems = (signedIn: boolean) =>
@@ -96,11 +97,19 @@ export default function RoomBrowser({ children, feed, signedIn }: {
     const { snapshot, enterBrowse } = useRoomListViewer();
     useLayoutEffect(enterBrowse, [enterBrowse]);
     const hasViewer = snapshot.status === "idle" ? signedIn : Boolean(snapshot.currentUser);
+    const username = snapshot.currentUser?.username;
+    const items = useMemo(() => {
+        if (!hasViewer) return publicItems;
+        if (typeof username !== "string" || !isUsername(username)) return signedInItems;
+        return signedInItems.map((item) =>
+            item.href === "/mine" ? { ...item, href: getProfilePath(username) } : item,
+        );
+    }, [hasViewer, username]);
 
     return (
         <>
             {feed && <HeaderActions><ViewerActions /></HeaderActions>}
-            <Sidebar items={hasViewer ? signedInItems : publicItems} sticky>
+            <Sidebar items={items} sticky>
                 <Navigation roomBrowse>{children}</Navigation>
             </Sidebar>
         </>

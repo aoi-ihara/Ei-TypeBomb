@@ -21,27 +21,28 @@ import { useRoomNavigation } from "@/components/layout/RoomNavigation";
 import Input from "@/components/ui/Input";
 import { View } from "@/type";
 import { getEditableRoomIds, selectRoomsForView } from "@/lib/room/list-view";
-import { useRoomListViewer } from "@/components/rooms/RoomListViewerProvider";
+import { useRoomListViewer, type FeedCurrentUser } from "@/components/rooms/RoomListViewerProvider";
 import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 import type { RoomListSelection } from "@/lib/room/list-return";
 
 const EMPTY_SAVED_ROOM_IDS: string[] = [];
-
-type CurrentUser = {
-    id: string;
-    email: string | null;
-    displayName: string | null;
-};
 
 type Props = {
     publicRooms: Room[];
     myRooms: Room[];
     savedRooms?: Room[];
     initialView: View;
-    currentUser: CurrentUser | null;
+    currentUser: FeedCurrentUser | null;
     initialSavedRoomIds: string[] | null;
     /** Public ISR pages hydrate account-only controls from a private endpoint. */
     deferViewer?: boolean;
+    profile?: {
+        username: string;
+        displayName: string;
+        bio: string;
+        ownerId?: string;
+        rooms: Room[];
+    };
 };
 
 export default function RoomList(props: Props) {
@@ -50,7 +51,7 @@ export default function RoomList(props: Props) {
     const selection = pathname ? navigation?.listReturn(pathname) : undefined;
     return (
         <RoomListContent
-            key={props.initialView + ":" + (selection?.keyword ?? "")}
+            key={(props.profile?.username ?? props.initialView) + ":" + (selection?.keyword ?? "")}
             {...props}
             returnSelection={selection}
         />
@@ -65,6 +66,7 @@ function RoomListContent({
     currentUser: initialCurrentUser,
     initialSavedRoomIds,
     deferViewer = false,
+    profile,
     returnSelection,
 }: Props & { returnSelection?: RoomListSelection }) {
     const router = useRouter();
@@ -174,6 +176,7 @@ function RoomListContent({
         ? initialCurrentUser
         : snapshot.currentUser;
     const currentUserId = currentUser?.id ?? null;
+    const isOwnProfile = Boolean(profile?.ownerId && profile.ownerId === currentUserId);
     const myRooms = useMemo(() => {
         if (!currentUser) return [];
         if (!deferViewer && currentUser.id === initialCurrentUser?.id)
@@ -198,8 +201,13 @@ function RoomListContent({
     const navigationItems = getRoomListNavigationItems(!!currentUser);
 
     const roomsInView = useMemo(
-        () =>
-            selectRoomsForView({
+        () => {
+            if (profile) {
+                return isOwnProfile
+                    ? profile.rooms
+                    : profile.rooms.filter((room) => room.visibility === "public");
+            }
+            return selectRoomsForView({
                 view,
                 publicRooms,
                 myRooms,
@@ -209,7 +217,8 @@ function RoomListContent({
                         ? initialSavedRooms
                         : [],
                 currentUserId,
-            }),
+            });
+        },
         [
             view,
             publicRooms,
@@ -218,6 +227,8 @@ function RoomListContent({
             initialSavedRooms,
             currentUserId,
             initialCurrentUser?.id,
+            profile,
+            isOwnProfile,
         ],
     );
 
@@ -327,7 +338,15 @@ function RoomListContent({
         "おすすめ";
 
     return (
-        <Shell size="xlarge" title={viewTitle}>
+        <Shell size="xlarge" title={profile?.displayName ?? viewTitle}>
+            {profile && (
+                <div className="flex w-full flex-col gap-4">
+                    <p className="font-mono text-xl">@{profile.username}</p>
+                    {profile.bio && (
+                        <p className="whitespace-pre-wrap wrap-anywhere">{profile.bio}</p>
+                    )}
+                </div>
+            )}
             <div className="flex w-full items-center justify-between gap-4">
                 <form
                     className="flex min-w-0 flex-1 items-center gap-4"
@@ -362,16 +381,18 @@ function RoomListContent({
                         />
                     )}
                 </form>
-                <Button
-                    onClick={addRoom}
-                    loading={creating}
-                    disabled={viewerLoading || viewerError}
-                    padding="large"
-                    iconName="plus"
-                    className="w-fit shrink-0"
-                >
-                    {!semanticSearch && "新規作成"}
-                </Button>
+                {(!profile || isOwnProfile) && (
+                    <Button
+                        onClick={addRoom}
+                        loading={creating}
+                        disabled={viewerLoading || viewerError}
+                        padding="large"
+                        iconName="plus"
+                        className="w-fit shrink-0"
+                    >
+                        {!semanticSearch && "新規作成"}
+                    </Button>
+                )}
             </div>
 
             {createError && (
@@ -399,7 +420,11 @@ function RoomListContent({
                         }
                     />
                 ) : (
-                    <div>ルームが見つかりません。</div>
+                    <div>
+                        {profile && !isOwnProfile && !deferredKeyword.trim()
+                            ? "公開ルームはありません。"
+                            : "ルームが見つかりません。"}
+                    </div>
                 )}
             </div>
         </Shell>

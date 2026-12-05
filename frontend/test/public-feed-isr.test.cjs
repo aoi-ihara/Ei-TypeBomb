@@ -45,6 +45,9 @@ function fixture({ user = null, owned = [], saved = [], failure = false } = {}) 
                         return user;
                     },
                 };
+            if (id === "@/lib/profile/public-profiles") {
+                return { getRoomOwnerProfile: async () => ({ username: "viewer.profile" }) };
+            }
             if (id === "@/lib/room/list-queries") {
                 return {
                     getOwnedRoomIdsForUser: async (id) => {
@@ -86,6 +89,7 @@ test("authenticated user receives only their owned IDs and saved IDs", async () 
     assert.equal(response.status, 200);
     assert.equal(response.headers["Cache-Control"], "private, no-store, max-age=0");
     assert.equal(response.body.currentUser.id, "viewer");
+    assert.equal(response.body.currentUser.username, "viewer.profile");
     assert.deepEqual([...response.body.ownedRoomIds], ["own-room"]);
     assert.deepEqual([...response.body.savedRoomIds], ["some-public-room"]);
     assert.equal(JSON.stringify(response.body).includes("Not sent"), false);

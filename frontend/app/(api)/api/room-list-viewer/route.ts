@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUserDetails } from "@/lib/auth/session";
+import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
 import {
     getOwnedRoomIdsForUser,
     getSavedRoomIdsForUser,
@@ -23,9 +24,10 @@ export async function GET() {
             );
         }
 
-        const [ownedRooms, savedRoomIds] = await Promise.all([
+        const [ownedRooms, savedRoomIds, profile] = await Promise.all([
             getOwnedRoomIdsForUser(currentUser.id),
             getSavedRoomIdsForUser(currentUser.id),
+            getRoomOwnerProfile(currentUser.id).catch(() => null),
         ]);
 
         // A transient DB failure must not be mistaken for a guest session.
@@ -38,7 +40,7 @@ export async function GET() {
 
         return NextResponse.json(
             {
-                currentUser,
+                currentUser: { ...currentUser, username: profile?.username },
                 ownedRoomIds: ownedRooms.map((room) => room.id),
                 savedRoomIds,
             },

@@ -60,6 +60,7 @@ let privatePlayCookie;
 let unlistedPlayCookie;
 let authTokens;
 let beforeRoomPatch;
+const bookmarks = new Map();
 
 function sendJson(response, body, status = 200) {
     response.writeHead(status, { "Content-Type": "application/json" });
@@ -85,6 +86,19 @@ async function serveDatabase(request, response) {
 
     if (pathname === "/rest/v1/rpc/get_ei_typebomb_public_rooms") {
         return sendJson(response, rooms.filter((row) => row.visibility === "public"));
+    }
+    if (key === "fixture-service" && pathname === "/rest/v1/ei_typebomb_saved_rooms") {
+        const userId = searchParams.get("user_id")?.slice(3);
+        return sendJson(response, [...(bookmarks.get(userId) ?? [])].map((room_id) => ({ room_id })));
+    }
+    if (key === "fixture-service" && pathname === "/rest/v1/rpc/toggle_ei_typebomb_saved_room") {
+        let body = "";
+        for await (const chunk of request) body += chunk;
+        const { p_user_id: userId, p_room_id: roomId } = JSON.parse(body);
+        const saved = bookmarks.get(userId) ?? new Set();
+        if (!saved.delete(roomId)) saved.add(roomId);
+        bookmarks.set(userId, saved);
+        return sendJson(response, saved.has(roomId));
     }
     if (pathname === "/rest/v1/ei_typebomb_ai_usage" && key === "fixture-service") {
         return sendJson(response, []);
@@ -341,7 +355,8 @@ test("rooms validate the owner and allow a slug that matches an existing subrout
     }
 });
 
-test("a signed-in feed hydrates account navigation inside the shared layout", { timeout: 60_000 }, async () => {
+test("signed-in profile navigation, search, edit and bookmarks follow room ownership", { timeout: 90_000 }, async () => {
+    const expectProfile = expect.configure({ timeout: 15_000 });
     const browser = await chromium.launch();
     try {
         const page = await browser.newPage();
@@ -353,18 +368,50 @@ test("a signed-in feed hydrates account navigation inside the shared layout", { 
         }]);
         await page.goto(origin + "/latest");
         const sidebar = page.locator("[data-sidebar-navigation]");
-        await expect(sidebar).toHaveCount(1);
-        await expect(sidebar.locator('a[href="/mine"]')).toBeVisible();
-        await expect(sidebar.locator('a[href="/saved"]')).toBeVisible();
+        await expectProfile(sidebar).toHaveCount(1);
+        const ownProfile = sidebar.getByRole("link", { name: "自分のルーム" });
+        await expectProfile(ownProfile).toHaveAttribute("href", "/@test_user.name");
+        await expectProfile(sidebar.locator('a[href="/saved"]')).toBeVisible();
         const original = await sidebar.elementHandle();
         if (!original) throw new Error("Missing sidebar");
-        await sidebar.locator('a[href="/mine"]').click();
-        await expect(page).toHaveURL(origin + "/mine");
-        await expect(sidebar.locator('a[href="/mine"]')).toHaveAttribute("aria-current", "page");
+        await sidebar.locator('a[href="/saved"]').click();
+        await expectProfile(page).toHaveURL(origin + "/saved");
         expect(await original.evaluate(element =>
             element === document.querySelector("[data-sidebar-navigation]")
         )).toBe(true);
+
+        await ownProfile.click();
+        await expectProfile(page).toHaveURL(origin + "/@test_user.name");
+        await expectProfile(ownProfile).toHaveAttribute("aria-current", "page");
+        const search = page.getByRole("textbox", { name: "ルームを検索" });
+        await expectProfile(page.getByText("Unlisted Fixture", { exact: true })).toBeVisible();
+        const privateCard = page.locator(`[data-room-list-card="${privateRoom.id}"]`);
+        await expectProfile(privateCard.getByRole("link", { name: "ルームを編集" })).toBeVisible();
+        await search.fill("Private Fixture");
+        await expectProfile(page.locator("[data-room-list-card]")).toHaveCount(1);
+        const save = privateCard.getByRole("button", { name: "保存", exact: true });
+        await save.click();
+        await expectProfile.poll(() => bookmarks.get(owner)?.has(privateRoom.id)).toBe(true);
+        await expectProfile(privateCard.getByRole("button", { name: "保存を解除" })).toBeVisible();
+
+        await page.goto(origin + "/@other.user");
+        await expectProfile(page.locator("[data-room-list-card]")).toHaveCount(1);
+        await search.fill("Private Fixture");
+        await expectProfile(page.locator("[data-room-list-card]")).toHaveCount(0);
+        await search.fill("Other User");
+        const otherCard = page.locator(`[data-room-list-card="${rooms[5].id}"]`);
+        await expectProfile(otherCard).toBeVisible();
+        await expectProfile(otherCard.getByRole("link", { name: "ルームを編集" })).toHaveCount(0);
+        await otherCard.getByRole("button", { name: "保存", exact: true }).click();
+        await expectProfile.poll(() => bookmarks.get(owner)?.has(rooms[5].id)).toBe(true);
+        await expectProfile(otherCard.getByRole("button", { name: "保存を解除" })).toBeVisible();
+
+        const legacy = await get("/mine", ownerCookie);
+        assert.equal(legacy.location, "/@test_user.name");
+        const visitor = await get("/@test_user.name", otherCookie);
+        assert.doesNotMatch(visitor.body, /Unlisted Fixture|Private Fixture/);
     } finally {
+        bookmarks.clear();
         await browser.close();
     }
 });
