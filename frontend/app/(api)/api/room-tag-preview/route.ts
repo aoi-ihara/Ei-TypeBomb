@@ -141,7 +141,7 @@ export async function POST(request: Request) {
         const roomContent = roomTagContentSchema.safeParse({
             title: room.title ?? "",
             explanation: room.explanation ?? "",
-            words: room.items ?? [],
+            items: room.items ?? [],
         });
         if (!roomContent.success) return fail("ルームの単語データが不正です。", 422);
 

@@ -7,7 +7,7 @@ export const roomTagInputSchema = z.object({
 export const roomTagContentSchema = z.object({
     title: z.string(),
     explanation: z.string(),
-    words: z.array(z.object({ prompt: z.string(), answer: z.string() })),
+    items: z.array(z.object({ prompt: z.string(), answer: z.string() })),
 });
 
 export type RoomTagContent = z.infer<typeof roomTagContentSchema>;
@@ -28,6 +28,8 @@ export type RoomTagScores = z.infer<typeof roomTagScoresSchema>;
 const responseSchema = z.object({
     answers: z.record(z.string(), z.object({ noul: z.number().min(0).max(1) })),
 });
+
+const escapeItem = (value: string) => value.replace(/[\\/,]/g, "\\$&");
 
 export function createRoomTagRequest(
     input: RoomTagContent,
@@ -50,13 +52,15 @@ export function createRoomTagRequest(
             instructions,
             title: input.title,
             explanation: input.explanation,
-            words: input.words.map(({ prompt, answer }) => ({ prompt, answer })),
+            items: input.items.map(({ prompt, answer }) =>
+                `${escapeItem(prompt)}/${escapeItem(answer)}`,
+            ).join(","),
         },
         questions: Object.fromEntries(entries.map(({ id, category, tag }) => [
             id,
             {
                 type: "noul" as const,
-                instructions: `「${category}」の「${tag}」に該当しますか？`,
+                instructions: `${escapeItem(category)}/${escapeItem(tag)}`,
             },
         ])),
     };

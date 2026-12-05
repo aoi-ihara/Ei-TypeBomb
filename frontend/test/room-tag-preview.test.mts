@@ -14,7 +14,7 @@ const roomId = "d78ec495-e2b6-4aa7-9539-0d3fb46a9e6b";
 const input = roomTagContentSchema.parse({
     title: "コロイドの練習",
     explanation: "化学",
-    words: [{ prompt: "分散質とは？", answer: "分散される物質", id: "discard" }],
+    items: [{ prompt: "分散質とは？", answer: "分散される物質", id: "discard" }],
 });
 const master = roomTagMasterSchema.parse([
     { category: "教科", tags: ["国語", "英語"] },
@@ -36,12 +36,38 @@ test("Jev receives the common prompt once and only permitted room content", () =
         instructions: prompt,
         title: "コロイドの練習",
         explanation: "化学",
-        words: [{ prompt: "分散質とは？", answer: "分散される物質" }],
+        items: "分散質とは？/分散される物質",
     });
     assert.deepEqual(Object.keys(request.questions), ["q0", "q1", "q2"]);
     assert.ok(Object.values(request.questions).every(question => question.type === "noul"));
-    assert.equal(request.questions.q2.instructions, "「分野」の「コロイド」に該当しますか？");
+    assert.equal(request.questions.q2.instructions, "分野/コロイド");
     assert.equal(entries.length, 3);
+});
+
+test("items use compact pairs and escape literal delimiters and backslashes", () => {
+    const content = {
+        ...input,
+        items: [
+            { prompt: "猫", answer: "cat" },
+            { prompt: "日本の憲法は？", answer: "日本国憲法" },
+            { prompt: "1/2, x", answer: "a\\b/c,d" },
+        ],
+    };
+    const { request } = createRoomTagRequest(content, master, prompt);
+    assert.equal(request.state.items, "猫/cat,日本の憲法は？/日本国憲法,1\\/2\\, x/a\\\\b\\/c\\,d");
+    assert.equal(createRoomTagRequest({ ...input, items: [] }, master, prompt).request.state.items, "");
+    assert.equal(createRoomTagRequest({ ...input, items: [{ prompt: "", answer: "" }] }, master, prompt).request.state.items, "/");
+    assert.equal(JSON.parse(JSON.stringify(request)).state.items, request.state.items);
+});
+
+test("compact tag instructions escape delimiters without changing score keys", () => {
+    const { request, entries } = createRoomTagRequest(input, [
+        { category: "a/b", tags: ["c,d\\e"] },
+    ], prompt);
+    assert.equal(request.questions.q0.instructions, "a\\/b/c\\,d\\\\e");
+    assert.deepEqual(parseRoomTagScores({ answers: { q0: { noul: 1 } } }, entries), {
+        "a/b": { "c,d\\e": 99 },
+    });
 });
 
 test("100 tags form a single request and duplicate names in different categories remain distinct", () => {
