@@ -1,4 +1,5 @@
 import "server-only";
+import { promptVersionOptions } from "@/lib/posthog-prompt-options";
 import { Prompts } from "@posthog/ai";
 import { PostHog } from "posthog-node";
 
@@ -130,6 +131,7 @@ export async function getMcpPresentation<T extends McpTool>(
     if (prompts) {
         try {
             const result = await prompts.get(PROMPT_NAME, {
+                ...promptVersionOptions,
                 fallback: JSON.stringify({ server: fallbackInstructions }),
             });
             managed = parseDescriptions(result.prompt);
