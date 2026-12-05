@@ -24,8 +24,8 @@ export const revalidateRoomContent = () => {
     // subroutes. Invalidate the actual App Router page patterns only.
     const profile = "/[username]";
     const room = profile + "/[link]";
-    revalidatePath(profile, "page");
-    revalidatePath(room, "page");
+    revalidatePath("/(browse)" + profile, "page");
+    revalidatePath("/(browse)" + room, "page");
     revalidatePath(room + "/(editor)/edit", "page");
     revalidatePath(room + "/(game)/online", "page");
     revalidatePath(room + "/(game)/offline", "page");

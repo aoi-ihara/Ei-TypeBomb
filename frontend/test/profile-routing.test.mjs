@@ -313,7 +313,7 @@ test("a guest sees the profile and exclusively its public rooms", async () => {
 test("rooms validate the owner and allow a slug that matches an existing subroute", async () => {
     const { status, body } = await get("/@test_user.name/study-room");
     assert.equal(status, 200);
-    assert.match(body, /href="\/@test_user\.name"[^>]*>Profile Owner/);
+    assert.match(body, /href="\/@test_user\.name"[^>]*><div[^>]*>@(?:<!-- -->)?test_user\.name<\/div>/);
     assert.match(body, /data-sidebar-navigation/);
     assertChrome(body, { sidebar: true });
     assert.match(body, /rel="canonical" href="https:\/\/etb\.test\/@test_user\.name\/study-room"/);
@@ -359,7 +359,7 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
     const expectProfile = expect.configure({ timeout: 15_000 });
     const browser = await chromium.launch();
     try {
-        const page = await browser.newPage();
+        const page = await browser.newPage({ viewport: { width: 320, height: 760 } });
         const separator = ownerCookie.indexOf("=");
         await page.context().addCookies([{
             name: ownerCookie.slice(0, separator),
@@ -374,15 +374,32 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
         await expectProfile(sidebar.locator('a[href="/saved"]')).toBeVisible();
         const original = await sidebar.elementHandle();
         if (!original) throw new Error("Missing sidebar");
+        const offset = await sidebar.evaluate((element) => {
+            element.scrollLeft = element.scrollWidth - element.clientWidth;
+            return element.scrollLeft;
+        });
+        expectProfile(offset).toBeGreaterThan(0);
+        const expectSameSidebar = async () => {
+            expectProfile(await original.evaluate(element =>
+                element === document.querySelector("[data-sidebar-navigation]")
+            )).toBe(true);
+            await expectProfile.poll(() => sidebar.evaluate((element) => element.scrollLeft)).toBeCloseTo(offset, 0);
+        };
         await sidebar.locator('a[href="/saved"]').click();
         await expectProfile(page).toHaveURL(origin + "/saved");
-        expect(await original.evaluate(element =>
-            element === document.querySelector("[data-sidebar-navigation]")
-        )).toBe(true);
+        await expectSameSidebar();
 
         await ownProfile.click();
         await expectProfile(page).toHaveURL(origin + "/@test_user.name");
         await expectProfile(ownProfile).toHaveAttribute("aria-current", "page");
+        await expectSameSidebar();
+        const detailPath = "/@test_user.name/study-room";
+        await page.locator(`.room-card-link[href="${detailPath}"]`).click();
+        await expectProfile(page).toHaveURL(origin + detailPath);
+        await expectSameSidebar();
+        await page.getByRole("link", { name: "戻る", exact: true }).click();
+        await expectProfile(page).toHaveURL(origin + "/@test_user.name");
+        await expectSameSidebar();
         const search = page.getByRole("textbox", { name: "ルームを検索" });
         await expectProfile(page.getByText("Unlisted Fixture", { exact: true })).toBeVisible();
         const privateCard = page.locator(`[data-room-list-card="${privateRoom.id}"]`);
@@ -528,6 +545,8 @@ test("the author link from a recommended room slides the profile in below the li
         await expect(mine).toHaveAttribute("href", profile);
         await page.locator(`.room-card-link[href="${roomPath}"]`).click();
         await expect(page).toHaveURL(origin + roomPath, { timeout: 15_000 });
+        await expect(page.locator("[data-site-frame] > [data-navigation-header]")).toHaveCount(1);
+        await expect(sidebar).toHaveCount(1);
         await expect(sidebar.locator("[aria-current]")).toHaveCount(0);
         await expect(page.locator("[data-room-navigation-overlay]")).toHaveCount(0);
 
@@ -608,11 +627,11 @@ test("a private legacy URL shows the existing gate before revealing a canonical 
     assert.equal(gate.status, 200);
     assert.equal(gate.location, null);
     assert.match(gate.body, /data-room-password-gate/);
-    assertChrome(gate.body, { sidebar: false });
+    assertChrome(gate.body, { sidebar: true });
     assert.doesNotMatch(gate.body, /@test_user\.name|Private Fixture/);
     const canonicalGate = await get("/@test_user.name/password-room");
     assert.match(canonicalGate.body, /data-room-password-gate/);
-    assertChrome(canonicalGate.body, { sidebar: false });
+    assertChrome(canonicalGate.body, { sidebar: true });
     assert.equal((await get("/@other.user/password-room")).status, 404);
     assert.equal((await get("/password-room?key=1", privatePlayCookie)).location, "/@test_user.name/password-room?key=1");
     assert.match((await get("/@test_user.name/password-room", privatePlayCookie)).body, /Private Fixture/);
@@ -704,7 +723,7 @@ test("not-found pages have one header and no sidebar on direct requests or clien
         await expect(cursor).toHaveCount(1);
         await cursor.evaluate(element => element.setAttribute("data-test-persistent-cursor", "true"));
         profiles[0].username = "renamed.user";
-        await page.getByRole("link", { name: "Profile Owner", exact: true }).click();
+        await page.getByRole("link", { name: /^@\s*test_user\.name$/ }).click();
         await expect(page).toHaveURL(origin + "/@test_user.name");
         await expectNotFound();
         await expect(header).toHaveAttribute("data-test-persistent-header", "true");
@@ -743,7 +762,7 @@ test("password, editor and game screens keep their standalone layouts", { timeou
         await expect(page.locator("[data-room-password-gate]")).toBeVisible();
         await expect(header).toHaveCount(1);
         await expect(header).toBeVisible();
-        await expect(sidebar).toHaveCount(0);
+        await expect(sidebar).toBeHidden();
 
         const cookie = (pair) => {
             const [name, value] = pair.split("=");

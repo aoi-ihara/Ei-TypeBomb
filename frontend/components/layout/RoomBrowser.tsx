@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, type ReactNode } from "react";
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    type ReactNode,
+} from "react";
 import { unstable_rethrow, usePathname, useRouter } from "next/navigation";
 import posthog from "posthog-js";
 import { HeaderActions } from "@/components/layout/SiteFrame";
@@ -25,6 +32,8 @@ const getSidebarItems = (signedIn: boolean) =>
     }));
 const publicItems = getSidebarItems(false);
 const signedInItems = getSidebarItems(true);
+const feedPaths = new Set(signedInItems.map(({ href }) => href));
+const RoomBrowserContext = createContext(false);
 
 export function useRoomListBackHref() {
     const pathname = usePathname();
@@ -109,19 +118,25 @@ function ViewerActions() {
     );
 }
 
-export default function RoomBrowser({
-    children,
-    feed,
-    signedIn,
-}: {
-    children: ReactNode;
-    feed?: boolean;
-    signedIn?: boolean;
-}) {
-    const { snapshot, enterBrowse } = useRoomListViewer();
+export default function RoomBrowser({ children }: { children: ReactNode }) {
+    const hasBrowserLayout = useContext(RoomBrowserContext);
+    // The shared route layout owns the sidebar, even if a cached page
+    // still includes its former RoomBrowser wrapper.
+    if (hasBrowserLayout) return children;
+    return (
+        <RoomBrowserContext.Provider value>
+            <RoomBrowserLayout>{children}</RoomBrowserLayout>
+        </RoomBrowserContext.Provider>
+    );
+}
+
+function RoomBrowserLayout({ children }: { children: ReactNode }) {
+    const pathname = usePathname();
+    const { snapshot, enterBrowse, ensureLoaded } = useRoomListViewer();
     useLayoutEffect(enterBrowse, [enterBrowse]);
-    const hasViewer =
-        snapshot.status === "idle" ? signedIn : Boolean(snapshot.currentUser);
+    useEffect(ensureLoaded, [ensureLoaded]);
+    const hasViewer = Boolean(snapshot.currentUser);
+    const feed = pathname !== null && feedPaths.has(pathname.replace(/\/+$/, "") || "/");
     const username = snapshot.currentUser?.username;
     const items = useMemo(() => {
         if (!hasViewer) return publicItems;

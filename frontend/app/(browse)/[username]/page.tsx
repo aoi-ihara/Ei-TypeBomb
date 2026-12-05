@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import RoomBrowser from "@/components/layout/RoomBrowser";
 import RoomList from "@/components/rooms/RoomList";
 import { getPublicProfile } from "@/lib/profile/public-profiles";
 import { getRoomsForProfile } from "@/lib/room/list-queries";
@@ -33,22 +32,20 @@ export default async function ProfilePage({
     const rooms = await getRoomsForProfile(profile.user_id, profile.username, viewerId);
 
     return (
-        <RoomBrowser signedIn={Boolean(viewerId)}>
-            <RoomList
-                initialView="mine"
-                publicRooms={[]}
-                myRooms={[]}
-                currentUser={null}
-                initialSavedRoomIds={null}
-                deferViewer
-                profile={{
-                    username: profile.username,
-                    displayName: profile.display_name,
-                    bio: profile.bio,
-                    ownerId: viewerId === profile.user_id ? viewerId : undefined,
-                    rooms,
-                }}
-            />
-        </RoomBrowser>
+        <RoomList
+            initialView="mine"
+            publicRooms={[]}
+            myRooms={[]}
+            currentUser={null}
+            initialSavedRoomIds={null}
+            deferViewer
+            profile={{
+                username: profile.username,
+                displayName: profile.display_name,
+                bio: profile.bio,
+                ownerId: viewerId === profile.user_id ? viewerId : undefined,
+                rooms,
+            }}
+        />
     );
 }
