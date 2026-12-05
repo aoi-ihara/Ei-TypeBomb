@@ -77,6 +77,8 @@ function RoomListContent({
     );
     const semanticSearch = view === "recommended" || view === "latest";
     const [rankedIds, setRankedIds] = useState<string[] | null>(null);
+    const [retryAt, setRetryAt] = useState<Date | null>(null);
+    const [fallbackQuery, setFallbackQuery] = useState("");
     const [searchError, setSearchError] = useState("");
     const [searching, setSearching] = useState(false);
     const activeSearch = useRef<AbortController | null>(null);
@@ -87,6 +89,7 @@ function RoomListContent({
         setSearchError("");
         if (!keyword.trim()) {
             setRankedIds(null);
+            setFallbackQuery("");
             setSearching(false);
             return;
         }
@@ -104,7 +107,15 @@ function RoomListContent({
             const result = await response.json();
             if (!response.ok)
                 throw new Error(result.error || "検索に失敗しました。");
-            if (!controller.signal.aborted) setRankedIds(result.ids);
+            if (controller.signal.aborted) return;
+            if (result.mode === "keyword") {
+                setRankedIds(null);
+                setFallbackQuery(keyword.trim());
+                setRetryAt(result.retryAfter > 0 ? new Date(Date.now() + result.retryAfter * 1000) : null);
+            } else {
+                setFallbackQuery("");
+                setRankedIds(result.ids);
+            }
         } catch (error) {
             if (!controller.signal.aborted)
                 setSearchError(
@@ -197,12 +208,12 @@ function RoomListContent({
     );
 
     const filteredRooms = useMemo(() => {
-        if (semanticSearch) {
+        if (semanticSearch && !fallbackQuery) {
             if (!rankedIds) return roomsInView;
             const byId = new Map(roomsInView.map((room) => [room.id, room]));
             return rankedIds.flatMap((id) => byId.get(id) ?? []);
         }
-        const query = deferredKeyword.trim().toLowerCase();
+        const query = (semanticSearch ? fallbackQuery : deferredKeyword).trim().toLowerCase();
 
         return roomsInView.filter((room) => {
             if (!query) return true;
@@ -219,7 +230,7 @@ function RoomListContent({
 
             return searchableText.includes(query);
         });
-    }, [roomsInView, deferredKeyword, semanticSearch, rankedIds]);
+    }, [roomsInView, deferredKeyword, semanticSearch, rankedIds, fallbackQuery]);
 
     const listReady =
         !returnSelection || (!viewerLoading && deferredKeyword === keyword);
@@ -309,6 +320,7 @@ function RoomListContent({
                                 setSearching(false);
                                 setSearchError("");
                                 setRankedIds(null);
+                                setFallbackQuery("");
                             }
                         }}
                     />
@@ -336,6 +348,12 @@ function RoomListContent({
                 </Button>
             </div>
 
+            {fallbackQuery && (
+                <p role="status">
+                    キーワード検索の結果を表示しています。
+                    {retryAt && `AI検索は${retryAt.toLocaleTimeString("ja-JP")}以降に再試行できます。`}
+                </p>
+            )}
             {searchError && <p role="alert">{searchError}</p>}
             {createError && (
                 <p className="text-red-500" role="alert">
