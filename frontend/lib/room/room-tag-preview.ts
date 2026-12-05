@@ -35,7 +35,7 @@ const responseSchema = z.object({
 
 const escapeItem = (value: string) => value.replace(/[\\/,]/g, "\\$&");
 
-const maxSampleItems = 64;
+const maxSampleItems = 24;
 
 function sampleItems<T>(items: T[]): T[] {
     if (items.length <= maxSampleItems) return items;
