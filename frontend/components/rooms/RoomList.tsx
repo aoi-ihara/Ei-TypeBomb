@@ -102,10 +102,16 @@ function RoomListContent({
                 cache: "no-store",
             });
             const result = await response.json();
-            if (!response.ok) throw new Error(result.error || "検索に失敗しました。");
+            if (!response.ok)
+                throw new Error(result.error || "検索に失敗しました。");
             if (!controller.signal.aborted) setRankedIds(result.ids);
         } catch (error) {
-            if (!controller.signal.aborted) setSearchError(error instanceof Error ? error.message : "検索に失敗しました。");
+            if (!controller.signal.aborted)
+                setSearchError(
+                    error instanceof Error
+                        ? error.message
+                        : "検索に失敗しました。",
+                );
         } finally {
             if (!controller.signal.aborted) setSearching(false);
         }
@@ -168,12 +174,21 @@ function RoomListContent({
                 publicRooms,
                 myRooms,
                 savedRoomIds,
-                savedRooms: currentUser && currentUser.id === initialCurrentUser?.id
-                    ? initialSavedRooms
-                    : [],
+                savedRooms:
+                    currentUser && currentUser.id === initialCurrentUser?.id
+                        ? initialSavedRooms
+                        : [],
                 currentUserId: currentUser?.id ?? null,
             }),
-        [view, publicRooms, myRooms, savedRoomIds, initialSavedRooms, currentUser?.id, initialCurrentUser?.id],
+        [
+            view,
+            publicRooms,
+            myRooms,
+            savedRoomIds,
+            initialSavedRooms,
+            currentUser?.id,
+            initialCurrentUser?.id,
+        ],
     );
 
     const editableRoomIds = useMemo(
@@ -184,8 +199,8 @@ function RoomListContent({
     const filteredRooms = useMemo(() => {
         if (semanticSearch) {
             if (!rankedIds) return roomsInView;
-            const byId = new Map(roomsInView.map(room => [room.id, room]));
-            return rankedIds.flatMap(id => byId.get(id) ?? []);
+            const byId = new Map(roomsInView.map((room) => [room.id, room]));
+            return rankedIds.flatMap((id) => byId.get(id) ?? []);
         }
         const query = deferredKeyword.trim().toLowerCase();
 
@@ -251,7 +266,8 @@ function RoomListContent({
         setCreateError("");
         try {
             const editor = await createNewRoom();
-            if (!editor) throw new Error("Room creation returned no editor URL");
+            if (!editor)
+                throw new Error("Room creation returned no editor URL");
             startNavigationProgress();
             navigation?.rememberSelection({
                 keyword: deferredKeyword,
@@ -275,10 +291,18 @@ function RoomListContent({
     return (
         <Shell size="xlarge" title={viewTitle}>
             <div className="flex w-full items-center justify-between gap-4">
-                <form className="flex min-w-0 flex-1 items-center gap-2"
-                    onSubmit={event => { event.preventDefault(); if (semanticSearch) void search(); }}>
-                    <Input value={keyword} label="ルームを検索" autoComplete="off"
-                        onChange={event => {
+                <form
+                    className="flex min-w-0 flex-1 items-center gap-4"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        if (semanticSearch) void search();
+                    }}
+                >
+                    <Input
+                        value={keyword}
+                        label="ルームを検索"
+                        autoComplete="off"
+                        onChange={(event) => {
                             setKeyword(event.target.value);
                             if (!event.target.value.trim()) {
                                 activeSearch.current?.abort();
@@ -288,7 +312,16 @@ function RoomListContent({
                             }
                         }}
                     />
-                    {semanticSearch && <Button type="submit" loading={searching} loadingText="検索中" className="shrink-0">検索</Button>}
+                    {semanticSearch && (
+                        <Button
+                            disabled={!keyword}
+                            type="submit"
+                            loading={searching}
+                            iconName="search"
+                            className="shrink-0"
+                            padding="large"
+                        />
+                    )}
                 </form>
                 <Button
                     onClick={addRoom}
@@ -316,7 +349,9 @@ function RoomListContent({
             >
                 {filteredRooms.length > 0 ? (
                     <RoomGrid
-                        key={semanticSearch ? view : view + ":" + deferredKeyword}
+                        key={
+                            semanticSearch ? view : view + ":" + deferredKeyword
+                        }
                         rooms={filteredRooms}
                         restoreRoomId={returnSelection?.roomId}
                         onRoomNavigate={onRoomNavigate}
