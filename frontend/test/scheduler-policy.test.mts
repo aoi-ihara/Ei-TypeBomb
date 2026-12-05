@@ -648,9 +648,9 @@ test("recall evidence is continuous and answer-length independent", () => {
 
 test("a saturated retry queue reserves a periodic new-word slot", () => {
     const state = createScheduler(["a", "b", "c", "d", "new"], () => 0.5);
-    state.turn = 5;
+    state.turn = 3;
     for (const id of ["a", "b", "c", "d"])
-        state.retries[id] = { itemId: id, earliestTurn: 6, latestTurn: 8,
+        state.retries[id] = { itemId: id, earliestTurn: 4, latestTurn: 8,
             reason: "failed_recall", successCount: 0 };
     assert.equal(choose(state)?.itemId, "new");
     assert.equal(Object.keys(state.retries).length, 4);
@@ -671,8 +671,17 @@ test("due suspension is not displaced by an introduction slot", () => {
 
 test("an expiring retry beats an introduction slot", () => {
     const state = createScheduler(["retry", "new"], () => 0.5);
-    state.turn = 1;
-    state.retries.retry = { itemId: "retry", earliestTurn: 2,
-        latestTurn: 2, reason: "failed_recall", successCount: 0 };
+    state.turn = 3;
+    state.retries.retry = { itemId: "retry", earliestTurn: 4,
+        latestTurn: 4, reason: "failed_recall", successCount: 0 };
     assert.equal(choose(state)?.itemId, "retry");
+});
+
+test("periodic new introduction also interrupts a due review backlog", () => {
+    const state = createScheduler(["due", "new"], () => 0.5);
+    state.turn = 3;
+    const memories = { due: reviewed("due", 0.2, 48) };
+    assert.equal(choose(state, memories)?.itemId, "new");
+    recordUserAnswer(state, success, time);
+    assert.equal(choose(state, memories)?.itemId, "due");
 });

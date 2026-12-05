@@ -9,7 +9,9 @@ const currentUser = cache(async () => {
     const { data, error } = await supabase.auth.getUser();
 
     if (error) {
-        serverError("failed to get user", error, "AUTH");
+        if (error.name !== "AuthSessionMissingError") {
+            serverError("failed to get user", error, "AUTH", "auth.get_user");
+        }
         return null;
     }
     return data.user ?? null;
@@ -21,7 +23,9 @@ export const getSession = async () => {
     });
     const { data, error } = await supabase.auth.getSession();
     if (error) {
-        serverError("failed to get session", error, "AUTH");
+        if (error.name !== "AuthSessionMissingError") {
+            serverError("failed to get session", error, "AUTH", "auth.get_session");
+        }
         return;
     }
     if (!data.session?.user) return null;

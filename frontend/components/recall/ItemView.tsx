@@ -15,7 +15,11 @@ type Props = {
     bombStatus: number;
     hasDuplicatePrompt?: boolean;
     onSuccess: () => void;
-    onChangeInput: (input: string, failed?: boolean) => void;
+    onChangeInput: (
+        input: string,
+        failed?: boolean,
+        feedback?: "timed-hint-reset",
+    ) => void;
     enableRemoteTypingSync?: boolean;
     remoteHintLength?: number;
     onHintChange?: (length: number) => void;

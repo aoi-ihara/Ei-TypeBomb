@@ -20,8 +20,13 @@ export const revalidateRoomLists = () => {
  */
 export const revalidateRoomContent = () => {
     revalidateRoomLists();
-    revalidatePath("/[link]", "page");
-    revalidatePath("/[link]/edit", "page");
-    revalidatePath("/[link]/online", "page");
-    revalidatePath("/[link]/offline", "page");
+    // The first two dynamic pages also resolve legacy room URLs and their
+    // subroutes. Invalidate the actual App Router page patterns only.
+    const profile = "/[username]";
+    const room = profile + "/[link]";
+    revalidatePath(profile, "page");
+    revalidatePath(room, "page");
+    revalidatePath(room + "/(editor)/edit", "page");
+    revalidatePath(room + "/(game)/online", "page");
+    revalidatePath(room + "/(game)/offline", "page");
 };

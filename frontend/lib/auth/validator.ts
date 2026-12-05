@@ -130,31 +130,27 @@ export const validateTitle = (title?: string) => {
     return null;
 };
 
+// Keep in sync with ei_typebomb_user_profiles_username_check.
 export const validateUsername = (username?: string) => {
-    const MIN_USERNAME_LENGTH = 3;
-    const MAX_USERNAME_LENGTH = 16;
-
-    if (!username) {
-        return "ユーザー名を入力してください。";
-    }
-
-    if (username.length < MIN_USERNAME_LENGTH) {
-        return "ユーザー名は3文字以上で入力してください。";
-    }
-
-    if (username.length > MAX_USERNAME_LENGTH) {
-        return "ユーザー名は16文字以内で入力してください。";
-    }
-
-    if (!/^[a-z0-9]+(?:\.[a-z0-9]+)*$/.test(username)) {
-        return "ユーザー名には半角英小文字、数字、ピリオドのみ使用できます。";
-    }
-
+    if (typeof username !== "string" || !username) return "ユーザー名を入力してください。";
+    if (username.length < 3 || username.length > 32)
+        return "ユーザー名は3〜32文字で入力してください。";
+    if (!/^[a-z0-9][a-z0-9_.-]{1,30}[a-z0-9]$/.test(username))
+        return "ユーザー名には半角英小文字、数字、ピリオド、アンダースコア、ハイフンのみ使用でき、先頭と末尾は英小文字または数字にしてください。";
     return null;
 };
 
-const MAX_LINK_LENGTH = 64;
-const MIN_LINK_LENGTH = 3;
+export const validateDisplayName = (displayName?: string) => {
+    if (typeof displayName !== "string" || !displayName.trim()) return "表示名を入力してください。";
+    if (Array.from(displayName.trim()).length > 50) return "表示名は50文字以内で入力してください。";
+    return null;
+};
+
+export const MAX_LINK_LENGTH = 64;
+export const MIN_LINK_LENGTH = 3;
+// Match the PostgreSQL ei_typebomb_rooms_link_check constraint.
+export const ROOM_LINK_PATTERN = "^[a-z0-9][a-z0-9_.-]{1,62}[a-z0-9]$";
+const roomLinkPattern = new RegExp(ROOM_LINK_PATTERN);
 
 export const validateLink = (link?: string) => {
     if (!link) {
@@ -169,8 +165,8 @@ export const validateLink = (link?: string) => {
         return "リンクは64文字以内で入力してください。";
     }
 
-    if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/.test(link)) {
-        return "リンクには半角英小文字、数字、ピリオド、ハイフンのみ使用できます。";
+    if (!roomLinkPattern.test(link)) {
+        return "リンクには半角英小文字、数字、ピリオド、アンダースコア、ハイフンのみ使用でき、先頭と末尾は英小文字または数字にしてください。";
     }
 
     const reservedLinks = new Set([

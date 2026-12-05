@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import LearningDiagnosticCopy from "@/components/game/offline/LearningDiagnosticCopy";
 import Button from "@/components/ui/Button";
 import MorphDialog from "@/components/ui/MorphDialog";
 import Toggle from "@/components/ui/Toggle";
+import { useUserSettings } from "@/components/settings/UserSettingsProvider";
 
 type Props = {
     backgroundMusic: boolean;
@@ -16,9 +18,18 @@ type Props = {
     onSoundEffectsChange: (value: boolean) => void;
     getLearningDiagnostic?: () => string | null;
     placement?: "inline" | "top-left";
+    userSettingsDisabled?: boolean;
+    userSettingsError?: string | null;
 };
 
-export default function GameSettings({
+export default function GameSettings(props: Readonly<Props>) {
+    const { authStatus } = useUserSettings();
+    if (authStatus !== "guest") return null;
+
+    return <GuestGameSettings {...props} />;
+}
+
+function GuestGameSettings({
     backgroundMusic,
     soundEffects,
     readQuestion,
@@ -29,10 +40,9 @@ export default function GameSettings({
     onSoundEffectsChange,
     placement = "inline",
     getLearningDiagnostic,
+    userSettingsDisabled = false,
+    userSettingsError,
 }: Readonly<Props>) {
-    const [diagnosticStatus, setDiagnosticStatus] = useState<boolean | null>(
-        null,
-    );
     const [showSettings, setShowSettings] = useState(false);
 
     return (
@@ -64,6 +74,8 @@ export default function GameSettings({
                     <Toggle
                         checked={backgroundMusic}
                         onChange={onBackgroundMusicChange}
+                        disabled={userSettingsDisabled}
+                        ariaLabel="BGM"
                     />
                 </div>
                 <div className="flex w-full items-center justify-between pl-3">
@@ -71,6 +83,8 @@ export default function GameSettings({
                     <Toggle
                         checked={soundEffects}
                         onChange={onSoundEffectsChange}
+                        disabled={userSettingsDisabled}
+                        ariaLabel="効果音"
                     />
                 </div>
                 {onReadQuestionChange && readQuestion !== undefined && (
@@ -79,6 +93,8 @@ export default function GameSettings({
                         <Toggle
                             checked={readQuestion}
                             onChange={onReadQuestionChange}
+                            disabled={userSettingsDisabled}
+                            ariaLabel="問題文の読み上げ"
                         />
                     </div>
                 )}
@@ -88,50 +104,18 @@ export default function GameSettings({
                         <Toggle
                             checked={readAnswer}
                             onChange={onReadAnswerChange}
+                            disabled={userSettingsDisabled}
+                            ariaLabel="回答の読み上げ"
                         />
                     </div>
                 )}
+                {userSettingsError && (
+                    <p role="alert" className="text-sm">{userSettingsError}</p>
+                )}
                 {process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true" &&
                     getLearningDiagnostic && (
-                        <Button
-                            className="w-full"
-                            onClick={async () => {
-                                try {
-                                    const json = getLearningDiagnostic();
-
-                                    if (!json) {
-                                        setDiagnosticStatus(false);
-                                        return;
-                                    }
-
-                                    await navigator.clipboard.writeText(json);
-                                    setDiagnosticStatus(true);
-                                } catch {
-                                    setDiagnosticStatus(false);
-                                } finally {
-                                    setTimeout(() => {
-                                        setDiagnosticStatus(null);
-                                    }, 3000);
-                                }
-                            }}
-                            iconName={
-                                diagnosticStatus
-                                    ? "check"
-                                    : diagnosticStatus === false
-                                      ? "x"
-                                      : "clipboardPen"
-                            }
-                        >
-                            出題診断をコピー
-                        </Button>
+                        <LearningDiagnosticCopy getDiagnostic={getLearningDiagnostic} iconOnly={false} />
                     )}
-                {diagnosticStatus !== null && (
-                    <p role="status" className="sr-only">
-                        {diagnosticStatus
-                            ? "出題診断をコピーしました。"
-                            : "コピーできませんでした。ブラウザの権限を確認して再試行してください。"}
-                    </p>
-                )}
                 <Button
                     className="w-full"
                     variant="primary"

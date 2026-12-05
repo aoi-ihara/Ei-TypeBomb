@@ -13,7 +13,7 @@ import { toggleSavedRoom } from "@/lib/room/save";
 
 /**
  * Only viewer-specific data lives here; public room summaries remain in the
- * Vercel ISR page. The browse layout keeps this provider mounted across
+ * Vercel ISR page. The site frame keeps this provider mounted across
  * feeds and room details so the navigation retains its viewer state.
  */
 export type FeedCurrentUser = {
@@ -39,8 +39,7 @@ const GUEST: FeedViewerSnapshot = {
 const INITIAL: FeedViewerSnapshot = { ...GUEST, status: "idle" };
 
 type FeedViewerContext = {
-    signedInHint: boolean;
-    setSignedInHint: (signedIn: boolean) => void;
+    enterBrowse: () => () => void;
     reconcile: (viewer: Omit<FeedViewerSnapshot, "status" | "savedRoomIds"> & {
         savedRoomIds: string[] | null;
     }) => void;
@@ -78,12 +77,12 @@ const isViewerPayload = (value: unknown): value is Omit<FeedViewerSnapshot, "sta
 
 export function RoomListViewerProvider({ children }: { children: ReactNode }) {
     const [snapshot, setSnapshot] = useState<FeedViewerSnapshot>(INITIAL);
-    const [signedInHint, setSignedInHint] = useState(false);
     const snapshotRef = useRef<FeedViewerSnapshot>(INITIAL);
     const requestRef = useRef<AbortController | null>(null);
     const generationRef = useRef(0);
     const signOutRef = useRef<"pending" | "complete" | null>(null);
     const pendingSaves = useRef(new Map<string, { saved: boolean }>());
+    const activeBrowsers = useRef(0);
 
     const commit = useCallback((next: FeedViewerSnapshot) => {
         if (snapshotRef.current.currentUser?.id !== next.currentUser?.id)
@@ -108,6 +107,20 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
         requestRef.current?.abort();
         requestRef.current = null;
     }, []);
+
+    const enterBrowse = useCallback(() => {
+        activeBrowsers.current++;
+        return () => {
+            activeBrowsers.current--;
+            // Route siblings may replace each other in one commit. Keep their
+            // shared viewer, and reload it when returning from outside browse.
+            queueMicrotask(() => {
+                if (activeBrowsers.current || signOutRef.current === "pending") return;
+                cancelViewerRequest();
+                commit(INITIAL);
+            });
+        };
+    }, [cancelViewerRequest, commit]);
 
     const fetchViewer = useCallback((verifyAfterSignOut = false) => {
         if (requestRef.current || (!verifyAfterSignOut && snapshotRef.current.status !== "idle")) return;
@@ -220,9 +233,8 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
 
     const contextValue = useMemo(
         () => ({
+            enterBrowse,
             snapshot,
-            signedInHint,
-            setSignedInHint,
             reconcile,
             ensureLoaded: fetchViewer,
             retry,
@@ -231,7 +243,7 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
             restore,
             toggleSaved,
         }),
-        [snapshot, signedInHint, reconcile, fetchViewer, retry, resetToGuest, finishSignOut, restore, toggleSaved],
+        [enterBrowse, snapshot, reconcile, fetchViewer, retry, resetToGuest, finishSignOut, restore, toggleSaved],
     );
 
     return <Context.Provider value={contextValue}>{children}</Context.Provider>;

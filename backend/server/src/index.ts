@@ -1,3 +1,4 @@
+import { reportNodeIncident } from "./lib/incidents";
 import express from "express";
 import { createServer } from "http";
 import { randomUUID } from "crypto";
@@ -5,7 +6,6 @@ import { Server } from "socket.io";
 import type { Room, User } from "./type";
 import { verifyToken, verifyClientSessionToken } from "./lib/auth";
 import { getRoomFromId } from "./lib/get";
-import { capturePostHogEvent } from "./lib/posthog";
 import { createSocketRateLimit } from "./lib/socketRateLimit";
 import { createHealthRttProbeRateLimit } from "./lib/healthRttProbeRateLimit";
 import {
@@ -575,13 +575,6 @@ const createRoomIfNeeded = async (
                                     `${activity.event} ${roomId}`,
                                     activityMetadata,
                                 );
-                            if (activity.event !== "word_passed")
-                                capturePostHogEvent(activity.event, {
-                                    player_count: activity.playerCount,
-                                    ...(activity.reason
-                                        ? { reason: activity.reason }
-                                        : {}),
-                                });
                         }
                     }
                 },
@@ -862,7 +855,6 @@ io.on("connection", (socket) => {
                 userId: user.id,
                 displayName: user.displayName,
             });
-            capturePostHogEvent("room_authenticated");
             sendRoomInfo(roomId);
         } catch (error) {
             reportError(
@@ -1071,9 +1063,10 @@ if (config) {
         if (!cluster) return;
         void cluster
             .register()
-            .catch((error) =>
-                console.error("Cluster registration failed", error.message),
-            );
+            .catch((error) => {
+                console.error("Cluster registration failed", error.message);
+                void reportNodeIncident("cluster_registration", error);
+            });
     }
     setInterval(awaitClusterStartup, 1_000).unref();
     setInterval(() => {
@@ -1118,7 +1111,8 @@ void clusterReady
             console.info(`Server topology: ${topology.role}`);
         }),
     )
-    .catch((error) => {
+    .catch(async (error) => {
         console.error(error.message);
         process.exitCode = 1;
+        await reportNodeIncident("startup", error);
     });

@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import OfflineClient from "../../app/(game)/[link]/offline/Client";
+import OfflineClient from "../../components/game/offline/Client";
+import { UserSettingsProvider } from "../../components/settings/UserSettingsProvider";
 import SelectionQuestionView from "../../components/recall/SelectionQuestionView";
 import type { Room } from "../../type";
 
@@ -60,17 +61,27 @@ const card = params.has("card");
 const single = card && params.has("single");
 const practiceRoom = single ? { ...room, items: items.slice(0, 1) } : room;
 
+// Preserve the fixture’s former silent BGM/effects defaults without
+// overwriting explicit settings changed during a browser test.
+for (const key of ["background_musics", "sound_effects"]) {
+  const storageKey = `etb:guest-settings:${key}`;
+  if (localStorage.getItem(storageKey) === null) {
+    localStorage.setItem(storageKey, "false");
+  }
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {location.search && !card ? (
       <ControlsFixture />
     ) : (
-      <OfflineClient
-        room={practiceRoom}
-        answerMode={card ? "card" : "selection"}
-        initialBackgroundMusic={false}
-        initialSounDeffects={false}
-      />
+      <UserSettingsProvider>
+        <OfflineClient
+          room={practiceRoom}
+          visibility="public"
+          answerMode={card ? "card" : "selection"}
+        />
+      </UserSettingsProvider>
     )}
   </StrictMode>,
 );

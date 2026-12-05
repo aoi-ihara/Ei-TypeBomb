@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import posthog from "posthog-js";
 import Button from "@/components/ui/Button";
+import { useRoomListViewer } from "@/components/rooms/RoomListViewerProvider";
 import { signOut } from "@/lib/auth/sign-out";
 import {
     identifyPostHogUser,
@@ -16,20 +17,25 @@ export default function AccountSignOut({
     user: PostHogIdentityUser;
 }) {
     const router = useRouter();
+    const viewer = useRoomListViewer();
 
     useEffect(() => {
         identifyPostHogUser(user);
     }, [user]);
 
     const handleSignOut = async () => {
+        const previousSnapshot = viewer.resetToGuest();
         posthog.reset();
         try {
             await signOut();
             router.refresh();
         } catch (error) {
             unstable_rethrow(error);
+            viewer.restore(previousSnapshot);
             identifyPostHogUser(user);
             throw error;
+        } finally {
+            viewer.finishSignOut();
         }
     };
 

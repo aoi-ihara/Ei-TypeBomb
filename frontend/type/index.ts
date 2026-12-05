@@ -31,6 +31,7 @@ export type RoomVisibility = "public" | "unlisted" | "private";
 export type Room = {
     id: string;
     userId?: string;
+    ownerUsername?: string;
     title?: string;
     explanation?: string;
     items?: Item[];

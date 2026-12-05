@@ -1,5 +1,10 @@
 @import "./slide-motion.css";
 
+/* Full-screen game and loading views opt out of the single site header. */
+[data-site-frame]:has([data-page-without-header]) > [data-navigation-header] {
+    display: none;
+}
+
 /* Keep the cursor in its own live layer rather than translating it with a
  * page snapshot. Its full-viewport box stays fixed while the spring moves. */
 html[data-etb-navigation] [data-slide-cursor] {
@@ -126,4 +131,52 @@ html[data-etb-navigation="pop"]::view-transition-new(etb-navigation-content) {
     html[data-etb-navigation]::view-transition-new(etb-navigation-content) {
         animation: none;
     }
+}
+
+/* Room transitions paint fixed, viewport-sized layers instead of animating
+ * a document-height view-transition group between two scroll offsets. */
+[data-room-navigation-overlay] {
+    overflow: clip;
+    pointer-events: none;
+    z-index: 80;
+}
+
+[data-room-navigation-overlay="slide"] {
+    background: var(--color-background);
+}
+
+.room-navigation-slide-layer {
+    overflow: clip;
+}
+
+.room-navigation-slide-layer [data-navigation-header] {
+    visibility: hidden;
+}
+
+[data-room-slide-live] [data-navigation-header] {
+    visibility: visible;
+    position: relative;
+    z-index: 81;
+}
+
+html:has([data-room-list], [data-room-detail], [data-room-editor]) {
+    overflow-anchor: none;
+}
+
+/* Keep each card's controls and surface in the same stacking context so
+ * the whole card can be raised above its siblings during a return morph. */
+.room-card {
+    isolation: isolate;
+}
+.room-card:has(> [data-navigation-morphing]) {
+    z-index: 1;
+}
+
+/* The hit area stays in place while the visible card surface scales. */
+.room-card:has(.room-card-link:active) .room-card-surface {
+    transform: scale(0.95);
+}
+.room-card:has(.room-card-link:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
 }

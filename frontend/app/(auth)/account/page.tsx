@@ -1,10 +1,7 @@
-import Apps from "@/components/account/settings/Apps";
-import AccountPage from "./AccountPage";
+import { redirect } from "next/navigation";
+import requireAccountUser from "./require-account-user";
 
-export default function Page() {
-    return (
-        <AccountPage title="アプリ">
-            <Apps />
-        </AccountPage>
-    );
+export default async function Page() {
+    await requireAccountUser();
+    redirect("/account/settings");
 }

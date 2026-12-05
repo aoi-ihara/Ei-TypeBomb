@@ -1,7 +1,8 @@
 import "server-only";
 
 import { getPublicRooms } from "./get";
-import { getOwnedRoomsForUser, getSavedRoomIdsForUser } from "./list-queries";
+import type { View } from "@/type";
+import { getOwnedRoomsForUser, getSavedRoomIdsForUser, getSavedRoomsForUser } from "./list-queries";
 
 /**
  * Source of truth for the three room-list views (web and MCP).
@@ -10,15 +11,19 @@ import { getOwnedRoomsForUser, getSavedRoomIdsForUser } from "./list-queries";
  */
 export const getRoomCollectionsForUser = async (
     userId: string | null,
-    { strict = false }: { strict?: boolean } = {},
+    { strict = false, view }: { strict?: boolean; view?: View } = {},
 ) => {
     const [publicRooms, ownedRooms, savedRoomIds] = await Promise.all([
-        getPublicRooms(),
+        view === "saved" || view === "mine" ? Promise.resolve([]) : getPublicRooms(),
         userId ? getOwnedRoomsForUser(userId) : Promise.resolve([]),
         userId ? getSavedRoomIdsForUser(userId) : Promise.resolve([]),
     ]);
 
-    if (strict && (ownedRooms === null || savedRoomIds === null)) {
+    const savedRooms = userId && view === "saved" && savedRoomIds
+        ? await getSavedRoomsForUser(userId, savedRoomIds)
+        : [];
+
+    if (strict && (ownedRooms === null || savedRoomIds === null || savedRooms === null)) {
         throw new Error("Failed to load authenticated room lists");
     }
 
@@ -26,5 +31,6 @@ export const getRoomCollectionsForUser = async (
         publicRooms,
         myRooms: ownedRooms ?? [],
         savedRoomIds: savedRoomIds ?? [],
+        savedRooms: savedRooms ?? [],
     };
 };

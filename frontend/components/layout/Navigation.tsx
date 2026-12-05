@@ -12,7 +12,7 @@ import {
 import "./navigation.css";
 import { slideFrames, getSlideMotion, prefersReducedMotion } from "./slide-motion";
 import { animateSlideEntrance, beginNativeSlideCursor, endNativeSlideCursor } from "./slide-cursor";
-import { capturePageMorph, type PageMorph } from "./page-morph";
+import RoomNavigation, { useRoomNavigation } from "./RoomNavigation";
 
 export type NavigationDirection = "push" | "pop";
 export type NavigationTransition = "slide" | "morph";
@@ -32,7 +32,6 @@ type Request = {
     complete?: () => void;
     transition?: ViewTransition;
     viewport?: HTMLElement;
-    morph?: PageMorph;
 };
 
 // View transitions are document-wide, even when Navigation providers are nested.
@@ -40,6 +39,9 @@ let documentTransition: { request: Request; cancel: () => void } | null = null;
 
 const NavigationContext = createContext<Navigate | null>(null);
 const RootNavigationContext = createContext<Navigate | null>(null);
+const EditorBackContext = createContext<(() => void) | null>(null);
+
+export function useEditorBack() { return useContext(EditorBackContext); }
 const normalize = (path: string) => path.replace(/\/+$/, "") || "/";
 
 // Measure the responsive Shell content, not the full clipping viewport.
@@ -64,17 +66,13 @@ export function useNavigation(scope: "local" | "root" = "local") {
     return scope === "root" ? root : local ?? root;
 }
 
-function clearMorph(request: Request) {
-    request.morph?.dispose();
-}
-
 function stop(request: Request, skip = false) {
     clearTimeout(request.timer);
     if (skip) request.transition?.skipTransition();
     request.complete?.();
 }
 
-export default function Navigation({ children, root = false }: { children: ReactNode; root?: boolean }) {
+export default function Navigation({ children, root = false, roomBrowse = false }: { children: ReactNode; root?: boolean; roomBrowse?: boolean }) {
     const router = useRouter();
     const pathname = usePathname();
     const viewport = useRef<HTMLDivElement>(null);
@@ -82,6 +80,8 @@ export default function Navigation({ children, root = false }: { children: React
     const pending = useRef<Request | null>(null);
     const active = useRef<Request | null>(null);
     const animation = useRef<Animation | null>(null);
+    const rooms = useRoomNavigation();
+    const roomRoot = useRef<RoomNavigation>(null);
 
     function cancel() {
         if (pending.current) stop(pending.current, true);
@@ -90,7 +90,6 @@ export default function Navigation({ children, root = false }: { children: React
         active.current = null;
         if (request) {
             stop(request, true);
-            clearMorph(request);
             releaseDocumentTransition(request);
             request.viewport?.style.removeProperty("view-transition-name");
         }
@@ -108,13 +107,20 @@ export default function Navigation({ children, root = false }: { children: React
                 event.target.closest("[data-sidebar-navigation] a")
             ) cancel();
         }
-        window.addEventListener("popstate", cancel);
+        function onPopState() {
+            cancel();
+        }
+        window.addEventListener("popstate", onPopState);
         document.addEventListener("click", onSidebarClick, true);
         return () => {
-            window.removeEventListener("popstate", cancel);
+            window.removeEventListener("popstate", onPopState);
             document.removeEventListener("click", onSidebarClick, true);
             cancel();
         };
+    }, []);
+
+    useLayoutEffect(() => {
+        roomRoot.current?.initialize();
     }, []);
 
     useLayoutEffect(() => {
@@ -123,35 +129,6 @@ export default function Navigation({ children, root = false }: { children: React
         pending.current = null;
         const matches = normalize(pathname) === request.target;
         const width = viewport.current ? navigationWidth(viewport.current) : 0;
-        if (request.morph) {
-            stop(request);
-            // Next's scroll handling is disabled for morph navigation. Reset
-            // push scrolling even if a redirect or password gate prevents morphing.
-            if (request.direction === "push") {
-                window.scrollTo({ top: 0, behavior: "instant" });
-            }
-            if (!matches) { cancel(); return; }
-            const { source, key } = request.morph;
-            const targets = viewport.current?.querySelectorAll<HTMLElement>("[data-navigation-morph-target]");
-            const destination = Array.from(targets ?? []).find((element) =>
-                element !== source && (key === undefined || element.dataset.navigationMorphTarget === key),
-            );
-            // A gate, error, or list without the original room must never morph into another room.
-            if (!destination || !destination.getBoundingClientRect().height || !destination.getBoundingClientRect().width) {
-                cancel();
-                return;
-            }
-            if (request.direction === "pop") {
-                // Restore visibility before capturing the destination, including cards below the fold.
-                destination.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-            }
-            request.morph.play(destination, () => {
-                if (active.current !== request) return;
-                active.current = null;
-                releaseDocumentTransition(request);
-            });
-            return;
-        }
         if (matches && request.transition && width > 0) {
             document.documentElement.style.setProperty("--etb-navigation-new-width", `${width}px`);
         }
@@ -172,41 +149,21 @@ export default function Navigation({ children, root = false }: { children: React
     }, [pathname]);
 
     const navigate: Navigate = (href, direction, preventDefault, options) => {
+        const source = options?.source;
+        if ((rooms ?? roomRoot.current)?.navigate(href, direction, source)) {
+            documentTransition?.cancel();
+            preventDefault();
+            return;
+        }
         cancel();
         const node = viewport.current;
-        if (!node || prefersReducedMotion()) return;
+        if (!node || prefersReducedMotion() || options) return;
         const url = new URL(href, window.location.href);
         const target = normalize(url.pathname);
         if (url.origin !== window.location.origin ||
             target === normalize(window.location.pathname)) return;
-
         const request: Request = { target, direction };
         pending.current = request;
-
-        const source = options?.source;
-        if (options?.transition === "morph" && source && node.contains(source)) {
-            documentTransition?.cancel();
-            const morph = capturePageMorph(node, source);
-            if (morph) {
-                request.morph = morph;
-                active.current = request;
-                documentTransition = { request, cancel };
-                // Loading and animation have independent lifetimes. The outgoing
-                // page stays live until Next commits the destination.
-                request.timer = setTimeout(() => {
-                    if (pending.current === request) cancel();
-                }, 15000);
-                try {
-                    router.push(href, { scroll: false });
-                    preventDefault();
-                    return;
-                } catch {
-                    cancel();
-                    pending.current = request;
-                    request.morph = undefined;
-                }
-            }
-        }
 
         if (typeof document.startViewTransition === "function") {
             // Retire the old owner synchronously before assigning any shared names.
@@ -241,7 +198,6 @@ export default function Navigation({ children, root = false }: { children: React
                 const cleanup = () => {
                     if (active.current !== request) return;
                     active.current = null;
-                    clearMorph(request);
                     releaseDocumentTransition(request);
                     node.style.viewTransitionName = "";
                 };
@@ -250,9 +206,7 @@ export default function Navigation({ children, root = false }: { children: React
                 return;
             } catch {
                 active.current = null;
-                clearMorph(request);
-                request.morph = undefined;
-                releaseDocumentTransition(request);
+                    releaseDocumentTransition(request);
                 node.style.viewTransitionName = "";
             }
         }
@@ -268,10 +222,15 @@ export default function Navigation({ children, root = false }: { children: React
         <Context.Provider value={navigate}>
             <div
                 ref={viewport}
+                data-room-browse={roomBrowse ? "" : undefined}
                 className={`min-w-0 w-full overflow-x-clip ${root ? "h-full min-h-0 shrink-0" : ""}`}
             >
                 <div ref={content} className={root ? "h-full" : undefined}>
-                    {children}
+                    {root ? (
+                        <RoomNavigation ref={roomRoot} pathname={pathname} viewport={viewport} push={router.push} back={router.back}>
+                            <EditorBackContext.Provider value={() => roomRoot.current?.editorBack()}>{children}</EditorBackContext.Provider>
+                        </RoomNavigation>
+                    ) : children}
                 </div>
             </div>
         </Context.Provider>

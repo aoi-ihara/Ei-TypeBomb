@@ -1,4 +1,5 @@
 "use server";
+
 import { revalidateRoomContent } from "./revalidate";
 import { invalidatePublicRooms } from "./get";
 import { invalidateRoomDataCache } from "./room-data-cache";
@@ -7,6 +8,8 @@ import { getSignInUrl } from "@/lib/auth/sign-in-url";
 import { after } from "next/server";
 import { createAdminClient } from "../db/server";
 import { getUser } from "../auth/session";
+import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
+import { getRoomPath } from "./urls";
 import { redirect } from "next/navigation";
 import { getPostHogClient } from "@/lib/posthog-server";
 
@@ -22,7 +25,6 @@ export const createNewRoom = async () => {
         .insert({
             id: uuid,
             user_id: userId,
-            link: uuid,
             items: [],
             visibility: "unlisted",
         })
@@ -48,10 +50,11 @@ export const createNewRoom = async () => {
         posthog.capture({
             distinctId: userId,
             event: "room_created",
-            properties: { room_id: data.id },
+            properties: { room_id: data.id, visibility: "unlisted", app: "ei-typebomb" },
         });
         await posthog.shutdown();
     });
 
-    return data.link;
+    const profile = await getRoomOwnerProfile(userId).catch(() => null);
+    return getRoomPath({ id: data.id, link: data.link, ownerUsername: profile?.username }, "edit");
 };

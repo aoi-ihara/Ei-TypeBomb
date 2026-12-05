@@ -4,10 +4,9 @@ import path from "node:path";
 const filePath = path.join(
     import.meta.dirname,
     "..",
-    "app",
-    "(editor)",
-    "[link]",
-    "edit",
+    "components",
+    "rooms",
+    "editor",
     "EditorClient.tsx",
 );
 
