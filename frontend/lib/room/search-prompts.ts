@@ -1,4 +1,5 @@
 import "server-only";
+import { promptVersionOptions } from "@/lib/posthog-prompt-options";
 import { Prompts } from "@posthog/ai";
 import { getPostHogClient } from "@/lib/posthog-server";
 
@@ -6,9 +7,9 @@ const prompts = new Prompts({ posthog: getPostHogClient() });
 
 export async function getRoomSearchPrompts() {
     const [classification, search] = await Promise.all([
-        prompts.get("etb-tag-creation", {}),
+        prompts.get("etb-tag-creation", promptVersionOptions),
         prompts.get("etb-room-search", {
-            label: "production",
+            ...promptVersionOptions,
             fallback: "Evaluate the room the user is asking for. Give low scores to criteria the query does not request.",
         }),
     ]);
