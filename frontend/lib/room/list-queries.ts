@@ -144,22 +144,22 @@ export const getOwnedRoomIdsForUser = async (
     return data.map(({ id }) => ({ id, userId }));
 };
 
-// The rooms table does not grant anonymous reads. Use the same server-side
-// public visibility boundary as the public feed and carry only card fields.
-export async function getPublicRoomsForProfile(userId: string, username: string): Promise<Room[]> {
+// Only a verified owner may query non-public rooms. Return card fields only.
+export async function getRoomsForProfile(userId: string, username: string, viewerId: string | null): Promise<Room[]> {
     const supabase = await createAdminClient();
+    const isOwner = viewerId === userId;
     const rooms: Room[] = [];
     const pageSize = 100;
     for (let offset = 0; ; offset += pageSize) {
-        const { data, error } = await supabase
+        const query = supabase
             .from("ei_typebomb_rooms")
             .select(ROOM_LIST_FIELDS)
-            .eq("user_id", userId)
-            .eq("visibility", "public")
+            .eq("user_id", userId);
+        const { data, error } = await (isOwner ? query : query.eq("visibility", "public"))
             .order("updated_at", { ascending: false })
             .order("id")
             .range(offset, offset + pageSize - 1);
-        if (error) throw new Error("Failed to load public rooms for profile", { cause: error });
+        if (error) throw new Error("Failed to load rooms for profile", { cause: error });
         rooms.push(...data.map((row) => ({
             ...toRoomSummary(row),
             ownerUsername: username,

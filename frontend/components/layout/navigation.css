@@ -145,6 +145,13 @@ html[data-etb-navigation="pop"]::view-transition-new(etb-navigation-content) {
     background: var(--color-background);
 }
 
+.room-navigation-morph-backdrop {
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+    background: var(--color-background);
+}
+
 .room-navigation-slide-layer {
     overflow: clip;
 }
@@ -154,13 +161,33 @@ html[data-etb-navigation="pop"]::view-transition-new(etb-navigation-content) {
 }
 
 [data-room-slide-live] [data-navigation-header] {
+    background: var(--color-background);
     visibility: visible;
     position: relative;
     z-index: 81;
 }
 
+body:has(> [data-room-navigation-overlay="morph"]) [data-site-frame] > [data-navigation-header] {
+    position: relative;
+    z-index: 81;
+}
+
+body:has(> [data-room-navigation-overlay="morph"])
+    [data-site-frame]
+    [data-sidebar-navigation],
+body:has(> [data-room-navigation-overlay]) [data-navigation-footer] {
+    z-index: 81;
+}
+
 html:has([data-room-list], [data-room-detail], [data-room-editor]) {
     overflow-anchor: none;
+}
+
+/* Password gates keep the shared layout mounted with standalone chrome. */
+:has(> [data-sidebar-navigation]):has([data-room-browse] [data-room-password-gate])
+    > [data-sidebar-navigation],
+[data-site-frame]:has([data-room-password-gate]) [data-navigation-header-actions] {
+    display: none;
 }
 
 /* Keep each card's controls and surface in the same stacking context so

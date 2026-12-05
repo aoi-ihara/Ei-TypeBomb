@@ -1,4 +1,10 @@
-import { createPageOverlay, inertCopy, place, rectOf, screenRect } from "./page-snapshot";
+import {
+    createPageOverlay,
+    inertCopy,
+    place,
+    rectOf,
+    screenRect,
+} from "./page-snapshot";
 import { beginNativeSlideCursor, endNativeSlideCursor } from "./slide-cursor";
 import { getSlideMotion, slideFrames } from "./slide-motion";
 import type { NavigationDirection } from "./Navigation";
@@ -7,7 +13,9 @@ function captureLayer(viewport: HTMLElement) {
     const layer = document.createElement("div");
     const screen = screenRect();
     const rect = rectOf(viewport);
-    const shell = viewport.querySelector<HTMLElement>("[data-navigation-shell-width]");
+    const shell = viewport.querySelector<HTMLElement>(
+        "[data-navigation-shell-width]",
+    );
     const width = shell?.offsetWidth || viewport.clientWidth;
     const { copy, restoreScroll } = inertCopy(viewport);
     copy.removeAttribute("data-room-slide-live");
@@ -41,7 +49,11 @@ export function capturePageSlide(viewport: HTMLElement) {
         document.body.append(overlay);
         outgoing.restoreScroll();
     };
-    const play = (viewport: HTMLElement, direction: NavigationDirection, onFinish: () => void) => {
+    const play = (
+        viewport: HTMLElement,
+        direction: NavigationDirection,
+        onFinish: () => void,
+    ) => {
         const incoming = captureLayer(viewport);
         if (!live) hold(viewport);
         if (direction === "push") overlay.append(incoming.layer);
@@ -50,12 +62,30 @@ export function capturePageSlide(viewport: HTMLElement) {
         const { timing, offset } = getSlideMotion();
         beginNativeSlideCursor();
         animations.push(
-            outgoing.layer.animate(slideFrames(direction === "push" ? "under-out" : "pop-out", outgoing.width, offset), { ...timing, fill: "both" }),
-            incoming.layer.animate(slideFrames(direction === "push" ? "push-in" : "under-in", incoming.width, offset), { ...timing, fill: "both" }),
+            outgoing.layer.animate(
+                slideFrames(
+                    direction === "push" ? "under-out" : "pop-out",
+                    outgoing.width,
+                    offset,
+                ),
+                { ...timing, fill: "both" },
+            ),
+            incoming.layer.animate(
+                slideFrames(
+                    direction === "push" ? "push-in" : "under-in",
+                    incoming.width,
+                    offset,
+                ),
+                { ...timing, fill: "both" },
+            ),
         );
-        void Promise.all(animations.map(animation => animation.finished)).then(onFinish, onFinish);
+        void Promise.all(
+            animations.map((animation) => animation.finished),
+        ).then(onFinish, onFinish);
         const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-        const onMotion = () => { if (motion.matches) onFinish(); };
+        const onMotion = () => {
+            if (motion.matches) onFinish();
+        };
         motion.addEventListener("change", onMotion);
         stopMotion = () => motion.removeEventListener("change", onMotion);
     };

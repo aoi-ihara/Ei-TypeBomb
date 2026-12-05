@@ -8,15 +8,31 @@ export function rectOf(element: HTMLElement): MorphRect {
 export function screenRect(): MorphRect {
     const visual = window.visualViewport;
     return visual
-        ? { x: visual.offsetLeft, y: visual.offsetTop, width: visual.width, height: visual.height }
-        : { x: 0, y: 0, width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
+        ? {
+              x: visual.offsetLeft,
+              y: visual.offsetTop,
+              width: visual.width,
+              height: visual.height,
+          }
+        : {
+              x: 0,
+              y: 0,
+              width: document.documentElement.clientWidth,
+              height: document.documentElement.clientHeight,
+          };
 }
 
 export function place(element: HTMLElement, rect: MorphRect) {
     Object.assign(element.style, {
-        position: "absolute", left: rect.x + "px", top: rect.y + "px",
-        width: rect.width + "px", height: rect.height + "px",
-        margin: "0", transformOrigin: "top left", transform: "none", transition: "none",
+        position: "absolute",
+        left: rect.x + "px",
+        top: rect.y + "px",
+        width: rect.width + "px",
+        height: rect.height + "px",
+        margin: "0",
+        transformOrigin: "top left",
+        transform: "none",
+        transition: "none",
     });
 }
 
@@ -24,7 +40,12 @@ export function inertCopy(element: HTMLElement) {
     const copy = element.cloneNode(true) as HTMLElement;
     copy.inert = true;
     copy.setAttribute("aria-hidden", "true");
-    for (const node of [copy, ...copy.querySelectorAll("[id], [data-cursor], [data-navigation-morph-target], [data-room-list-card]")]) {
+    for (const node of [
+        copy,
+        ...copy.querySelectorAll(
+            "[id], [data-cursor], [data-navigation-morph-target], [data-room-list-card]",
+        ),
+    ]) {
         node.removeAttribute("id");
         node.removeAttribute("data-cursor");
         node.removeAttribute("data-navigation-morph-target");
@@ -32,8 +53,14 @@ export function inertCopy(element: HTMLElement) {
     }
     // cloneNode preserves input values but not a scroll container's position.
     // Carry it into the mounted copy before the first animation frame.
-    const scrollPositions = Array.from(element.querySelectorAll<HTMLElement>("*"))
-        .map((node, index) => ({ index, left: node.scrollLeft, top: node.scrollTop }))
+    const scrollPositions = Array.from(
+        element.querySelectorAll<HTMLElement>("*"),
+    )
+        .map((node, index) => ({
+            index,
+            left: node.scrollLeft,
+            top: node.scrollTop,
+        }))
         .filter(({ left, top }) => left || top);
     return {
         copy,

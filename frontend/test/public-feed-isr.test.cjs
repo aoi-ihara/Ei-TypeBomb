@@ -45,6 +45,9 @@ function fixture({ user = null, owned = [], saved = [], failure = false } = {}) 
                         return user;
                     },
                 };
+            if (id === "@/lib/profile/public-profiles") {
+                return { getRoomOwnerProfile: async () => ({ username: "viewer.profile" }) };
+            }
             if (id === "@/lib/room/list-queries") {
                 return {
                     getOwnedRoomIdsForUser: async (id) => {
@@ -86,6 +89,7 @@ test("authenticated user receives only their owned IDs and saved IDs", async () 
     assert.equal(response.status, 200);
     assert.equal(response.headers["Cache-Control"], "private, no-store, max-age=0");
     assert.equal(response.body.currentUser.id, "viewer");
+    assert.equal(response.body.currentUser.username, "viewer.profile");
     assert.deepEqual([...response.body.ownedRoomIds], ["own-room"]);
     assert.deepEqual([...response.body.savedRoomIds], ["some-public-room"]);
     assert.equal(JSON.stringify(response.body).includes("Not sent"), false);
@@ -127,7 +131,7 @@ test("public feeds are ISR pages and never await personalized room list data", (
     const browseLayout = readFileSync(
         path.join(__dirname, "../app/(browse)/layout.tsx"), "utf8",
     );
-    assert.match(browseLayout, /<RoomBrowser feed>\{children\}<\/RoomBrowser>/);
+    assert.match(browseLayout, /<RoomBrowser>\{children\}<\/RoomBrowser>/);
     assert.doesNotMatch(browseLayout, /cookies\(|headers\(|getUser/);
     assert.doesNotMatch(client, /<RoomBrowser/);
     assert.match(client, /useRoomListViewer\(\)/);
@@ -160,8 +164,8 @@ test("room invalidation targets the unified canonical and legacy App Router page
     assert.deepEqual(calls.filter(([, type]) => !type).map(([url]) => url), ["/", "/latest", "/mine", "/saved"]);
     const pages = calls.filter(([, type]) => type === "page").map(([pattern]) => pattern);
     assert.deepEqual(pages.sort(), [
-        "/[username]",
-        "/[username]/[link]",
+        "/(browse)/[username]",
+        "/(browse)/[username]/[link]",
         "/[username]/[link]/(editor)/edit",
         "/[username]/[link]/(game)/offline",
         "/[username]/[link]/(game)/online",
@@ -379,7 +383,8 @@ test("room lists and details share the existing directional navigation and Shell
     assert.match(navigation, /kind === "list" && listPaths\.has\(entry.path\)\) this.lastListPath = entry.path/);
     assert.match(navigation, /return this.lastListPath/);
     assert.match(list, /size="xlarge"/);
-    assert.match(detail, /<RoomBrowser signedIn=\{result.isSignedIn\}>\s*<RoomDetailShell title=\{title\} roomId=\{result.id\}>/);
+    assert.match(detail, /<RoomDetailShell title=\{title\} roomId=\{result.id\}>/);
+    assert.doesNotMatch(detail, /<RoomBrowser/);
     assert.match(shell, /size="xlarge"/);
     assert.match(shell, /back=\{backHref\}/);
     assert.match(card, /navigate\?\.\(\s*roomPath,\s+"push",\s+event\.preventDefault,\s+source \? \{ transition: "morph", source \}/);
@@ -422,7 +427,7 @@ test("page morph crops both outgoing and incoming layers without changing page l
     assert.match(morph, /let target = intersectMorphRect\(fullTarget, screenRect\(\)\)/);
     assert.match(morph, /clipToVisible\(destination, fullTarget, target\)/);
     assert.match(morph, /const visible = intersectMorphRect\(next, screenRect\(\)\)/);
-    assert.match(morph, /const properties = \[[^\]]*"clip-path"\]/);
+    assert.match(morph, /const properties = \[[^\]]*"clip-path"\s*,?\s*\]/);
 });
 
 
