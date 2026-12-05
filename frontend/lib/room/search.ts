@@ -4,6 +4,7 @@ export const roomTagMasterSchema = z.array(
     z.object({
         question_template: z.string().includes("{{tag}}"),
         category: z.string().trim().min(1),
+        weight: z.number().nonnegative(),
         tags: z.array(z.string().trim().min(1)),
     }),
 );

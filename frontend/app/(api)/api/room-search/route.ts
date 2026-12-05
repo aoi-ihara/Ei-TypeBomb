@@ -170,7 +170,7 @@ export async function POST(request: Request) {
         const [masterResult, promptResult] = await Promise.allSettled([
             supabase
                 .from("ei_typebomb_tags")
-                .select("category,tags,question_template")
+                .select("category,tags,question_template,weight")
                 .order("category"),
             getTagCreationPrompt(),
         ]);
@@ -259,6 +259,7 @@ export async function POST(request: Request) {
         stage = "JEV_RESPONSE_INVALID";
         const tags = parseRoomTagScores(await response.json(), entries);
         stage = "ROOM_FETCH_FAILED";
+        const weights = Object.fromEntries(master.data.map(({ category, weight }) => [category, weight]));
         const ranked: { id: string; score: number }[] = [];
         const pageSize = 500;
         for (let offset = 0; ; offset += pageSize) {
@@ -268,7 +269,7 @@ export async function POST(request: Request) {
             if (error) throw error;
             for (const room of data) {
                 const scores = roomTagScoresSchema.safeParse(room.tags);
-                ranked.push({ id: room.id, score: matchScore(tags, scores.success ? scores.data : {}) });
+                ranked.push({ id: room.id, score: matchScore(tags, scores.success ? scores.data : {}, weights) });
             }
             if (data.length < pageSize) break;
         }
