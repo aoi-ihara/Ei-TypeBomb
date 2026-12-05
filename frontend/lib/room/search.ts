@@ -4,6 +4,7 @@ export const roomTagMasterSchema = z.array(
     z.object({
         question_template: z.string().includes("{{tag}}"),
         category: z.string().trim().min(1),
+        weight: z.number().nonnegative(),
         tags: z.array(z.string().trim().min(1)),
     }),
 );
@@ -20,9 +21,7 @@ const responseSchema = z.object({
     answers: z.record(z.string(), z.object({ noul: z.number().min(0).max(1) })),
 });
 
-export function createSearchRequest(query: string, master: RoomTagMaster, instructions: string) {
-    if (!instructions.trim()) throw new Error("Missing tag creation prompt");
-
+export function createSearchRequest(query: string, master: RoomTagMaster, prompts: { instructions: string; task: string }) {
     // Opaque request-local IDs avoid collisions between category/tag names.
     // Preserve the master names for reconstruction of the nested JSON result.
     const entries = master
@@ -36,9 +35,9 @@ export function createSearchRequest(query: string, master: RoomTagMaster, instru
     const request = {
         model: "jev-latest",
         state: {
-            instructions,
+            instructions: prompts.instructions,
             query,
-            task: "Evaluate the room the user is asking for. Give low scores to criteria the query does not request.",
+            task: prompts.task,
         },
         questions: Object.fromEntries(
             entries.map(({ id, question }) => [

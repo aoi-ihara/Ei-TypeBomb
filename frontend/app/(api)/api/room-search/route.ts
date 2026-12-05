@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import { createHmac, randomUUID } from "node:crypto";
 import { getUser } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/db/server";
-import { getTagCreationPrompt } from "@/lib/room/tag-creation-prompt";
+import { getRoomSearchPrompts } from "@/lib/room/search-prompts";
 import { canAccessBeta } from "@/lib/beta-access";
 import {
     createSearchRequest,
@@ -63,7 +63,7 @@ function safeErrorDetails(cause: unknown) {
         details.kind = names.includes(cause.name) ? cause.name : "Error";
         if (cause.message === "Missing PostHog prompt credentials")
             details.reason = "missing_prompt_credentials";
-        if (cause.message === "Invalid tag creation prompt")
+        if (cause.message === "Invalid room search prompts")
             details.reason = "invalid_managed_prompt";
         if (cause.message === "Unexpected Jev answer count")
             details.reason = "unexpected_answer_count";
@@ -170,9 +170,9 @@ export async function POST(request: Request) {
         const [masterResult, promptResult] = await Promise.allSettled([
             supabase
                 .from("ei_typebomb_tags")
-                .select("category,tags,question_template")
+                .select("category,tags,question_template,weight")
                 .order("category"),
-            getTagCreationPrompt(),
+            getRoomSearchPrompts(),
         ]);
         if (masterResult.status === "rejected") {
             return diagnosticFail(
@@ -259,6 +259,7 @@ export async function POST(request: Request) {
         stage = "JEV_RESPONSE_INVALID";
         const tags = parseRoomTagScores(await response.json(), entries);
         stage = "ROOM_FETCH_FAILED";
+        const weights = Object.fromEntries(master.data.map(({ category, weight }) => [category, weight]));
         const ranked: { id: string; score: number }[] = [];
         const pageSize = 500;
         for (let offset = 0; ; offset += pageSize) {
@@ -268,7 +269,7 @@ export async function POST(request: Request) {
             if (error) throw error;
             for (const room of data) {
                 const scores = roomTagScoresSchema.safeParse(room.tags);
-                ranked.push({ id: room.id, score: matchScore(tags, scores.success ? scores.data : {}) });
+                ranked.push({ id: room.id, score: matchScore(tags, scores.success ? scores.data : {}, weights) });
             }
             if (data.length < pageSize) break;
         }
