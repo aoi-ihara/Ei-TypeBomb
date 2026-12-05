@@ -35,6 +35,20 @@ const responseSchema = z.object({
 
 const escapeItem = (value: string) => value.replace(/[\\/,]/g, "\\$&");
 
+const maxSampleItems = 64;
+
+function sampleItems<T>(items: T[]): T[] {
+    if (items.length <= maxSampleItems) return items;
+
+    // Partial Fisher-Yates shuffle: uniformly sample without replacement.
+    const sample = [...items];
+    for (let i = 0; i < maxSampleItems; i++) {
+        const j = i + Math.floor(Math.random() * (sample.length - i));
+        [sample[i], sample[j]] = [sample[j], sample[i]];
+    }
+    return sample.slice(0, maxSampleItems);
+}
+
 export function createRoomTagRequest(
     input: RoomTagContent,
     master: RoomTagMaster,
@@ -58,7 +72,7 @@ export function createRoomTagRequest(
             instructions,
             title: input.title,
             explanation: input.explanation,
-            items: input.items
+            items: sampleItems(input.items)
                 .map(
                     ({ prompt, answer }) =>
                         `${escapeItem(prompt)}/${escapeItem(answer)}`,

@@ -40,7 +40,7 @@ test("Jev receives the common prompt once and only permitted room content", () =
     });
     assert.deepEqual(Object.keys(request.questions), ["q0", "q1", "q2"]);
     assert.ok(Object.values(request.questions).every(question => question.type === "noul"));
-    assert.equal(request.questions.q2.instructions, "分野/コロイド");
+    assert.equal(request.questions.q2.instructions, "Does 分野/コロイド apply?");
     assert.equal(entries.length, 3);
 });
 
@@ -60,11 +60,44 @@ test("items use compact pairs and escape literal delimiters and backslashes", ()
     assert.equal(JSON.parse(JSON.stringify(request)).state.items, request.state.items);
 });
 
+test("up to 64 items are sent in their original order without sampling", (t) => {
+    const random = t.mock.method(Math, "random", () => 0.5);
+    for (const count of [0, 1, 63, 64]) {
+        const items = Array.from({ length: count }, (_, i) => ({
+            prompt: `p${i}`,
+            answer: `a${i}`,
+        }));
+        const { request } = createRoomTagRequest({ ...input, items }, master, prompt);
+        assert.equal(request.state.items, items.map(({ prompt, answer }) => `${prompt}/${answer}`).join(","));
+    }
+    assert.equal(random.mock.callCount(), 0);
+});
+
+test("more than 64 items are sampled without replacement or mutating the source", (t) => {
+    const random = t.mock.method(Math, "random", () => 0.999999);
+    for (const count of [65, 150, 512]) {
+        const items = Array.from({ length: count }, (_, i) => ({
+            prompt: `p${i}`,
+            answer: `a${i}`,
+        }));
+        const original = items.map(({ prompt, answer }) => `${prompt}/${answer}`);
+        const { request } = createRoomTagRequest({ ...input, items }, master, prompt);
+        const sampled = request.state.items.split(",");
+        assert.equal(sampled.length, 64);
+        assert.equal(new Set(sampled).size, 64);
+        assert.ok(sampled.every(item => original.includes(item)));
+        assert.ok(sampled.includes(original[count - 1]));
+        assert.deepEqual(items.map(({ prompt, answer }) => `${prompt}/${answer}`), original);
+        assert.equal(Object.keys(request.questions).length, 3);
+    }
+    assert.equal(random.mock.callCount(), 64 * 3);
+});
+
 test("compact tag instructions escape delimiters without changing score keys", () => {
     const { request, entries } = createRoomTagRequest(input, [
         { category: "a/b", tags: ["c,d\\e"] },
     ], prompt);
-    assert.equal(request.questions.q0.instructions, "a\\/b/c\\,d\\\\e");
+    assert.equal(request.questions.q0.instructions, "Does a\\/b/c\\,d\\\\e apply?");
     assert.deepEqual(parseRoomTagScores({ answers: { q0: { noul: 1 } } }, entries), {
         "a/b": { "c,d\\e": 99 },
     });
