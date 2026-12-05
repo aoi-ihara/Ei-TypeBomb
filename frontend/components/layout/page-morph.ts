@@ -72,8 +72,8 @@ export function capturePageMorph(
         x: pageRect.x - screen.x,
         y: pageRect.y - screen.y,
     });
-    // The room content starts below the header at the top of the page.
-    // Keep its scroll offset while fading a backdrop that fills the viewport.
+    // Keep the outgoing scroll position and fade continuously to the top,
+    // even when the incoming page shows a header above the scrolled content.
     const backdrop = document.createElement("div");
     backdrop.className = "room-navigation-morph-backdrop";
     backdrop.append(oldPage);
@@ -164,7 +164,6 @@ export function capturePageMorph(
         let current = origin;
         let mix = 0;
         let applied = { dx: 0, dy: 0, sx: 1, sy: 1 };
-
         const paint = () => {
             applied = visibleMorphTransform(fullTarget, target, current);
             clipToVisible(destination, fullTarget, target);

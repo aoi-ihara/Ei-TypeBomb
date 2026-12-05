@@ -160,11 +160,14 @@ html[data-etb-navigation="pop"]::view-transition-new(etb-navigation-content) {
     visibility: hidden;
 }
 
+[data-room-slide-live] [data-navigation-header] {
+    background: var(--color-background);
+}
+
 [data-room-slide-live] [data-navigation-header],
 body:has(> [data-room-navigation-overlay="morph"])
     [data-site-frame]
     > [data-navigation-header] {
-    background: var(--color-background);
     visibility: visible;
     position: relative;
     z-index: 81;
@@ -172,7 +175,8 @@ body:has(> [data-room-navigation-overlay="morph"])
 
 body:has(> [data-room-navigation-overlay="morph"])
     [data-site-frame]
-    [data-sidebar-navigation] {
+    [data-sidebar-navigation],
+body:has(> [data-room-navigation-overlay]) [data-navigation-footer] {
     z-index: 81;
 }
 

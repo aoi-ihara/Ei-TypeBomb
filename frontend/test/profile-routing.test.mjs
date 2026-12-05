@@ -427,48 +427,70 @@ test("room details return to the actual profile or feed without adding history",
         const back = page.getByRole("link", { name: "戻る", exact: true });
         const author = page.getByRole("link", { name: /^@\s*test_user\.name$/ });
         const card = page.locator(`.room-card-link[href="${roomPath}"]`);
+        const observeMorph = (fromScrolledList = false) => page.evaluate((fromScrolledList) => {
+            delete document.documentElement.dataset.testProfileReturnMorph;
+            const observer = new MutationObserver(() => {
+                const overlay = document.querySelector('[data-room-navigation-overlay="morph"]');
+                if (!overlay) return;
+                const backdrop = overlay.firstElementChild;
+                const rect = backdrop.getBoundingClientRect();
+                const screen = overlay.getBoundingClientRect();
+                const fillsViewport =
+                    rect.top === screen.top && rect.bottom === screen.bottom &&
+                    rect.left === screen.left && rect.right === screen.right &&
+                    getComputedStyle(backdrop).backgroundColor === getComputedStyle(document.body).backgroundColor;
+                const chrome = document.querySelectorAll(
+                    "[data-site-frame] > [data-navigation-header], [data-site-frame] [data-sidebar-navigation]",
+                );
+                const overlayZ = Number(getComputedStyle(overlay).zIndex);
+                const chromeAboveFade = chrome.length === 2 && [...chrome].every((element) => {
+                    const style = getComputedStyle(element);
+                    return Number(style.zIndex) > overlayZ && style.opacity === "1";
+                }) && !overlay.querySelector("[data-navigation-header], [data-sidebar-navigation]");
+                const header = chrome[0];
+                const continuousFade = getComputedStyle(header).backgroundColor === "rgba(0, 0, 0, 0)" &&
+                    getComputedStyle(overlay).clipPath === "none" &&
+                    (!fromScrolledList || (
+                        backdrop.firstElementChild.getBoundingClientRect().top < screen.top &&
+                        header.getBoundingClientRect().top === screen.top
+                    ));
+                const footer = getComputedStyle(document.querySelector("[data-navigation-footer]"));
+                const footerAboveFade = Number(footer.zIndex) > overlayZ && footer.opacity === "0.5";
+                document.documentElement.dataset.testProfileReturnMorph = JSON.stringify({
+                    fillsViewport, chromeAboveFade, continuousFade, footerAboveFade,
+                });
+                observer.disconnect();
+            });
+            observer.observe(document.body, { childList: true });
+        }, fromScrolledList);
+        const fadeResults = JSON.stringify({
+            fillsViewport: true, chromeAboveFade: true, continuousFade: true, footerAboveFade: true,
+        });
         for (const source of [profile, "/latest"]) {
             await page.goto(origin + source);
             await page.waitForFunction(() => Boolean(history.state?.etbRoomEntry));
             await expect(page.locator("[data-room-list]")).toHaveAttribute("data-room-list", "ready");
             await expect(card).toBeVisible();
             const sourceEntry = await page.evaluate(() => history.state.etbRoomEntry);
+            if (source === profile) {
+                await page.evaluate(() => window.scrollTo({ top: 120, behavior: "instant" }));
+                await expect.poll(() => page.locator("[data-navigation-header]").evaluate(
+                    (header) => header.getBoundingClientRect().bottom,
+                )).toBeLessThanOrEqual(0);
+                await observeMorph(true);
+            }
             await card.click();
+            if (source === profile) {
+                await expect(page.locator("html")).toHaveAttribute("data-test-profile-return-morph", fadeResults);
+            }
             await expect(page).toHaveURL(origin + roomPath);
             await expect(back).toHaveAttribute("href", source);
             const length = await page.evaluate(() => history.length);
             if (source === profile) {
                 await expect(page.locator("[data-room-navigation-overlay]")).toHaveCount(0);
-                await page.evaluate(() => {
-                    const observer = new MutationObserver(() => {
-                        const overlay = document.querySelector('[data-room-navigation-overlay="morph"]');
-                        if (!overlay) return;
-                        const backdrop = overlay.firstElementChild;
-                        const rect = backdrop.getBoundingClientRect();
-                        const screen = overlay.getBoundingClientRect();
-                        const fillsViewport =
-                            rect.top === screen.top && rect.bottom === screen.bottom &&
-                            rect.left === screen.left && rect.right === screen.right &&
-                            getComputedStyle(backdrop).backgroundColor === getComputedStyle(document.body).backgroundColor;
-                        const chrome = document.querySelectorAll(
-                            "[data-site-frame] > [data-navigation-header], [data-site-frame] [data-sidebar-navigation]",
-                        );
-                        const overlayZ = Number(getComputedStyle(overlay).zIndex);
-                        const chromeAboveFade = chrome.length === 2 && [...chrome].every((element) => {
-                            const style = getComputedStyle(element);
-                            return Number(style.zIndex) > overlayZ && style.opacity === "1";
-                        }) && !overlay.querySelector("[data-navigation-header], [data-sidebar-navigation]");
-                        document.documentElement.dataset.testProfileReturnMorph = JSON.stringify({
-                            fillsViewport, chromeAboveFade,
-                        });
-                        observer.disconnect();
-                    });
-                    observer.observe(document.body, { childList: true });
-                });
+                await observeMorph();
                 await author.click();
-                await expect(page.locator("html")).toHaveAttribute("data-test-profile-return-morph", JSON.stringify({
-                    fillsViewport: true, chromeAboveFade: true,
-                }));
+                await expect(page.locator("html")).toHaveAttribute("data-test-profile-return-morph", fadeResults);
             } else {
                 await back.click();
             }
