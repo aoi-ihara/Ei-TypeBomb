@@ -32,7 +32,6 @@ const getSidebarItems = (signedIn: boolean) =>
     }));
 const publicItems = getSidebarItems(false);
 const signedInItems = getSidebarItems(true);
-const feedPaths = new Set(signedInItems.map(({ href }) => href));
 const RoomBrowserContext = createContext(false);
 
 export function useRoomListBackHref() {
@@ -131,12 +130,10 @@ export default function RoomBrowser({ children }: { children: ReactNode }) {
 }
 
 function RoomBrowserLayout({ children }: { children: ReactNode }) {
-    const pathname = usePathname();
     const { snapshot, enterBrowse, ensureLoaded } = useRoomListViewer();
     useLayoutEffect(enterBrowse, [enterBrowse]);
     useEffect(ensureLoaded, [ensureLoaded]);
     const hasViewer = Boolean(snapshot.currentUser);
-    const feed = pathname !== null && feedPaths.has(pathname.replace(/\/+$/, "") || "/");
     const username = snapshot.currentUser?.username;
     const items = useMemo(() => {
         if (!hasViewer) return publicItems;
@@ -151,11 +148,9 @@ function RoomBrowserLayout({ children }: { children: ReactNode }) {
 
     return (
         <>
-            {feed && (
-                <HeaderActions>
-                    <ViewerActions />
-                </HeaderActions>
-            )}
+            <HeaderActions>
+                <ViewerActions />
+            </HeaderActions>
             <Sidebar items={items} sticky exactMatch>
                 <Navigation roomBrowse>{children}</Navigation>
             </Sidebar>

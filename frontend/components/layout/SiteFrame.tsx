@@ -21,7 +21,7 @@ export default function SiteFrame({ children }: { children: ReactNode }) {
             <Navigation root>
                 <div className="contents" data-site-frame>
                     <Header>
-                        <div ref={setHeaderActions} className="contents" />
+                        <div ref={setHeaderActions} className="contents" data-navigation-header-actions />
                     </Header>
                     <HeaderActionsContext.Provider value={headerActions}>
                         {children}

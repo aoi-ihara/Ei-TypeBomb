@@ -392,10 +392,13 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
         await ownProfile.click();
         await expectProfile(page).toHaveURL(origin + "/@test_user.name");
         await expectProfile(ownProfile).toHaveAttribute("aria-current", "page");
+        const userMenu = page.getByRole("button", { name: "ユーザー", exact: true });
+        await expectProfile(userMenu).toBeVisible();
         await expectSameSidebar();
         const detailPath = "/@test_user.name/study-room";
         await page.locator(`.room-card-link[href="${detailPath}"]`).click();
         await expectProfile(page).toHaveURL(origin + detailPath);
+        await expectProfile(userMenu).toBeVisible();
         await expectSameSidebar();
         await page.getByRole("link", { name: "戻る", exact: true }).click();
         await expectProfile(page).toHaveURL(origin + "/@test_user.name");
@@ -422,6 +425,10 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
         await otherCard.getByRole("button", { name: "保存", exact: true }).click();
         await expectProfile.poll(() => bookmarks.get(owner)?.has(rooms[5].id)).toBe(true);
         await expectProfile(otherCard.getByRole("button", { name: "保存を解除" })).toBeVisible();
+        await userMenu.click();
+        const actions = page.getByRole("menu", { name: "ユーザーアクション" });
+        await expectProfile(actions.getByRole("menuitem", { name: "ユーザー設定" })).toBeVisible();
+        await expectProfile(actions.getByRole("menuitem", { name: "サインアウト" })).toBeVisible();
 
         const legacy = await get("/mine", ownerCookie);
         assert.equal(legacy.location, "/@test_user.name");
