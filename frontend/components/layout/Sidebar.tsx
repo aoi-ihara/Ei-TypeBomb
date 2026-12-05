@@ -52,7 +52,7 @@ function Sidebar({ items, children, actions, sticky = false }: SidebarProps) {
                 aria-label="ページナビゲーション"
                 className={`w-full sm:w-48 sm:pr-0 shrink-0 px-4 flex sm:flex-col gap-4 overflow-x-scroll no-scrollbar ${
                     sticky
-                        ? "sticky top-4 z-10 bg-(--color-background) max-sm:shadow-[0_calc(-4*var(--spacing))_var(--color-background)] sm:self-start"
+                        ? "sticky top-4 z-10 pb-4 bg-(--color-background) max-sm:shadow-[0_calc(-4*var(--spacing))_var(--color-background)] sm:self-start"
                         : ""
                 }`}
             >
