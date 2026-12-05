@@ -1,8 +1,10 @@
 import { z } from "zod";
 
-export const roomTagInputSchema = z.object({
-    roomId: z.uuid(),
-}).strict();
+export const roomTagInputSchema = z
+    .object({
+        roomId: z.uuid(),
+    })
+    .strict();
 
 export const roomTagContentSchema = z.object({
     title: z.string(),
@@ -12,10 +14,12 @@ export const roomTagContentSchema = z.object({
 
 export type RoomTagContent = z.infer<typeof roomTagContentSchema>;
 
-export const roomTagMasterSchema = z.array(z.object({
-    category: z.string().trim().min(1),
-    tags: z.array(z.string().trim().min(1)),
-}));
+export const roomTagMasterSchema = z.array(
+    z.object({
+        category: z.string().trim().min(1),
+        tags: z.array(z.string().trim().min(1)),
+    }),
+);
 
 export type RoomTagMaster = z.infer<typeof roomTagMasterSchema>;
 
@@ -40,9 +44,11 @@ export function createRoomTagRequest(
 
     // Opaque request-local IDs avoid collisions between category/tag names.
     // Preserve the master names for reconstruction of the nested JSON result.
-    const entries = master.flatMap(({ category, tags }) =>
-        [...new Set(tags)].map(tag => ({ category, tag })),
-    ).map((entry, index) => ({ ...entry, id: `q${index}` }));
+    const entries = master
+        .flatMap(({ category, tags }) =>
+            [...new Set(tags)].map((tag) => ({ category, tag })),
+        )
+        .map((entry, index) => ({ ...entry, id: `q${index}` }));
 
     if (!entries.length) throw new Error("Empty tag master");
 
@@ -52,17 +58,22 @@ export function createRoomTagRequest(
             instructions,
             title: input.title,
             explanation: input.explanation,
-            items: input.items.map(({ prompt, answer }) =>
-                `${escapeItem(prompt)}/${escapeItem(answer)}`,
-            ).join(","),
+            items: input.items
+                .map(
+                    ({ prompt, answer }) =>
+                        `${escapeItem(prompt)}/${escapeItem(answer)}`,
+                )
+                .join(","),
         },
-        questions: Object.fromEntries(entries.map(({ id, category, tag }) => [
-            id,
-            {
-                type: "noul" as const,
-                instructions: `${escapeItem(category)}/${escapeItem(tag)}`,
-            },
-        ])),
+        questions: Object.fromEntries(
+            entries.map(({ id, category, tag }) => [
+                id,
+                {
+                    type: "noul" as const,
+                    instructions: `Does ${escapeItem(category)}/${escapeItem(tag)} apply?`,
+                },
+            ]),
+        ),
     };
 
     return { request, entries };
