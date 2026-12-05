@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
+import { isIP } from "node:net";
+import { createHmac, randomUUID } from "node:crypto";
 import { getUser } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/db/server";
 import { getTagCreationPrompt } from "@/lib/room/tag-creation-prompt";
@@ -26,7 +27,12 @@ const lastRequest = new Map<string, number>();
 const fail = (error: string, status: number) =>
     NextResponse.json({ error }, { status, headers });
 
+function keywordFallback(retryAfter?: number) {
+    return NextResponse.json({ mode: "keyword", retryAfter }, { headers });
+}
+
 type FailureCode =
+    | "USAGE_CHECK_FAILED"
     | "ROOM_FETCH_FAILED"
     | "TAG_MASTER_FETCH_FAILED"
     | "TAG_MASTER_INVALID"
@@ -81,7 +87,14 @@ function safeErrorDetails(cause: unknown) {
 export async function POST(request: Request) {
     const userId = await getUser();
     if (!(await canAccessBeta(userId))) return fail("利用できません。", 403);
-    const requester = userId ?? request.headers.get("x-vercel-forwarded-for") ?? "guest";
+    const ip = request.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim()
+        ?? (process.env.NODE_ENV === "development" ? "127.0.0.1" : "");
+    if (!userId && !isIP(ip)) return keywordFallback();
+    const canonicalIp = isIP(ip) === 6 ? new URL("http://[" + ip + "]").hostname : ip;
+    const ipHash = userId ? null : createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY!)
+        .update("room-search:" + canonicalIp).digest("hex");
+    const requester = userId ?? ipHash!;
+
 
     const requestId = randomUUID();
     const startedAt = Date.now();
@@ -119,13 +132,13 @@ export async function POST(request: Request) {
         if (now - timestamp >= cooldownMs) lastRequest.delete(id);
     }
     if (pendingUsers.has(requester) || lastRequest.has(requester)) {
-        return fail("少し時間をおいて再試行してください。", 429);
+        return keywordFallback(5);
     }
     if (
         pendingUsers.size >= maxTrackedUsers ||
         lastRequest.size >= maxTrackedUsers
     ) {
-        return fail("少し時間をおいて再試行してください。", 429);
+        return keywordFallback(5);
     }
 
     pendingUsers.add(requester);
@@ -208,6 +221,16 @@ export async function POST(request: Request) {
             return fail("解析するデータが大きすぎます。", 413);
         }
 
+        stage = "USAGE_CHECK_FAILED";
+        const quota = await supabase.rpc("reserve_room_search", {
+            p_user_id: userId ?? null,
+            p_ip_hash: ipHash,
+        });
+        if (quota.error || !Number.isInteger(quota.data)) {
+            return keywordFallback();
+        }
+        if (quota.data > 0) return keywordFallback(quota.data);
+
         stage = "JEV_REQUEST_FAILED";
         jevTimeout = AbortSignal.timeout(25_000);
         const response = await fetch("https://api.typesafe.ai/v1/systemone", {
@@ -222,6 +245,7 @@ export async function POST(request: Request) {
             signal: jevTimeout,
         });
 
+        if (response.status === 429) return keywordFallback();
         if (!response.ok) {
             return diagnosticFail(
                 "JEV_REQUEST_FAILED",
