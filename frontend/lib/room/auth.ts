@@ -77,7 +77,7 @@ export const prepareRoomJoin = async (link: string) => {
     return { id: data.id, requiresPassword: true };
 };
 
-const scheduleRoomPlayAnalytics = async (
+const recordAuthorizedRoomPlay = async (
     roomId: string,
     playMode?: RoomPlayMode,
 ) => {
@@ -86,7 +86,7 @@ const scheduleRoomPlayAnalytics = async (
         await recordRoomPlay(roomId, playMode);
     } catch (error) {
         // Analytics errors must not block a successful game join.
-        console.error("Failed to schedule room play analytics:", error);
+        console.error("Failed to record authorized room play:", error);
     }
 };
 
@@ -142,7 +142,7 @@ export const signInToRoom = async (
             const isOwner = Boolean(userId) && data.user_id === userId;
             if (!isOwner) {
                 if (await isRoomAuthorized(room.id)) {
-                    await scheduleRoomPlayAnalytics(room.id, playMode);
+                    await recordAuthorizedRoomPlay(room.id, playMode);
                     return null;
                 }
                 return "パスワードを入力してください。";
@@ -152,9 +152,8 @@ export const signInToRoom = async (
         await setAuthCookie(room.id);
     }
 
-    // Schedule analytics on the server after authorization, without a second
-    // client-to-server Server Action round trip or a blocking database write.
-    await scheduleRoomPlayAnalytics(room.id, playMode);
+    // Persist the entry after authorization in the same server action.
+    await recordAuthorizedRoomPlay(room.id, playMode);
     return null;
 };
 
