@@ -29,15 +29,21 @@ export default function RoomGrid({
     const navigation = useRoomNavigation();
     // Plain grids (such as public profiles) use the same history as the feed.
     // Filtered feeds can supply their own selection and restoration state.
-    const restoreRoomId = suppliedRestoreRoomId ??
-        (onRoomNavigate ? undefined : (pathname ? navigation?.listReturn(pathname)?.roomId : undefined));
+    const restoreRoomId =
+        suppliedRestoreRoomId ??
+        (onRoomNavigate
+            ? undefined
+            : pathname
+              ? navigation?.listReturn(pathname)?.roomId
+              : undefined);
     const rememberRoom = (room: Room) => {
         if (onRoomNavigate) onRoomNavigate(room);
-        else navigation?.rememberSelection({
-            roomId: room.id,
-            keyword: "",
-            scrollTop: window.scrollY,
-        });
+        else
+            navigation?.rememberSelection({
+                roomId: room.id,
+                keyword: "",
+                scrollTop: window.scrollY,
+            });
     };
     const [loadedCount, setRenderCount] = useState(() =>
         roomListRenderCount(
@@ -87,7 +93,7 @@ export default function RoomGrid({
 
     return (
         <div className="w-full">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 w-full gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 w-full gap-4">
                 {rooms.slice(0, renderCount).map((room, index) => (
                     <RoomCard
                         key={room.id}
