@@ -24,7 +24,10 @@ export function getRoomPath(room: RoomAddress, subroute?: RoomSubroute): `/${str
     const prefix = room.ownerUsername && isUsername(room.ownerUsername)
         ? getProfilePath(room.ownerUsername)
         : "";
-    const slug = encodeURIComponent(room.link || room.id);
+    // The public link can change during editing. Keep the editor on the room ID.
+    const slug = encodeURIComponent(
+        subroute === "edit" ? room.id : room.link || room.id,
+    );
     const suffix = subroute ? "/" + subroute : "";
     return prefix ? `${prefix}/${slug}${suffix}` : `/${slug}${suffix}`;
 }

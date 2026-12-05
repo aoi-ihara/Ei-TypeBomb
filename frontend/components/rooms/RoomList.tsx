@@ -77,17 +77,15 @@ function RoomListContent({
     );
     const semanticSearch = view === "recommended" || view === "latest";
     const [rankedIds, setRankedIds] = useState<string[] | null>(null);
-    const [retryAt, setRetryAt] = useState<Date | null>(null);
     const [fallbackQuery, setFallbackQuery] = useState("");
-    const [searchError, setSearchError] = useState("");
     const [searching, setSearching] = useState(false);
     const activeSearch = useRef<AbortController | null>(null);
     useEffect(() => () => activeSearch.current?.abort(), []);
 
     const search = async () => {
         activeSearch.current?.abort();
-        setSearchError("");
-        if (!keyword.trim()) {
+        const query = keyword.trim();
+        if (!query) {
             setRankedIds(null);
             setFallbackQuery("");
             setSearching(false);
@@ -100,33 +98,49 @@ function RoomListContent({
             const response = await fetch("/api/room-search", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ query: keyword.trim() }),
+                body: JSON.stringify({ query }),
                 signal: controller.signal,
                 cache: "no-store",
             });
             const result = await response.json();
-            if (!response.ok)
-                throw new Error(result.error || "検索に失敗しました。");
             if (controller.signal.aborted) return;
-            if (result.mode === "keyword") {
-                setRankedIds(null);
-                setFallbackQuery(keyword.trim());
-                setRetryAt(
-                    result.retryAfter > 0
-                        ? new Date(Date.now() + result.retryAfter * 1000)
-                        : null,
+            if (!response.ok) {
+                throw new Error(
+                    result?.error || "ルームのAI検索に失敗しました。",
+                    {
+                        cause: {
+                            status: response.status,
+                            code: result?.code,
+                            requestId: result?.requestId,
+                        },
+                    },
                 );
+            }
+            if (result?.mode === "keyword") {
+                console.info("[room-search] キーワード検索に切り替えました。", {
+                    retryAfterSeconds: result.retryAfter,
+                });
+                setRankedIds(null);
+                setFallbackQuery(query);
             } else {
+                if (
+                    !Array.isArray(result?.ids) ||
+                    !result.ids.every((id: unknown) => typeof id === "string")
+                ) {
+                    throw new Error("ルームのAI検索の応答形式が不正です。");
+                }
                 setFallbackQuery("");
                 setRankedIds(result.ids);
             }
         } catch (error) {
-            if (!controller.signal.aborted)
-                setSearchError(
-                    error instanceof Error
-                        ? error.message
-                        : "検索に失敗しました。",
+            if (!controller.signal.aborted) {
+                console.warn(
+                    "[room-search] AI検索に失敗したため、キーワード検索に切り替えました。",
+                    error,
                 );
+                setRankedIds(null);
+                setFallbackQuery(query);
+            }
         } finally {
             if (!controller.signal.aborted) setSearching(false);
         }
@@ -159,6 +173,7 @@ function RoomListContent({
     const currentUser = useServerViewer
         ? initialCurrentUser
         : snapshot.currentUser;
+    const currentUserId = currentUser?.id ?? null;
     const myRooms = useMemo(() => {
         if (!currentUser) return [];
         if (!deferViewer && currentUser.id === initialCurrentUser?.id)
@@ -190,10 +205,10 @@ function RoomListContent({
                 myRooms,
                 savedRoomIds,
                 savedRooms:
-                    currentUser && currentUser.id === initialCurrentUser?.id
+                    currentUserId === initialCurrentUser?.id
                         ? initialSavedRooms
                         : [],
-                currentUserId: currentUser?.id ?? null,
+                currentUserId,
             }),
         [
             view,
@@ -201,7 +216,7 @@ function RoomListContent({
             myRooms,
             savedRoomIds,
             initialSavedRooms,
-            currentUser?.id,
+            currentUserId,
             initialCurrentUser?.id,
         ],
     );
@@ -330,7 +345,6 @@ function RoomListContent({
                             if (!event.target.value.trim()) {
                                 activeSearch.current?.abort();
                                 setSearching(false);
-                                setSearchError("");
                                 setRankedIds(null);
                                 setFallbackQuery("");
                             }
@@ -360,14 +374,6 @@ function RoomListContent({
                 </Button>
             </div>
 
-            {fallbackQuery && (
-                <p role="status">
-                    キーワード検索の結果を表示しています。
-                    {retryAt &&
-                        `AI検索は${retryAt.toLocaleTimeString("ja-JP")}以降に再試行できます。`}
-                </p>
-            )}
-            {searchError && <p role="alert">{searchError}</p>}
             {createError && (
                 <p className="text-red-500" role="alert">
                     {createError}

@@ -182,22 +182,6 @@ const getCachedRoomPageDataFromLink = cache(
 export const getRoomPageDataFromLink = async (link: string, username?: string) =>
     getCachedRoomPageDataFromLink(link, username);
 
-export const getRoomFromLink = async (link: string) => {
-    const supabase = await createAdminClient();
-    const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
-        .select("id")
-        .eq("link", link)
-        .maybeSingle();
-
-    if (error) {
-        serverError("failed to fetch room from link", error, "DB");
-        return null;
-    }
-    if (!data) return null;
-    return (data.id as string) ?? null;
-};
-
 export const getRoomStatusFromId = async (id: string) => {
     if (!isUUID(id, 4)) return null;
 
@@ -472,36 +456,28 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
     const supabase = await createAdminClient();
     const fields =
         "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, items, link, game_duration, visibility";
-    const byLink = await supabase
-        .from("ei_typebomb_rooms")
-        .select(fields)
-        .eq("link", link)
-        .eq("user_id", userId)
-        .maybeSingle();
-
-    if (byLink.error) {
-        serverError("failed to fetch room", byLink.error, "DB");
-        return null;
-    }
-
-    let data = byLink.data;
-    if (!data && isUUID(link, 4)) {
-        const legacy = await supabase
+    const lookup = (column: "id" | "link") =>
+        supabase
             .from("ei_typebomb_rooms")
             .select(fields)
-            .eq("id", link)
+            .eq(column, link)
             .eq("user_id", userId)
             .maybeSingle();
-        if (legacy.error) {
-            serverError(
-                "failed to fetch legacy room for edit",
-                legacy.error,
-                "DB",
-            );
+
+    // A public alias may match a UUID. Prefer the stable editor address.
+    let result = isUUID(link, 4) ? await lookup("id") : null;
+    if (result?.error) {
+        serverError("failed to fetch room for edit", result.error, "DB");
+        return null;
+    }
+    if (!result?.data) {
+        result = await lookup("link");
+        if (result.error) {
+            serverError("failed to fetch room for edit", result.error, "DB");
             return null;
         }
-        data = legacy.data;
     }
+    const { data } = result;
     if (!data) return null;
 
     serverLog("DB", "room fetched");
