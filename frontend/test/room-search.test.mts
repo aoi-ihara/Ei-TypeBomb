@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSearchRequest, matchScore, parseRoomTagScores } from "../lib/room/search";
+import { createKeywordScorer, createSearchRequest, rankRoomMatches, matchScore, parseRoomTagScores } from "../lib/room/search";
 
 test("search maps Jev answers by question ID and rounds onto the room scale", () => {
     const { request, entries } = createSearchRequest("化学", [{
@@ -28,4 +28,21 @@ test("a category weight can reverse which room ranks first", () => {
         const weights = { topic, format };
         assert.equal(matchScore(query, chemistry, weights) > matchScore(query, typing, weights), topic > format);
     }
+});
+
+test("keyword coverage normalizes width and case and counts distinct terms", () => {
+    const score = createKeywordScorer("ＥＴＢ 世界史 ETB");
+    assert.equal(score(["etb", null]), 0.5);
+    assert.equal(score(["etb", "日本の世界史教材"]), 1);
+});
+
+test("hybrid ranking combines normalized Jev and keyword scores across all rooms", () => {
+    const rooms = [
+        { id: "semantic", semantic: -1, keyword: 0 },
+        { id: "both", semantic: -2, keyword: 0.5 },
+        { id: "name", semantic: -3, keyword: 1 },
+    ];
+    assert.deepEqual(rankRoomMatches(rooms), ["name", "both", "semantic"]);
+    assert.deepEqual(rankRoomMatches(rooms.map(room => ({ ...room, semantic: 0 }))),
+        ["name", "both", "semantic"]);
 });
