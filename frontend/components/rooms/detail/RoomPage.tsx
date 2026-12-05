@@ -117,6 +117,8 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                             variant="text"
                             font="mono"
                             href={getProfilePath(author.username)}
+                            navigation="pop"
+                            navigationScope="root"
                             className="self-start underline"
                         >
                             @{author.username}

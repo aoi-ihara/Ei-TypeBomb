@@ -422,7 +422,9 @@ test("room details return to the actual profile or feed without adding history",
         const page = await browser.newPage();
         const profile = "/@test_user.name";
         const roomPath = profile + "/study-room";
+        await get(roomPath);
         const back = page.getByRole("link", { name: "戻る", exact: true });
+        const author = page.getByRole("link", { name: /^@\s*test_user\.name$/ });
         const card = page.locator(`.room-card-link[href="${roomPath}"]`);
         for (const source of [profile, "/latest"]) {
             await page.goto(origin + source);
@@ -434,7 +436,21 @@ test("room details return to the actual profile or feed without adding history",
             await expect(page).toHaveURL(origin + roomPath);
             await expect(back).toHaveAttribute("href", source);
             const length = await page.evaluate(() => history.length);
-            await back.click();
+            if (source === profile) {
+                await expect(page.locator("[data-room-navigation-overlay]")).toHaveCount(0);
+                await page.evaluate(() => {
+                    const observer = new MutationObserver(() => {
+                        if (!document.querySelector('[data-room-navigation-overlay="morph"]')) return;
+                        document.documentElement.dataset.testProfileReturnMorph = "true";
+                        observer.disconnect();
+                    });
+                    observer.observe(document.body, { childList: true });
+                });
+                await author.click();
+                await expect(page.locator("html")).toHaveAttribute("data-test-profile-return-morph", "true");
+            } else {
+                await back.click();
+            }
             await expect(page).toHaveURL(origin + source);
             await expect(card).toBeVisible();
             expect(await page.evaluate(() => history.state.etbRoomEntry)).toBe(sourceEntry);

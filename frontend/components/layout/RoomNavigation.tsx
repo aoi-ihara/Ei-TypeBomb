@@ -179,15 +179,15 @@ export default class RoomNavigation extends Component<Props> {
         const from = this.current;
         const url = new URL(target, window.location.href);
         const path = normalize(url.pathname);
-        if (!from || url.origin !== window.location.origin || path === from.path
-            || (!source && !isEditor(path))) return false;
-
-        this.cancel();
+        if (!from || url.origin !== window.location.origin || path === from.path) return false;
         if (direction === "pop" && from.previous?.path === path && normalize(window.location.pathname) === from.path) {
+            this.cancel();
             this.props.back();
             return true;
         }
+        if (!source && !isEditor(path)) return false;
 
+        this.cancel();
         // A direct detail visit has no previous feed history entry.
         const key = direction === "pop" && listPaths.has(path) ? source?.dataset.navigationMorphTarget : undefined;
         this.request = {
