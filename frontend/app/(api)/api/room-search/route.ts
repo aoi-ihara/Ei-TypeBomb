@@ -9,6 +9,8 @@ import {
     createSearchRequest,
     parseRoomTagScores,
     matchScore,
+    createKeywordScorer,
+    rankRoomMatches,
     roomTagScoresSchema,
     roomTagMasterSchema,
 } from "@/lib/room/search";
@@ -260,21 +262,25 @@ export async function POST(request: Request) {
         const tags = parseRoomTagScores(await response.json(), entries);
         stage = "ROOM_FETCH_FAILED";
         const weights = Object.fromEntries(master.data.map(({ category, weight }) => [category, weight]));
-        const ranked: { id: string; score: number }[] = [];
+        const keywordScore = createKeywordScorer(input.query);
+        const matches: { id: string; semantic: number; keyword: number }[] = [];
         const pageSize = 500;
         for (let offset = 0; ; offset += pageSize) {
             const { data, error } = await supabase.from("ei_typebomb_rooms")
-                .select("id,tags").eq("visibility", "public").order("id")
+                .select("id,tags,title,link,explanation").eq("visibility", "public").order("id")
                 .range(offset, offset + pageSize - 1);
             if (error) throw error;
             for (const room of data) {
                 const scores = roomTagScoresSchema.safeParse(room.tags);
-                ranked.push({ id: room.id, score: matchScore(tags, scores.success ? scores.data : {}, weights) });
+                matches.push({
+                    id: room.id,
+                    semantic: matchScore(tags, scores.success ? scores.data : {}, weights),
+                    keyword: keywordScore([room.id, room.link, room.title, room.explanation]),
+                });
             }
             if (data.length < pageSize) break;
         }
-        ranked.sort((a, b) => b.score - a.score);
-        return NextResponse.json({ ids: ranked.map(room => room.id) }, { headers });
+        return NextResponse.json({ ids: rankRoomMatches(matches) }, { headers });
     } catch (cause) {
         if (
             jevTimeout?.aborted &&

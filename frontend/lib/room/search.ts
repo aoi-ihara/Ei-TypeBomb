@@ -97,3 +97,30 @@ export function matchScore(query: RoomTagScores, room: RoomTagScores, weights: R
     }
     return score;
 }
+
+function normalizeSearchText(value: string) {
+    return value.normalize("NFKC").toLowerCase().trim();
+}
+
+export function createKeywordScorer(query: string) {
+    const terms = [...new Set(normalizeSearchText(query).split(/\s+/).filter(Boolean))];
+    return (fields: (string | null)[]) => {
+        if (!terms.length) return 0;
+        const text = fields.map(field => normalizeSearchText(field ?? ""));
+        const matches = terms.filter(term => text.some(field => field.includes(term)));
+        return matches.length / terms.length;
+    };
+}
+
+export function rankRoomMatches(rooms: { id: string; semantic: number; keyword: number }[]) {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const room of rooms) {
+        min = Math.min(min, room.semantic);
+        max = Math.max(max, room.semantic);
+    }
+    return rooms.map(room => {
+        const semantic = max > min ? (room.semantic - min) / (max - min) : 0;
+        return { id: room.id, score: 0.4 * semantic + 0.6 * room.keyword };
+    }).sort((a, b) => b.score - a.score).map(room => room.id);
+}
