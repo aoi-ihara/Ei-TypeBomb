@@ -469,6 +469,58 @@ test("room details return to the actual profile or feed without adding history",
     }
 });
 
+test("the author link from a recommended room slides the profile in below the live header", { timeout: 90_000 }, async () => {
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage();
+        const [name, value] = ownerCookie.split("=");
+        await page.context().addCookies([{ name, value, url: origin }]);
+        const profile = "/@test_user.name";
+        const roomPath = profile + "/study-room";
+        await get(roomPath, ownerCookie);
+        await get(profile, ownerCookie);
+        await page.goto(origin + "/");
+        const sidebar = page.getByRole("navigation", { name: "ページナビゲーション" });
+        const mine = sidebar.getByRole("link", { name: "自分のルーム" });
+        await expect(mine).toHaveAttribute("href", profile);
+        await page.locator(`.room-card-link[href="${roomPath}"]`).click();
+        await expect(page).toHaveURL(origin + roomPath, { timeout: 15_000 });
+        await expect(sidebar.locator("[aria-current]")).toHaveCount(0);
+        await expect(page.locator("[data-room-navigation-overlay]")).toHaveCount(0);
+
+        await page.evaluate(() => {
+            const header = document.querySelector("[data-navigation-header]");
+            const start = header.getBoundingClientRect();
+            const observer = new MutationObserver(() => {
+                const slide = document.querySelector('[data-room-navigation-overlay="slide"]');
+                if (!slide || slide.children.length !== 2) return;
+                const frames = slide.lastElementChild.getAnimations()[0].effect.getKeyframes();
+                const live = document.querySelector("[data-site-frame] > [data-navigation-header]");
+                const rect = live.getBoundingClientRect();
+                document.documentElement.dataset.testAuthorSlide = JSON.stringify({
+                    forward: new DOMMatrix(frames[0].transform).m41 > 0 &&
+                        new DOMMatrix(frames[1].transform).m41 === 0,
+                    stableHeader: header === live && rect.x === start.x && rect.y === start.y,
+                    visibleHeader: header.contains(document.elementFromPoint(rect.x + 2, rect.y + 2)),
+                    hiddenCopies: [...slide.querySelectorAll("[data-navigation-header]")].every(
+                        (copy) => getComputedStyle(copy).visibility === "hidden",
+                    ),
+                });
+                observer.disconnect();
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+        });
+        await page.getByRole("link", { name: /^@\s*test_user\.name$/ }).click();
+        await expect(page).toHaveURL(origin + profile);
+        await expect(page.locator("html")).toHaveAttribute("data-test-author-slide", JSON.stringify({
+            forward: true, stableHeader: true, visibleHeader: true, hiddenCopies: true,
+        }));
+        await expect(mine).toHaveAttribute("aria-current", "page");
+    } finally {
+        await browser.close();
+    }
+});
+
 test("legacy links follow profile renames and preserve query values and UUID aliases", async () => {
     const path = "/@test_user.name/study-room?key=a+b&key=c&empty=";
     for (const link of ["/study-room", "/" + publicRoom.id]) {

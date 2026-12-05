@@ -16,6 +16,7 @@ type SidebarProps = {
     children: ReactNode;
     actions?: ReactNode;
     sticky?: boolean;
+    exactMatch?: boolean;
 };
 
 const subscribeToHydration = () => () => {};
@@ -23,7 +24,7 @@ const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 const normalizePath = (path: string) => path.replace(/\/+$/, "") || "/";
 
-function Sidebar({ items, children, actions, sticky = false }: SidebarProps) {
+function Sidebar({ items, children, actions, sticky = false, exactMatch = false }: SidebarProps) {
     const pathname = usePathname();
     // Rewrites can give the server a different path from the browser.
     const hydrated = useSyncExternalStore(
@@ -38,7 +39,7 @@ function Sidebar({ items, children, actions, sticky = false }: SidebarProps) {
         const path = normalizePath(item.href);
         const matches =
             currentPath === path ||
-            (path !== "/" && currentPath?.startsWith(path + "/"));
+            (!exactMatch && path !== "/" && currentPath?.startsWith(path + "/"));
         if (matches && path.length > activePath.length) {
             activeItem = item;
             activePath = path;

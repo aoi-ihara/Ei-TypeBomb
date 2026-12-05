@@ -109,7 +109,7 @@ export default function RoomBrowser({ children, feed, signedIn }: {
     return (
         <>
             {feed && <HeaderActions><ViewerActions /></HeaderActions>}
-            <Sidebar items={items} sticky>
+            <Sidebar items={items} sticky exactMatch>
                 <Navigation roomBrowse>{children}</Navigation>
             </Sidebar>
         </>

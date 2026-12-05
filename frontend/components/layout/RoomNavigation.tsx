@@ -1,6 +1,6 @@
 "use client";
 
-import { getRoomSubroute } from "@/lib/room/urls";
+import { getProfileUsername, getRoomSubroute } from "@/lib/room/urls";
 import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 
 import { Component, createContext, useContext, type ReactNode, type RefObject } from "react";
@@ -31,6 +31,7 @@ type Request = {
     selection?: RoomListSelection;
     center?: boolean;
     source?: HTMLElement;
+    slide?: boolean;
 };
 
 type Visual =
@@ -185,13 +186,15 @@ export default class RoomNavigation extends Component<Props> {
             this.props.back();
             return true;
         }
-        if (!source && !isEditor(path)) return false;
+        const opensProfile = from.kind === "detail" && getProfileUsername(path.slice(1)) !== null;
+        if (!source && !isEditor(path) && !opensProfile) return false;
 
         this.cancel();
         // A direct detail visit has no previous feed history entry.
         const key = direction === "pop" && listPaths.has(path) ? source?.dataset.navigationMorphTarget : undefined;
         this.request = {
-            path, from, direction, source,
+            path, from, direction: opensProfile ? "push" : direction, source,
+            slide: opensProfile,
             selection: key ? { roomId: key, keyword: "", scrollTop: 0 } : undefined,
             center: Boolean(key),
         };
@@ -224,7 +227,7 @@ export default class RoomNavigation extends Component<Props> {
         if (!viewport || request.path !== this.path() || prefersReducedMotion()) return;
         // Before DOM mutation both the current layout and scroll offset are
         // still available, independent of how long the route took to load.
-        if (request.from.kind === "editor" || isEditor(request.path)) {
+        if (request.slide || request.from.kind === "editor" || isEditor(request.path)) {
             return { kind: "slide", animation: capturePageSlide(viewport) };
         }
         const browse = viewport.querySelector<HTMLElement>("[data-room-browse]");

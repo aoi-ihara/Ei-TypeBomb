@@ -154,6 +154,7 @@ html[data-etb-navigation="pop"]::view-transition-new(etb-navigation-content) {
 }
 
 [data-room-slide-live] [data-navigation-header] {
+    background: var(--color-background);
     visibility: visible;
     position: relative;
     z-index: 81;
