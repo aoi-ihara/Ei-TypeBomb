@@ -3,14 +3,14 @@ import { randomUUID } from "node:crypto";
 import { getUser } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/db/server";
 import { getTagCreationPrompt } from "@/lib/room/tag-creation-prompt";
-import { canAccessBeta, isBetaEnvironment } from "@/lib/beta-access";
+import { canAccessBeta } from "@/lib/beta-access";
 import {
-    createRoomTagRequest,
+    createSearchRequest,
     parseRoomTagScores,
-    roomTagInputSchema,
-    roomTagContentSchema,
+    matchScore,
+    roomTagScoresSchema,
     roomTagMasterSchema,
-} from "@/lib/room/room-tag-preview";
+} from "@/lib/room/search";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -79,11 +79,9 @@ function safeErrorDetails(cause: unknown) {
 }
 
 export async function POST(request: Request) {
-    if (!isBetaEnvironment()) return fail("利用できません。", 404);
-
     const userId = await getUser();
-    if (!userId) return fail("サインインしてください。", 401);
     if (!(await canAccessBeta(userId))) return fail("利用できません。", 403);
+    const requester = userId ?? request.headers.get("x-vercel-forwarded-for") ?? "guest";
 
     const requestId = randomUUID();
     const startedAt = Date.now();
@@ -94,7 +92,7 @@ export async function POST(request: Request) {
         cause?: unknown,
         upstreamStatus?: number,
     ) => {
-        console.warn("[room-tag-preview]", {
+        console.warn("[room-search]", {
             requestId,
             code,
             status,
@@ -120,7 +118,7 @@ export async function POST(request: Request) {
     for (const [id, timestamp] of lastRequest) {
         if (now - timestamp >= cooldownMs) lastRequest.delete(id);
     }
-    if (pendingUsers.has(userId) || lastRequest.has(userId)) {
+    if (pendingUsers.has(requester) || lastRequest.has(requester)) {
         return fail("少し時間をおいて再試行してください。", 429);
     }
     if (
@@ -130,7 +128,7 @@ export async function POST(request: Request) {
         return fail("少し時間をおいて再試行してください。", 429);
     }
 
-    pendingUsers.add(userId);
+    pendingUsers.add(requester);
     let stage: FailureCode = "ROOM_FETCH_FAILED";
     let jevTimeout: AbortSignal | undefined;
     try {
@@ -149,45 +147,17 @@ export async function POST(request: Request) {
             return fail("入力データが不正です。", 400);
         }
 
-        const parsed = roomTagInputSchema.safeParse(input);
-        if (!parsed.success) return fail("入力データが不正です。", 400);
-
-        // Never trust client-provided content or visibility. Read only public
-        // rooms from the database, bypassing the shared room-page cache.
-        const supabase = await createAdminClient();
-        const { data: room, error: roomError } = await supabase
-            .from("ei_typebomb_rooms")
-            .select("title,explanation,items,visibility")
-            .eq("id", parsed.data.roomId)
-            .eq("visibility", "public")
-            .maybeSingle();
-
-        if (roomError)
-            return diagnosticFail(
-                "ROOM_FETCH_FAILED",
-                "ルームの取得に失敗しました。",
-                503,
-                roomError,
-            );
-        // Use the same response for missing, unlisted and private rooms.
-        if (!room || room.visibility !== "public") {
-            return fail("公開ルームのみ解析できます。", 404);
+        if (typeof input !== "object" || !input || !("query" in input) ||
+            typeof input.query !== "string" || !input.query.trim()) {
+            return fail("検索ワードを入力してください。", 400);
         }
-
-        const roomContent = roomTagContentSchema.safeParse({
-            title: room.title ?? "",
-            explanation: room.explanation ?? "",
-            items: room.items ?? [],
-        });
-        if (!roomContent.success)
-            return fail("ルームの単語データが不正です。", 422);
-
-        lastRequest.set(userId, Date.now());
+        const supabase = await createAdminClient();
+        lastRequest.set(requester, Date.now());
         stage = "TAG_MASTER_FETCH_FAILED";
         const [masterResult, promptResult] = await Promise.allSettled([
             supabase
                 .from("ei_typebomb_tags")
-                .select("category,tags")
+                .select("category,tags,question_template")
                 .order("category"),
             getTagCreationPrompt(),
         ]);
@@ -228,8 +198,8 @@ export async function POST(request: Request) {
         }
 
         stage = "JEV_REQUEST_BUILD_FAILED";
-        const { request: jevRequest, entries } = createRoomTagRequest(
-            roomContent.data,
+        const { request: jevRequest, entries } = createSearchRequest(
+            input.query.trim(),
             master.data,
             promptResult.value,
         );
@@ -264,7 +234,22 @@ export async function POST(request: Request) {
 
         stage = "JEV_RESPONSE_INVALID";
         const tags = parseRoomTagScores(await response.json(), entries);
-        return NextResponse.json({ tags }, { headers });
+        stage = "ROOM_FETCH_FAILED";
+        const ranked: { id: string; score: number }[] = [];
+        const pageSize = 500;
+        for (let offset = 0; ; offset += pageSize) {
+            const { data, error } = await supabase.from("ei_typebomb_rooms")
+                .select("id,tags").eq("visibility", "public").order("id")
+                .range(offset, offset + pageSize - 1);
+            if (error) throw error;
+            for (const room of data) {
+                const scores = roomTagScoresSchema.safeParse(room.tags);
+                ranked.push({ id: room.id, score: matchScore(tags, scores.success ? scores.data : {}) });
+            }
+            if (data.length < pageSize) break;
+        }
+        ranked.sort((a, b) => b.score - a.score);
+        return NextResponse.json({ ids: ranked.map(room => room.id) }, { headers });
     } catch (cause) {
         if (
             jevTimeout?.aborted &&
@@ -288,6 +273,6 @@ export async function POST(request: Request) {
             cause,
         );
     } finally {
-        pendingUsers.delete(userId);
+        pendingUsers.delete(requester);
     }
 }

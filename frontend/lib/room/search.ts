@@ -1,21 +1,8 @@
 import { z } from "zod";
 
-export const roomTagInputSchema = z
-    .object({
-        roomId: z.uuid(),
-    })
-    .strict();
-
-export const roomTagContentSchema = z.object({
-    title: z.string(),
-    explanation: z.string(),
-    items: z.array(z.object({ prompt: z.string(), answer: z.string() })),
-});
-
-export type RoomTagContent = z.infer<typeof roomTagContentSchema>;
-
 export const roomTagMasterSchema = z.array(
     z.object({
+        question_template: z.string().includes("{{tag}}"),
         category: z.string().trim().min(1),
         tags: z.array(z.string().trim().min(1)),
     }),
@@ -33,34 +20,14 @@ const responseSchema = z.object({
     answers: z.record(z.string(), z.object({ noul: z.number().min(0).max(1) })),
 });
 
-const escapeItem = (value: string) => value.replace(/[\\/,]/g, "\\$&");
-
-const maxSampleItems = 16;
-
-function sampleItems<T>(items: T[]): T[] {
-    if (items.length <= maxSampleItems) return items;
-
-    // Partial Fisher-Yates shuffle: uniformly sample without replacement.
-    const sample = [...items];
-    for (let i = 0; i < maxSampleItems; i++) {
-        const j = i + Math.floor(Math.random() * (sample.length - i));
-        [sample[i], sample[j]] = [sample[j], sample[i]];
-    }
-    return sample.slice(0, maxSampleItems);
-}
-
-export function createRoomTagRequest(
-    input: RoomTagContent,
-    master: RoomTagMaster,
-    instructions: string,
-) {
+export function createSearchRequest(query: string, master: RoomTagMaster, instructions: string) {
     if (!instructions.trim()) throw new Error("Missing tag creation prompt");
 
     // Opaque request-local IDs avoid collisions between category/tag names.
     // Preserve the master names for reconstruction of the nested JSON result.
     const entries = master
-        .flatMap(({ category, tags }) =>
-            [...new Set(tags)].map((tag) => ({ category, tag })),
+        .flatMap(({ category, tags, question_template }) =>
+            [...new Set(tags)].map((tag) => ({ category, tag, question: question_template.replaceAll("{{tag}}", () => tag) })),
         )
         .map((entry, index) => ({ ...entry, id: `q${index}` }));
 
@@ -70,21 +37,15 @@ export function createRoomTagRequest(
         model: "jev-latest",
         state: {
             instructions,
-            title: input.title,
-            explanation: input.explanation,
-            items: sampleItems(input.items)
-                .map(
-                    ({ prompt, answer }) =>
-                        `${escapeItem(prompt)}/${escapeItem(answer)}`,
-                )
-                .join(","),
+            query,
+            task: "Evaluate the room the user is asking for. Give low scores to criteria the query does not request.",
         },
         questions: Object.fromEntries(
-            entries.map(({ id, category, tag }) => [
+            entries.map(({ id, question }) => [
                 id,
                 {
                     type: "noul" as const,
-                    instructions: `Does ${escapeItem(category)}/${escapeItem(tag)} apply?`,
+                    instructions: question,
                 },
             ]),
         ),
@@ -95,7 +56,7 @@ export function createRoomTagRequest(
 
 export function parseRoomTagScores(
     value: unknown,
-    entries: ReturnType<typeof createRoomTagRequest>["entries"],
+    entries: ReturnType<typeof createSearchRequest>["entries"],
 ): RoomTagScores {
     const { answers } = responseSchema.parse(value);
     if (Object.keys(answers).length !== entries.length) {
@@ -120,4 +81,20 @@ export function parseRoomTagScores(
             Object.fromEntries(tags),
         ]),
     );
+}
+
+export function matchScore(query: RoomTagScores, room: RoomTagScores, weights: Record<string, number> = {}) {
+    const clean = (value: number) => Math.max(0, value - 15) / 84;
+    let score = 0;
+    for (const [category, tags] of Object.entries(query)) {
+        const entries = Object.entries(tags);
+        const sum = entries.reduce((total, [, value]) => total + clean(value), 0);
+        if (sum < 0.3) continue;
+        let overlap = 0;
+        for (const [tag, value] of entries) {
+            overlap += (clean(value) / sum) * clean(room[category]?.[tag] ?? 0);
+        }
+        score += (weights[category] ?? 1) * Math.log(overlap + 0.01);
+    }
+    return score;
 }
