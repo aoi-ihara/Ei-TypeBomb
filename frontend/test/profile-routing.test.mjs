@@ -420,6 +420,7 @@ test("room details return to the actual profile or feed without adding history",
     const browser = await chromium.launch();
     try {
         const page = await browser.newPage();
+        await page.emulateMedia({ colorScheme: "dark" });
         const profile = "/@test_user.name";
         const roomPath = profile + "/study-room";
         await get(roomPath);
@@ -440,14 +441,34 @@ test("room details return to the actual profile or feed without adding history",
                 await expect(page.locator("[data-room-navigation-overlay]")).toHaveCount(0);
                 await page.evaluate(() => {
                     const observer = new MutationObserver(() => {
-                        if (!document.querySelector('[data-room-navigation-overlay="morph"]')) return;
-                        document.documentElement.dataset.testProfileReturnMorph = "true";
+                        const overlay = document.querySelector('[data-room-navigation-overlay="morph"]');
+                        if (!overlay) return;
+                        const backdrop = overlay.firstElementChild;
+                        const rect = backdrop.getBoundingClientRect();
+                        const screen = overlay.getBoundingClientRect();
+                        const fillsViewport =
+                            rect.top === screen.top && rect.bottom === screen.bottom &&
+                            rect.left === screen.left && rect.right === screen.right &&
+                            getComputedStyle(backdrop).backgroundColor === getComputedStyle(document.body).backgroundColor;
+                        const chrome = document.querySelectorAll(
+                            "[data-site-frame] > [data-navigation-header], [data-site-frame] [data-sidebar-navigation]",
+                        );
+                        const overlayZ = Number(getComputedStyle(overlay).zIndex);
+                        const chromeAboveFade = chrome.length === 2 && [...chrome].every((element) => {
+                            const style = getComputedStyle(element);
+                            return Number(style.zIndex) > overlayZ && style.opacity === "1";
+                        }) && !overlay.querySelector("[data-navigation-header], [data-sidebar-navigation]");
+                        document.documentElement.dataset.testProfileReturnMorph = JSON.stringify({
+                            fillsViewport, chromeAboveFade,
+                        });
                         observer.disconnect();
                     });
                     observer.observe(document.body, { childList: true });
                 });
                 await author.click();
-                await expect(page.locator("html")).toHaveAttribute("data-test-profile-return-morph", "true");
+                await expect(page.locator("html")).toHaveAttribute("data-test-profile-return-morph", JSON.stringify({
+                    fillsViewport: true, chromeAboveFade: true,
+                }));
             } else {
                 await back.click();
             }

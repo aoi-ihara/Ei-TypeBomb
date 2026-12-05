@@ -10,8 +10,16 @@ import {
     type ReactNode,
 } from "react";
 import "./navigation.css";
-import { slideFrames, getSlideMotion, prefersReducedMotion } from "./slide-motion";
-import { animateSlideEntrance, beginNativeSlideCursor, endNativeSlideCursor } from "./slide-cursor";
+import {
+    slideFrames,
+    getSlideMotion,
+    prefersReducedMotion,
+} from "./slide-motion";
+import {
+    animateSlideEntrance,
+    beginNativeSlideCursor,
+    endNativeSlideCursor,
+} from "./slide-cursor";
 import RoomNavigation, { useRoomNavigation } from "./RoomNavigation";
 
 export type NavigationDirection = "push" | "pop";
@@ -41,12 +49,16 @@ const NavigationContext = createContext<Navigate | null>(null);
 const RootNavigationContext = createContext<Navigate | null>(null);
 const EditorBackContext = createContext<(() => void) | null>(null);
 
-export function useEditorBack() { return useContext(EditorBackContext); }
+export function useEditorBack() {
+    return useContext(EditorBackContext);
+}
 const normalize = (path: string) => path.replace(/\/+$/, "") || "/";
 
 // Measure the responsive Shell content, not the full clipping viewport.
 function navigationWidth(viewport: HTMLElement) {
-    const shell = viewport.querySelector<HTMLElement>("[data-navigation-shell-width]");
+    const shell = viewport.querySelector<HTMLElement>(
+        "[data-navigation-shell-width]",
+    );
     return shell?.offsetWidth || viewport.clientWidth;
 }
 
@@ -63,7 +75,7 @@ function releaseDocumentTransition(request: Request) {
 export function useNavigation(scope: "local" | "root" = "local") {
     const local = useContext(NavigationContext);
     const root = useContext(RootNavigationContext);
-    return scope === "root" ? root : local ?? root;
+    return scope === "root" ? root : (local ?? root);
 }
 
 function stop(request: Request, skip = false) {
@@ -72,7 +84,15 @@ function stop(request: Request, skip = false) {
     request.complete?.();
 }
 
-export default function Navigation({ children, root = false, roomBrowse = false }: { children: ReactNode; root?: boolean; roomBrowse?: boolean }) {
+export default function Navigation({
+    children,
+    root = false,
+    roomBrowse = false,
+}: {
+    children: ReactNode;
+    root?: boolean;
+    roomBrowse?: boolean;
+}) {
     const router = useRouter();
     const pathname = usePathname();
     const viewport = useRef<HTMLDivElement>(null);
@@ -101,11 +121,15 @@ export default function Navigation({ children, root = false, roomBrowse = false 
         // Ordinary sidebar links and browser history are not explicit push/pop.
         function onSidebarClick(event: MouseEvent) {
             if (
-                event.button === 0 && !event.metaKey && !event.ctrlKey &&
-                !event.shiftKey && !event.altKey &&
+                event.button === 0 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey &&
                 event.target instanceof Element &&
                 event.target.closest("[data-sidebar-navigation] a")
-            ) cancel();
+            )
+                cancel();
         }
         function onPopState() {
             cancel();
@@ -130,22 +154,30 @@ export default function Navigation({ children, root = false, roomBrowse = false 
         const matches = normalize(pathname) === request.target;
         const width = viewport.current ? navigationWidth(viewport.current) : 0;
         if (matches && request.transition && width > 0) {
-            document.documentElement.style.setProperty("--etb-navigation-new-width", `${width}px`);
+            document.documentElement.style.setProperty(
+                "--etb-navigation-new-width",
+                `${width}px`,
+            );
         }
         if (matches && request.transition) beginNativeSlideCursor();
         stop(request, !matches);
-        if (request.transition || !matches ||
-            prefersReducedMotion()) return;
+        if (request.transition || !matches || prefersReducedMotion()) return;
 
         // Older browsers still get a directional entrance without snapshots.
         if (!width) return;
         animation.current?.cancel();
         const { timing, offset } = getSlideMotion();
-        animation.current = content.current ? animateSlideEntrance(
-            content.current,
-            slideFrames(request.direction === "push" ? "push-in" : "under-in", width, offset),
-            timing,
-        ) : null;
+        animation.current = content.current
+            ? animateSlideEntrance(
+                  content.current,
+                  slideFrames(
+                      request.direction === "push" ? "push-in" : "under-in",
+                      width,
+                      offset,
+                  ),
+                  timing,
+              )
+            : null;
     }, [pathname]);
 
     const navigate: Navigate = (href, direction, preventDefault, options) => {
@@ -160,8 +192,11 @@ export default function Navigation({ children, root = false, roomBrowse = false 
         if (!node || prefersReducedMotion() || options) return;
         const url = new URL(href, window.location.href);
         const target = normalize(url.pathname);
-        if (url.origin !== window.location.origin ||
-            target === normalize(window.location.pathname)) return;
+        if (
+            url.origin !== window.location.origin ||
+            target === normalize(window.location.pathname)
+        )
+            return;
         const request: Request = { target, direction };
         pending.current = request;
 
@@ -173,8 +208,14 @@ export default function Navigation({ children, root = false, roomBrowse = false 
             const root = document.documentElement;
             const width = navigationWidth(node);
             if (width > 0) {
-                root.style.setProperty("--etb-navigation-old-width", `${width}px`);
-                root.style.setProperty("--etb-navigation-new-width", `${width}px`);
+                root.style.setProperty(
+                    "--etb-navigation-old-width",
+                    `${width}px`,
+                );
+                root.style.setProperty(
+                    "--etb-navigation-new-width",
+                    `${width}px`,
+                );
             }
             node.style.viewTransitionName = "etb-navigation-content";
             root.dataset.etbNavigation = direction;
@@ -186,7 +227,8 @@ export default function Navigation({ children, root = false, roomBrowse = false 
                         request.complete = resolve;
                         // Do not freeze the old screen during a slow server response.
                         request.timer = setTimeout(() => {
-                            if (pending.current === request) pending.current = null;
+                            if (pending.current === request)
+                                pending.current = null;
                             stop(request, true);
                         }, 500);
                     });
@@ -206,7 +248,7 @@ export default function Navigation({ children, root = false, roomBrowse = false 
                 return;
             } catch {
                 active.current = null;
-                    releaseDocumentTransition(request);
+                releaseDocumentTransition(request);
                 node.style.viewTransitionName = "";
             }
         }
@@ -227,10 +269,22 @@ export default function Navigation({ children, root = false, roomBrowse = false 
             >
                 <div ref={content} className={root ? "h-full" : undefined}>
                     {root ? (
-                        <RoomNavigation ref={roomRoot} pathname={pathname} viewport={viewport} push={router.push} back={router.back}>
-                            <EditorBackContext.Provider value={() => roomRoot.current?.editorBack()}>{children}</EditorBackContext.Provider>
+                        <RoomNavigation
+                            ref={roomRoot}
+                            pathname={pathname}
+                            viewport={viewport}
+                            push={router.push}
+                            back={router.back}
+                        >
+                            <EditorBackContext.Provider
+                                value={() => roomRoot.current?.editorBack()}
+                            >
+                                {children}
+                            </EditorBackContext.Provider>
                         </RoomNavigation>
-                    ) : children}
+                    ) : (
+                        children
+                    )}
                 </div>
             </div>
         </Context.Provider>

@@ -426,7 +426,7 @@ test("page morph crops both outgoing and incoming layers without changing page l
     assert.match(morph, /let target = intersectMorphRect\(fullTarget, screenRect\(\)\)/);
     assert.match(morph, /clipToVisible\(destination, fullTarget, target\)/);
     assert.match(morph, /const visible = intersectMorphRect\(next, screenRect\(\)\)/);
-    assert.match(morph, /const properties = \[[^\]]*"clip-path"\]/);
+    assert.match(morph, /const properties = \[[^\]]*"clip-path"\s*,?\s*\]/);
 });
 
 

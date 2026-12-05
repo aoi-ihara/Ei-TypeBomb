@@ -72,43 +72,75 @@ function ViewerActions() {
         );
     }
     if (status === "error") {
-        return <Button variant="text" onClick={viewer.retry}>再読み込み</Button>;
+        return (
+            <Button variant="text" onClick={viewer.retry}>
+                再読み込み
+            </Button>
+        );
     }
     if (!currentUser) {
-        return <Button variant="text" onClick={() => navigate(getSignInUrl())}>サインイン</Button>;
+        return (
+            <Button variant="text" onClick={() => navigate(getSignInUrl())}>
+                サインイン
+            </Button>
+        );
     }
     return (
         <Menu
             name="ユーザーアクション"
-            button={<Button variant="text" iconName="circleUserRound">ユーザー</Button>}
+            button={
+                <Button variant="text" iconName="circleUserRound">
+                    ユーザー
+                </Button>
+            }
             items={[
-                { label: "ユーザー設定", icon: "userRoundCog", onClick: () => navigate("/account") },
-                { label: "サインアウト", icon: "logOut", onClick: handleSignOut },
+                {
+                    label: "ユーザー設定",
+                    icon: "userRoundCog",
+                    onClick: () => navigate("/account"),
+                },
+                {
+                    label: "サインアウト",
+                    icon: "logOut",
+                    onClick: handleSignOut,
+                },
             ]}
         />
     );
 }
 
-export default function RoomBrowser({ children, feed, signedIn }: {
+export default function RoomBrowser({
+    children,
+    feed,
+    signedIn,
+}: {
     children: ReactNode;
     feed?: boolean;
     signedIn?: boolean;
 }) {
     const { snapshot, enterBrowse } = useRoomListViewer();
     useLayoutEffect(enterBrowse, [enterBrowse]);
-    const hasViewer = snapshot.status === "idle" ? signedIn : Boolean(snapshot.currentUser);
+    const hasViewer =
+        snapshot.status === "idle" ? signedIn : Boolean(snapshot.currentUser);
     const username = snapshot.currentUser?.username;
     const items = useMemo(() => {
         if (!hasViewer) return publicItems;
-        if (typeof username !== "string" || !isUsername(username)) return signedInItems;
+        if (typeof username !== "string" || !isUsername(username))
+            return signedInItems;
         return signedInItems.map((item) =>
-            item.href === "/mine" ? { ...item, href: getProfilePath(username) } : item,
+            item.href === "/mine"
+                ? { ...item, href: getProfilePath(username) }
+                : item,
         );
     }, [hasViewer, username]);
 
     return (
         <>
-            {feed && <HeaderActions><ViewerActions /></HeaderActions>}
+            {feed && (
+                <HeaderActions>
+                    <ViewerActions />
+                </HeaderActions>
+            )}
             <Sidebar items={items} sticky exactMatch>
                 <Navigation roomBrowse>{children}</Navigation>
             </Sidebar>
