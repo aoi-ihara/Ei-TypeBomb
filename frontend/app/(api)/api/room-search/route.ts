@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import { createHmac, randomUUID } from "node:crypto";
 import { getUser } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/db/server";
-import { getTagCreationPrompt } from "@/lib/room/tag-creation-prompt";
+import { getRoomSearchPrompts } from "@/lib/room/search-prompts";
 import { canAccessBeta } from "@/lib/beta-access";
 import {
     createSearchRequest,
@@ -63,7 +63,7 @@ function safeErrorDetails(cause: unknown) {
         details.kind = names.includes(cause.name) ? cause.name : "Error";
         if (cause.message === "Missing PostHog prompt credentials")
             details.reason = "missing_prompt_credentials";
-        if (cause.message === "Invalid tag creation prompt")
+        if (cause.message === "Invalid room search prompts")
             details.reason = "invalid_managed_prompt";
         if (cause.message === "Unexpected Jev answer count")
             details.reason = "unexpected_answer_count";
@@ -172,7 +172,7 @@ export async function POST(request: Request) {
                 .from("ei_typebomb_tags")
                 .select("category,tags,question_template,weight")
                 .order("category"),
-            getTagCreationPrompt(),
+            getRoomSearchPrompts(),
         ]);
         if (masterResult.status === "rejected") {
             return diagnosticFail(

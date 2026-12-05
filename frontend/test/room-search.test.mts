@@ -5,7 +5,9 @@ import { createSearchRequest, matchScore, parseRoomTagScores } from "../lib/room
 test("search maps Jev answers by question ID and rounds onto the room scale", () => {
     const { request, entries } = createSearchRequest("化学", [{
         category: "subject", weight: 1, tags: ["chemistry", "physics"], question_template: "Teach {{tag}}?",
-    }], "managed instructions");
+    }], { instructions: "classification instructions", task: "managed search instructions" });
+    assert.equal(request.state.task, "managed search instructions");
+    assert.equal(request.state.instructions, "classification instructions");
     assert.equal(request.state.query, "化学");
     assert.equal(request.questions.q0.instructions, "Teach chemistry?");
     assert.deepEqual(parseRoomTagScores({ answers: { q1: { noul: 0 }, q0: { noul: 0.5 } } }, entries),
