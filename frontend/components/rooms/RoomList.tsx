@@ -24,6 +24,7 @@ import { getEditableRoomIds, selectRoomsForView } from "@/lib/room/list-view";
 import { useRoomListViewer, type FeedCurrentUser } from "@/components/rooms/RoomListViewerProvider";
 import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 import type { RoomListSelection } from "@/lib/room/list-return";
+import { createExamSearchScorer } from "@/lib/room/exam-search";
 
 const EMPTY_SAVED_ROOM_IDS: string[] = [];
 
@@ -246,6 +247,14 @@ function RoomListContent({
         const query = (semanticSearch ? fallbackQuery : deferredKeyword)
             .trim()
             .toLowerCase();
+
+        const examScore = semanticSearch ? createExamSearchScorer(query) : null;
+        if (examScore) {
+            return roomsInView.map(room => ({ room, ...examScore(room) }))
+                .filter(({ priority, keyword }) => priority > 0 || keyword > 0)
+                .sort((a, b) => b.priority - a.priority || b.keyword - a.keyword)
+                .map(({ room }) => room);
+        }
 
         return roomsInView.filter((room) => {
             if (!query) return true;
