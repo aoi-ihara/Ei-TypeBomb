@@ -1,0 +1,31 @@
+name: Database CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  database-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-supabase
+      - name: Rebuild an empty Supabase database
+        run: |
+          supabase start
+          supabase db reset
+      - name: Lint database functions
+        run: supabase db lint --fail-on error
+      - name: Verify SQL and RLS
+        run: bash supabase/test-local.sh
+      - name: Verify the schema fingerprint
+        run: supabase db query --read-only --file supabase/schema-fingerprint.sql --output-format json > /dev/null
+      - name: Stop the local stack
+        if: always()
+        run: supabase stop
