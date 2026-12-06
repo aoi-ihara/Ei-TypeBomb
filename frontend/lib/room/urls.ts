@@ -1,5 +1,5 @@
 // Match the username CHECK constraint on ei_typebomb_user_profiles.
-export const USERNAME_PATTERN = "[a-z0-9][a-z0-9_.]{1,30}[a-z0-9]";
+export const USERNAME_PATTERN = "[a-z0-9][a-z0-9_.-]{1,30}[a-z0-9]";
 const usernamePattern = new RegExp(`^${USERNAME_PATTERN}$`);
 export const isUsername = (username: string) => usernamePattern.test(username);
 
