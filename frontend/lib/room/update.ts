@@ -170,13 +170,12 @@ export const updateRoomFromId = async (
         }
     }
     const { data, error: updateError } = await supabase
-        .from("rooms")
-        .update(updateData)
-        .eq("id", room.id)
-        .eq("user_id", userId)
-        .eq("edit_version", expectedEditVersion)
-        .select("id, edit_version")
-        .maybeSingle();
+        .rpc("write_room", {
+            p_room_id: room.id,
+            p_user_id: userId,
+            p_expected_version: expectedEditVersion,
+            p_patch: updateData,
+        });
 
     if (restrictsAccess && (updateError || !data)) {
         // The DB update did not commit; release the temporary cache fence.

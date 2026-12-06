@@ -25,7 +25,6 @@ export const createNewRoom = async () => {
         .insert({
             id: uuid,
             user_id: userId,
-            items: [],
             visibility: "unlisted",
         })
         .select("id, link")
