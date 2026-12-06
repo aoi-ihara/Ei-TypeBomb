@@ -21,14 +21,22 @@ function load(file, dependencies, globals = {}) {
     return exports;
 }
 
+const roomColumns = load("../backend/shared/room.ts", {});
+
 function editor({ user = "owner", owner = "owner", version = 3, busy = false,
     race = false, lookupError = false } = {}) {
     const calls = [], writes = [], telemetry = [];
     let filters = {}, writing = false;
-    const db = { from() {
+    const db = { from(table) {
+        assert.equal(table, "rooms");
         filters = {}; writing = false;
         const query = {
-            select() { return query; },
+            select(columns) {
+                if (!writing && columns.includes("items")) {
+                    assert.ok(columns.includes("items:room_item_data"));
+                }
+                return query;
+            },
             eq(key, value) { filters[key] = value; return query; },
             update(data) { writing = true; writes.push({ ...data }); return query; },
             async maybeSingle() {
@@ -46,6 +54,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         return query;
     } };
     const prepared = load("lib/room/prepare-update.ts", {
+        "../../../backend/shared/room": roomColumns,
         "./readings": { prepareItemReadings: async (items) => items },
     });
     const validators = load("lib/auth/validator.ts", {
@@ -80,6 +89,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         "../auth/validator": validators,
     });
     const route = load("app/(api)/api/mcp/route.ts", {
+        "../../../../../backend/shared/room": roomColumns,
         "@posthog/mcp": { PostHogMCP: class extends require("@posthog/mcp").PostHogMCP {
             captureToolCall(event) { telemetry.push(event); }
             captureToolsList() {}

@@ -64,8 +64,10 @@ test("shared event validation accepts recommendations and bounds hint lengths", 
 });
 
 test("room projection contains the same columns as the runtime-neutral row", () => {
+    const projection = ROOM_SELECT_COLUMNS.split(",").map((column) => column.trim());
     for (const column of ["id", "title", "user_id", "explanation", "max_players",
-        "bomb_count", "game_duration", "password", "created_at", "updated_at", "items"]) {
-        assert.ok(ROOM_SELECT_COLUMNS.split(",").map(x => x.trim()).includes(column));
+        "bomb_count", "game_duration", "password", "created_at", "updated_at"]) {
+        assert.ok(projection.includes(column));
     }
+    assert.ok(projection.includes("items:room_item_data"));
 });

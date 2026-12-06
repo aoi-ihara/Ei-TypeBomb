@@ -38,7 +38,7 @@ export const getRoomFromId = async (id: string, jwtToken: string) => {
         const startedAt = performance.now();
 
         const { data, error, status } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(ROOM_SELECT_COLUMNS)
             .eq("id", id)
             .maybeSingle();

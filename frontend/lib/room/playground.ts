@@ -1,5 +1,6 @@
 "use server";
 
+import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import { cookies } from "next/headers";
 import { importJWK, jwtVerify, type JWK } from "jose";
 import isUUID from "validator/es/lib/isUUID";
@@ -46,7 +47,7 @@ export const getPlaygroundRoomRoute = async (): Promise<Pick<
 
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, link, item_count")
         .eq("id", roomId)
         .maybeSingle();
@@ -70,9 +71,9 @@ export const getPlaygroundRoom = async (): Promise<Room | null> => {
 
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select(
-            "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, items, link, game_duration",
+            `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration`,
         )
         .eq("id", roomId)
         .maybeSingle();

@@ -1,5 +1,6 @@
 "use server";
 
+import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import { cache } from "react";
 import { after } from "next/server";
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
@@ -48,7 +49,7 @@ export const getRoomRouteFromLink = async (link: string) => {
 
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, link")
         .eq("link", link)
         .maybeSingle();
@@ -68,7 +69,7 @@ export const getRoomRouteFromLink = async (link: string) => {
     if (!isUUID(link, 4)) return null;
 
     const { data: legacyRoom, error: legacyError } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, link")
         .eq("id", link)
         .maybeSingle();
@@ -86,7 +87,7 @@ export const getRoomRouteFromLink = async (link: string) => {
 };
 
 const ROOM_PAGE_COLUMNS =
-    "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, items, link, game_duration, visibility";
+    `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
 
 // Public and unlisted contents may be cached; private rows are always
 // resolved directly from Supabase before applying request-specific auth.
@@ -123,7 +124,7 @@ const getCachedRoomPageDataFromLink = cache(
         if (!data) {
             const supabase = await createAdminClient();
             const { data: byLink, error } = await supabase
-                .from("ei_typebomb_rooms")
+                .from("rooms")
                 .select(ROOM_PAGE_COLUMNS)
                 .eq("link", link)
                 .maybeSingle();
@@ -136,7 +137,7 @@ const getCachedRoomPageDataFromLink = cache(
             data = byLink as RoomPageRow | null;
             if (!data && isUUID(link, 4)) {
                 const { data: legacyRoom, error: legacyError } = await supabase
-                    .from("ei_typebomb_rooms")
+                    .from("rooms")
                     .select(ROOM_PAGE_COLUMNS)
                     .eq("id", link)
                     .maybeSingle();
@@ -224,7 +225,7 @@ export const getRoomMetadataFromLink = async (link: string) => {
 export const getRoomFromLink = async (link: string) => {
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id")
         .eq("link", link)
         .maybeSingle();
@@ -242,7 +243,7 @@ export const getRoomStatusFromId = async (id: string) => {
 
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, visibility")
         .eq("id", id)
         .maybeSingle();
@@ -375,9 +376,9 @@ export const getRoomSummaryFromId = async (id: string) => {
     const supabase = await createAdminClient();
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(
-                "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, items, link, game_duration, visibility",
+                `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`,
             )
             .eq("id", id)
             .maybeSingle(),
@@ -427,8 +428,8 @@ export const getRoomPlayInfoFromId = async (id: string) => {
     const supabase = await createAdminClient();
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
-            .select("id, title, user_id, explanation, visibility, items, link")
+            .from("rooms")
+            .select(`id, title, user_id, explanation, visibility, ${ROOM_ITEMS_SELECT}, link`)
             .eq("id", id)
             .maybeSingle(),
         getUser(),
@@ -474,7 +475,7 @@ export const getRoomMetadataFromId = async (id: string) => {
     const supabase = await createAdminClient();
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select("title, explanation, visibility, user_id")
             .eq("id", id)
             .maybeSingle(),
@@ -510,9 +511,9 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
 
     const supabase = await createAdminClient();
     const fields =
-        "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, items, link, game_duration, visibility";
+        `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
     const byLink = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select(fields)
         .eq("link", link)
         .eq("user_id", userId)
@@ -526,7 +527,7 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
     let data = byLink.data;
     if (!data && isUUID(link, 4)) {
         const legacy = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(fields)
             .eq("id", link)
             .eq("user_id", userId)
@@ -567,9 +568,9 @@ export const getRoomFromId = async (id: string) => {
 
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(
-                "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, items, link, game_duration, visibility",
+                `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`,
             )
             .eq("id", id)
             .maybeSingle(),

@@ -1,3 +1,4 @@
+import { ROOM_ITEMS_SELECT } from "../../../../../backend/shared/room";
 import { PostHogMCP } from "@posthog/mcp";
 import { getMcpPresentation } from "@/lib/mcp/descriptions";
 import {
@@ -65,7 +66,11 @@ async function flushAnalytics() {
 
 const MAX_BODY_BYTES = 32 * 1024;
 const ROOM_FIELDS =
-    "id, link, title, explanation, max_players, bomb_count, game_duration, visibility, items, password, created_at, updated_at, edit_version";
+    "id, link, title, explanation, max_players, bomb_count, game_duration, visibility, password, created_at, updated_at, edit_version";
+const ROOM_READ_FIELDS = `${ROOM_FIELDS}, ${ROOM_ITEMS_SELECT}`;
+// RETURNING uses the submitted JSON. The room trigger synchronizes item rows
+// before the write commits.
+const ROOM_WRITE_FIELDS = `${ROOM_FIELDS}, items`;
 
 type JsonRpcId = string | number;
 type JsonRecord = Record<string, unknown>;
@@ -512,9 +517,9 @@ async function callTool(
 
         insert.items = await prepareItemReadings(insert.items as Item[]);
         const { data, error: insertError } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .insert(insert)
-            .select(ROOM_FIELDS)
+            .select(ROOM_WRITE_FIELDS)
             .single();
 
         if (insertError || !data) {
@@ -555,8 +560,8 @@ async function callTool(
 
         if (isUuid) {
             const { data, error } = await supabase
-                .from("ei_typebomb_rooms")
-                .select(ROOM_FIELDS)
+                .from("rooms")
+                .select(ROOM_READ_FIELDS)
                 .eq("user_id", userId)
                 .eq("id", identifier)
                 .maybeSingle();
@@ -573,8 +578,8 @@ async function callTool(
 
         if (!room) {
             const { data, error } = await supabase
-                .from("ei_typebomb_rooms")
-                .select(ROOM_FIELDS)
+                .from("rooms")
+                .select(ROOM_READ_FIELDS)
                 .eq("user_id", userId)
                 .eq("link", identifier)
                 .maybeSingle();
@@ -651,12 +656,12 @@ async function callTool(
         }
 
         const { data, error: updateError } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .update(patch)
             .eq("edit_version", prepared.editVersion)
             .eq("id", roomId)
             .eq("user_id", userId)
-            .select(ROOM_FIELDS)
+            .select(ROOM_WRITE_FIELDS)
             .maybeSingle();
 
         if (restrictsAccess && (updateError || !data))

@@ -19,7 +19,7 @@ export async function loadRoom(
         throw new Error("Supabase environment variables are missing");
     }
     const url = new URL(
-        "/rest/v1/ei_typebomb_rooms",
+        "/rest/v1/rooms",
         env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/$/, "") + "/",
     );
     url.searchParams.set("id", "eq." + id);

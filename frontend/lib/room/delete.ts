@@ -17,7 +17,7 @@ export const deleteRoom = async (roomId: string) => {
 
     // Fence previously public/unlisted content before deleting its source.
     const { data: existing, error: lookupError } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, link, visibility, edit_version")
         .eq("id", roomId)
         .eq("user_id", userId)
@@ -35,7 +35,7 @@ export const deleteRoom = async (roomId: string) => {
     }
 
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .delete()
         .eq("id", roomId)
         .eq("user_id", userId)

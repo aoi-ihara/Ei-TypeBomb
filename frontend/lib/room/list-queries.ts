@@ -14,7 +14,7 @@ export const getOwnedRoomsForUser = async (
 ): Promise<Room[] | null> => {
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select(
             "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, item_count, link, game_duration, visibility",
         )
@@ -50,7 +50,7 @@ export const getSavedRoomIdsForUser = async (
 ): Promise<string[] | null> => {
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_saved_rooms")
+        .from("saved_rooms")
         .select("room_id")
         .eq("user_id", userId);
 
@@ -69,7 +69,7 @@ export const getOwnedRoomIdsForUser = async (
 ): Promise<Room[] | null> => {
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id")
         .eq("user_id", userId);
 
