@@ -27,7 +27,17 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
     race = false, lookupError = false } = {}) {
     const calls = [], writes = [], telemetry = [];
     let filters = {}, writing = false;
-    const db = { from(table) {
+    const db = {
+        async rpc(name, args) {
+            assert.equal(name, "write_room");
+            assert.equal(args.p_user_id, "owner");
+            if (args.p_expected_version !== null) assert.equal(args.p_expected_version, 3);
+            assert.ok(args.p_patch.items instanceof Array || Array.isArray(args.p_patch.items));
+            writes.push({ ...args.p_patch });
+            calls.push("write");
+            return { data: race ? null : { id: "room", edit_version: 4, link: args.p_patch.link ?? "custom-room" } };
+        },
+        from(table) {
         assert.equal(table, "rooms");
         filters = {}; writing = false;
         const query = {

@@ -8,8 +8,8 @@ export async function backfill(db: pg.Client, dryRun: boolean, pageSize = 100) {
     const stats = { scanned: 0, changed: 0, written: 0, conflicts: 0, failed: 0 };
     let cursor: string | null = null;
     for (;;) {
-        const { rows }: { rows: { id: string; items: Item[]; edit_version: string }[] } =
-            await db.query(`SELECT id, public.room_item_data(r) AS items, edit_version FROM public.rooms r
+        const { rows }: { rows: { id: string; user_id: string; items: Item[]; edit_version: string }[] } =
+            await db.query(`SELECT id, user_id, public.room_item_data(r) AS items, edit_version FROM public.rooms r
                 WHERE ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2`, [cursor, pageSize]);
         if (!rows.length) break;
         for (const room of rows) {
@@ -21,9 +21,9 @@ export async function backfill(db: pg.Client, dryRun: boolean, pageSize = 100) {
                 if (isDeepStrictEqual(items, room.items)) continue;
                 stats.changed++;
                 if (dryRun) continue;
-                const result = await db.query(`UPDATE public.rooms SET items = $1::jsonb
-                    WHERE id = $2 AND edit_version = $3`, [JSON.stringify(items), room.id, room.edit_version]);
-                if (result.rowCount) stats.written++;
+                const result = await db.query(`SELECT public.write_room($1, $2, $3, jsonb_build_object('items', $4::jsonb)) AS room`,
+                    [room.id, room.user_id, room.edit_version, JSON.stringify(items)]);
+                if (result.rows[0]?.room) stats.written++;
                 else {
                     stats.conflicts++;
                     console.warn("version conflict", room.id);

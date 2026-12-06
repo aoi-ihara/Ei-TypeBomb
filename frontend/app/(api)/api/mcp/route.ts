@@ -72,9 +72,6 @@ const MAX_BODY_BYTES = 32 * 1024;
 const ROOM_FIELDS =
     "id, link, title, explanation, max_players, bomb_count, game_duration, visibility, password, created_at, updated_at, edit_version";
 const ROOM_READ_FIELDS = `${ROOM_FIELDS}, ${ROOM_ITEMS_SELECT}`;
-// RETURNING uses the submitted JSON. The room trigger synchronizes item rows
-// before the write commits.
-const ROOM_WRITE_FIELDS = `${ROOM_FIELDS}, items`;
 
 type JsonRpcId = string | number;
 type JsonRecord = Record<string, unknown>;
@@ -513,8 +510,6 @@ async function callTool(
 
         const id = crypto.randomUUID();
         const insert: JsonRecord = {
-            id,
-            user_id: userId,
             items: [],
             visibility: "unlisted",
             ...patch,
@@ -535,10 +530,12 @@ async function callTool(
 
         insert.items = await prepareItemReadings(insert.items as Item[]);
         const { data, error: insertError } = await supabase
-            .from("rooms")
-            .insert(insert)
-            .select(ROOM_WRITE_FIELDS)
-            .single();
+            .rpc("write_room", {
+                p_room_id: id,
+                p_user_id: userId,
+                p_expected_version: null,
+                p_patch: insert,
+            });
 
         if (insertError || !data) {
             console.error("MCP room creation failed", insertError?.code);
@@ -678,13 +675,12 @@ async function callTool(
         }
 
         const { data, error: updateError } = await supabase
-            .from("rooms")
-            .update(patch)
-            .eq("edit_version", prepared.editVersion)
-            .eq("id", roomId)
-            .eq("user_id", userId)
-            .select(ROOM_WRITE_FIELDS)
-            .maybeSingle();
+            .rpc("write_room", {
+                p_room_id: roomId,
+                p_user_id: userId,
+                p_expected_version: prepared.editVersion,
+                p_patch: patch,
+            });
 
         if (restrictsAccess && (updateError || !data))
             await releaseRoomDataCache(privacyFence, roomId, prepared.previousLink, patch.link as string | undefined);
