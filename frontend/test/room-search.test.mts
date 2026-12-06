@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createKeywordScorer, createSearchRequest, rankRoomMatches, matchScore, parseRoomTagScores } from "../lib/room/search";
+import { createExamSearchScorer } from "../lib/room/exam-search";
 
 test("search maps Jev answers by question ID and rounds onto the room scale", () => {
     const { request, entries } = createSearchRequest("化学", [{
@@ -45,4 +46,31 @@ test("hybrid ranking combines normalized Jev and keyword scores across all rooms
     assert.deepEqual(rankRoomMatches(rooms), ["name", "both", "semantic"]);
     assert.deepEqual(rankRoomMatches(rooms.map(room => ({ ...room, semantic: 0 }))),
         ["name", "both", "semantic"]);
+});
+
+test("検定対策英単語 prioritizes exam preparation over ordinary vocabulary", () => {
+    const score = createExamSearchScorer("検定対策英単語");
+    assert.ok(score);
+    const ordinary = score({ title: "英単語 Lesson 5", explanation: "学校の単語テスト" });
+    const preparation = score({ title: "英検準1級 頻出英単語", explanation: null });
+    assert.deepEqual(rankRoomMatches([
+        { id: "ordinary", semantic: 0, ...ordinary },
+        { id: "exam", semantic: -1, ...preparation },
+    ]), ["exam", "ordinary"]);
+    assert.equal(createExamSearchScorer("英単語"), null);
+    assert.equal(createExamSearchScorer("仮説検定"), null);
+});
+
+test("same exam and grade rank first across aliases and full-width digits", () => {
+    const score = createExamSearchScorer("英検 準１級 単語");
+    assert.ok(score);
+    const candidates = [
+        { id: "other-exam", title: "漢検準1級 単語", explanation: null, semantic: 0 },
+        { id: "wrong-grade", title: "英検1級 単語", explanation: null, semantic: -1 },
+        { id: "unspecified", title: "英検対策 単語", explanation: null, semantic: -2 },
+        { id: "exact", title: "語彙の練習", explanation: "実用英語技能検定の準1級向け", semantic: -3 },
+    ];
+    const scores = candidates.map(room => ({ ...room, ...score(room) }));
+    assert.deepEqual(rankRoomMatches(scores), ["exact", "unspecified", "other-exam", "wrong-grade"]);
+    assert.deepEqual(scores.map(({ priority }) => priority), [0, 0, 1, 2]);
 });

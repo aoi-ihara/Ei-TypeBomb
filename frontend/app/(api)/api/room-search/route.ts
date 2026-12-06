@@ -4,6 +4,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { getUser } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/db/server";
 import { getRoomSearchPrompts } from "@/lib/room/search-prompts";
+import { createExamSearchScorer } from "@/lib/room/exam-search";
 import {
     createSearchRequest,
     parseRoomTagScores,
@@ -261,7 +262,8 @@ export async function POST(request: Request) {
         stage = "ROOM_FETCH_FAILED";
         const weights = Object.fromEntries(master.data.map(({ category, weight }) => [category, weight]));
         const keywordScore = createKeywordScorer(input.query);
-        const matches: { id: string; semantic: number; keyword: number }[] = [];
+        const examScore = createExamSearchScorer(input.query);
+        const matches: Parameters<typeof rankRoomMatches>[0] = [];
         const pageSize = 500;
         for (let offset = 0; ; offset += pageSize) {
             const { data, error } = await supabase.from("rooms")
@@ -270,10 +272,13 @@ export async function POST(request: Request) {
             if (error) throw error;
             for (const room of data) {
                 const scores = roomTagScoresSchema.safeParse(room.tags);
+                const keywordMatch = examScore?.(room) ?? {
+                    keyword: keywordScore([room.id, room.link, room.title, room.explanation]),
+                };
                 matches.push({
                     id: room.id,
                     semantic: matchScore(tags, scores.success ? scores.data : {}, weights),
-                    keyword: keywordScore([room.id, room.link, room.title, room.explanation]),
+                    ...keywordMatch,
                 });
             }
             if (data.length < pageSize) break;

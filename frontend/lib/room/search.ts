@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeSearchText } from "./exam-search";
 
 export const roomTagMasterSchema = z.array(
     z.object({
@@ -98,10 +99,6 @@ export function matchScore(query: RoomTagScores, room: RoomTagScores, weights: R
     return score;
 }
 
-function normalizeSearchText(value: string) {
-    return value.normalize("NFKC").toLowerCase().trim();
-}
-
 export function createKeywordScorer(query: string) {
     const terms = [...new Set(normalizeSearchText(query).split(/\s+/).filter(Boolean))];
     return (fields: (string | null)[]) => {
@@ -112,7 +109,7 @@ export function createKeywordScorer(query: string) {
     };
 }
 
-export function rankRoomMatches(rooms: { id: string; semantic: number; keyword: number }[]) {
+export function rankRoomMatches(rooms: { id: string; semantic: number; keyword: number; priority?: number }[]) {
     let min = Infinity;
     let max = -Infinity;
     for (const room of rooms) {
@@ -121,6 +118,6 @@ export function rankRoomMatches(rooms: { id: string; semantic: number; keyword: 
     }
     return rooms.map(room => {
         const semantic = max > min ? (room.semantic - min) / (max - min) : 0;
-        return { id: room.id, score: 0.4 * semantic + 0.6 * room.keyword };
-    }).sort((a, b) => b.score - a.score).map(room => room.id);
+        return { id: room.id, priority: room.priority ?? 0, score: 0.4 * semantic + 0.6 * room.keyword };
+    }).sort((a, b) => b.priority - a.priority || b.score - a.score).map(room => room.id);
 }
