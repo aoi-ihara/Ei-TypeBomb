@@ -10,7 +10,7 @@ import {
     romanSlotCount,
     advanceEditableKanaAt,
     editKanaCell,
-    typingKeyFromInput,
+    normalizeKanaKey,
     nextKanaCursor,
     shouldIgnoreNonSpaceAtSpace,
     shouldClearForTimedHint,
@@ -625,22 +625,22 @@ test("thi and the support combined kana in normal and editable input", () => {
     assert.deepEqual(type("ち", "ti"), { committed: "ち", composing: "" });
 });
 
-test("separate, batched and IME nasal inputs commit the same cell under hints", () => {
-    for (const events of [["n", "n"], ["nn"], ["ＮＮ"], ["ｎ", "ｎ"], ["ん"], ["n", "ん"]]) {
-        let composing = "";
-        let cells = ["", ""];
-        for (const value of events) {
-            const key = typingKeyFromInput(value, "ん");
-            assert.equal(shouldIgnoreIncorrectHintKey("んに", 0, composing, key, 2), false);
-            const edit = editKanaCell("んに", cells, 0, composing, key);
-            assert.equal(edit.accepted, true);
-            ({ cells, composing } = edit);
+test("roman and IME input advance the same reading across event boundaries", () => {
+    for (const events of [["k", "a", "n", "n", "i"], ["kanni"], ["ka", "ＮＮ", "i"], ["かんに"]]) {
+        let cells = ["", "", ""], cursor = 0, composing = "";
+        for (const event of events) {
+            for (const char of event) {
+                const key = normalizeKanaKey(char, "かんに"[cursor]);
+                assert.equal(shouldIgnoreIncorrectHintKey("かんに", cursor, composing, key, 3), false);
+                const edit = editKanaCell("かんに", cells, cursor, composing, key);
+                assert.equal(edit.accepted, true);
+                ({ cells, cursor, composing } = edit);
+            }
         }
-        assert.deepEqual(cells, ["ん", ""]);
-        assert.equal(composing, "n");
+        assert.equal(cells.join(""), "かんに");
+        assert.equal(composing, "");
     }
-    assert.equal(typingKeyFromInput("nn", "N"), "n");
     assert.deepEqual(decodeKanaProgress("ほんと", "ほnn"), { committed: "ほん", composing: "" });
-    assert.deepEqual(decodeKanaProgress("んに", "nn"), { committed: "ん", composing: "n" });
+    assert.deepEqual(decodeKanaProgress("きょう", "kyo"), { committed: "きょ", composing: "" });
     assert.deepEqual(decodeKanaProgress("Ann", "Ann"), { committed: "Ann", composing: "" });
 });
