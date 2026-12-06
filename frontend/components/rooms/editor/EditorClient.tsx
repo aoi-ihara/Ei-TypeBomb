@@ -35,6 +35,11 @@ import { validRoomUpdate } from "@/lib/room/partial-update";
 import { updateRoomFromId } from "@/lib/room/update";
 import { parseImportedWords, exportAnswerPairs } from "@/lib/room/importWords";
 import type { LegacyWord, Room, RoomVisibility, TypedRecallItem } from "@/type";
+import {
+    DISABLABLE_FORMATS,
+    orderedDisabledFormats,
+} from "../../../../backend/shared/study-formats";
+import Toggle from "@/components/ui/Toggle";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
 import { useRouter } from "next/navigation";
@@ -113,6 +118,9 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     const [bombCount, setBombCount] = useState<number | null>(
         initialRoom.bombCount ?? null,
     );
+    const [disabledFormats, setDisabledFormats] = useState(() =>
+        orderedDisabledFormats(initialRoom.disabledFormats),
+    );
     const [maxPlayers, setMaxPlayers] = useState<string>(
         initialRoom.maxPlayers?.toString() ?? "2",
     );
@@ -132,6 +140,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     const [importError, setImportError] = useState("");
     const [showImportInput, setShowImportInput] = useState(false);
     const [showVisibilitySettings, setShowVisibilitySettings] = useState(false);
+    const [showStudyFormats, setShowStudyFormats] = useState(false);
 
     const [newPassword, setNewPassword] = useState("");
     const [visibilitySelection, setVisibilitySelection] =
@@ -210,6 +219,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         maxPlayers,
         gameDuration,
         bombCount,
+        disabledFormats,
         items,
         roomId,
         roomLink,
@@ -222,6 +232,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             maxPlayers,
             gameDuration,
             bombCount,
+            disabledFormats,
             items,
             roomId,
             roomLink,
@@ -232,6 +243,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         maxPlayers,
         gameDuration,
         bombCount,
+        disabledFormats,
         items,
         roomId,
         roomLink,
@@ -244,6 +256,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         setMaxPlayers(snapshot.maxPlayers);
         setGameDuration(snapshot.gameDuration);
         setBombCount(snapshot.bombCount);
+        setDisabledFormats(snapshot.disabledFormats);
         setItems(snapshot.items);
         setRoomLink(snapshot.roomLink);
     }, []);
@@ -557,6 +570,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 maxPlayers,
                 gameDuration,
                 bombCount,
+                disabledFormats,
                 items,
                 roomLink,
             } = snapshot;
@@ -579,6 +593,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     maxPlayers: Number(maxPlayers),
                     gameDuration: Number(gameDuration),
                     bombCount,
+                    disabledFormats,
                     items,
                     ...(roomLink !== baseline.roomLink
                         ? { link: roomLink }
@@ -590,6 +605,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     maxPlayers: Number(baseline.maxPlayers),
                     gameDuration: baseline.gameDuration,
                     bombCount: baseline.bombCount,
+                    disabledFormats: baseline.disabledFormats,
                     items: baseline.items ?? [],
                     link: baseline.roomLink,
                     ...updatedRoom,
@@ -715,6 +731,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         maxPlayers,
         gameDuration,
         bombCount,
+        disabledFormats,
         items,
         roomId,
         roomLink,
@@ -926,14 +943,18 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 </div>
             </div>
 
-            <div
+            <h2
+                id="room-editor-settings"
                 data-cursor="text"
                 className="font-bold flex w-fit text-lg mt-4"
             >
                 設定
-            </div>
+            </h2>
 
-            <div className="w-full grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
+            <section
+                aria-labelledby="room-editor-settings"
+                className="w-full grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]"
+            >
                 <MorphDialog
                     button={
                         <Button
@@ -1004,6 +1025,58 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     <EditorError message={visibilityError} />
                 </MorphDialog>
 
+                <MorphDialog
+                    button={
+                        <Button
+                            onClick={() => setShowStudyFormats(true)}
+                            className="w-full"
+                            iconName="bookOpen"
+                        >
+                            学習形式
+                        </Button>
+                    }
+                    title="学習形式"
+                    open={showStudyFormats}
+                    alignment="vertical"
+                    onClose={() => setShowStudyFormats(false)}
+                >
+                    {DISABLABLE_FORMATS.map((format) => {
+                        const label = format === "typing" ? "入力" : "選択";
+                        return (
+                            <div
+                                key={format}
+                                className="flex w-full items-center justify-between gap-4 pl-3"
+                            >
+                                <span data-cursor="text">{label}</span>
+                                <Toggle
+                                    ariaLabel={label}
+                                    checked={!disabledFormats.includes(format)}
+                                    onChange={(enabled) =>
+                                        setDisabledFormats((current) =>
+                                            orderedDisabledFormats(
+                                                enabled
+                                                    ? current.filter(
+                                                          (value) =>
+                                                              value !== format,
+                                                      )
+                                                    : [...current, format],
+                                            ),
+                                        )
+                                    }
+                                />
+                            </div>
+                        );
+                    })}
+                    <Button
+                        variant="primary"
+                        onClick={() => setShowStudyFormats(false)}
+                        className="w-full"
+                        iconName="check"
+                    >
+                        完了
+                    </Button>
+                </MorphDialog>
+
                 <div className="flex flex-col gap-4">
                     <Button
                         onClick={() => handleExportWords()}
@@ -1053,7 +1126,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     </Button>
                     <EditorError message={deleteError} />
                 </MorphDialog>
-            </div>
+            </section>
 
             <div
                 data-cursor="text"

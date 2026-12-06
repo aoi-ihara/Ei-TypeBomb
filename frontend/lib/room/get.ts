@@ -1,5 +1,6 @@
 "use server";
 
+import { orderedDisabledFormats } from "../../../backend/shared/study-formats";
 import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import { cache } from "react";
 import { after } from "next/server";
@@ -52,7 +53,7 @@ export const getRoomRouteFromLink = async (link: string) => {
 };
 
 const ROOM_PAGE_COLUMNS =
-    `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
+    `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
 
 // Public and unlisted contents may be cached; private rows are always
 // resolved directly from Supabase before applying request-specific auth.
@@ -155,6 +156,7 @@ const getCachedRoomPageDataFromLink = cache(
                   explanation: data.explanation ?? undefined,
                   maxPlayers: data.max_players ?? 2,
                   bombCount: data.bomb_count ?? null,
+                  disabledFormats: orderedDisabledFormats(data.disabled_formats),
                   gameDuration: data.game_duration ?? 20,
                   createdAt: data.created_at ?? undefined,
                   updatedAt: data.updated_at ?? undefined,
@@ -323,7 +325,7 @@ export const getRoomSummaryFromId = async (id: string) => {
         supabase
             .from("rooms")
             .select(
-                `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`,
+                `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`,
             )
             .eq("id", id)
             .maybeSingle(),
@@ -351,6 +353,7 @@ export const getRoomSummaryFromId = async (id: string) => {
         explanation: data.explanation,
         maxPlayers: data.max_players,
         bombCount: data.bomb_count ?? null,
+        disabledFormats: orderedDisabledFormats(data.disabled_formats),
         gameDuration: data.game_duration ?? 20,
         createdAt: data.created_at,
         updatedAt: data.updated_at,
@@ -456,7 +459,7 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
 
     const supabase = await createAdminClient();
     const fields =
-        `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
+        `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
     const lookup = (column: "id" | "link") =>
         supabase
             .from("rooms")
@@ -489,6 +492,7 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
         explanation: data.explanation,
         maxPlayers: data.max_players,
         bombCount: data.bomb_count ?? null,
+        disabledFormats: orderedDisabledFormats(data.disabled_formats),
         gameDuration: data.game_duration ?? 20,
         createdAt: data.created_at,
         updatedAt: data.updated_at,
@@ -507,7 +511,7 @@ export const getRoomFromId = async (id: string) => {
         supabase
             .from("rooms")
             .select(
-                `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`,
+                `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`,
             )
             .eq("id", id)
             .maybeSingle(),
@@ -534,6 +538,7 @@ export const getRoomFromId = async (id: string) => {
         explanation: data.explanation,
         maxPlayers: data.max_players,
         bombCount: data.bomb_count ?? null,
+        disabledFormats: orderedDisabledFormats(data.disabled_formats),
         gameDuration: data.game_duration ?? 20,
         createdAt: data.created_at,
         updatedAt: data.updated_at,

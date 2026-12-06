@@ -5,7 +5,7 @@ import { getRoomPageDataFromLink } from "@/lib/room/get";
 import PlayRoom from "./PlayRoom";
 import RoomShareActions from "./RoomShareActions";
 import RoomSaveAction from "./RoomSaveAction";
-import { getTypingAnswer } from "@/lib/answer-mode";
+import { getAnswerModeOptions } from "@/lib/answer-mode";
 import { getProfilePath, getRoomPath, withRoomQuery } from "@/lib/room/urls";
 import Shell from "@/components/layout/Shell";
 import RoomPasswordGate from "./RoomPasswordGate";
@@ -43,9 +43,7 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
 
     const title = room.title || "ルーム";
     const items = room.items ?? [];
-    const hasTypingAnswers = items.some(
-        (item) => getTypingAnswer(item) !== null,
-    );
+    const availableAnswerModes = getAnswerModeOptions(items, room.disabledFormats);
 
     return (
         <RoomDetailShell title={title} roomId={result.id}>
@@ -145,7 +143,7 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                 room={address}
                 alreadyAuthorized={result.authorized}
                 itemCount={itemCount}
-                hasTypingAnswers={hasTypingAnswers}
+                availableAnswerModes={availableAnswerModes}
                 isOwner={isOwner}
             />
 

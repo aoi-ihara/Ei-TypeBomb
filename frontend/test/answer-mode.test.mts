@@ -6,6 +6,7 @@ import {
     getAnswerModeOptions,
     getTypingAnswer,
     getEffectiveAnswerMode,
+    getOfflineItemMode,
     normalizeAnswerMode,
     toLearningAnswerMode,
     getRecognitionChoiceCount,
@@ -54,11 +55,11 @@ const items: Item[] = [
 
 test("the answer-mode selector offers card even when no answer is typable", () => {
     assert.deepEqual(
-        getAnswerModeOptions(false).map((option) => option.value),
+        getAnswerModeOptions(items.map((entry) => ({ ...entry, answer: entry.prompt + "🍎" }))).map((option) => option.value),
         ["selection", "card"],
     );
     assert.deepEqual(
-        getAnswerModeOptions(true).map((option) => option.value),
+        getAnswerModeOptions(items).map((option) => option.value),
         ["selection", "input", "card"],
     );
 });
@@ -73,11 +74,11 @@ test("typing uses only the first valid kana candidate, then the original answer"
     ] as const) {
         assert.equal(getTypingAnswer({ answer, readings }), expected);
     }
-    assert.equal(normalizeAnswerMode("input", true), "input");
-    assert.equal(normalizeAnswerMode("auto", true), "selection");
-    assert.equal(normalizeAnswerMode("input", false), "selection");
-    assert.equal(normalizeAnswerMode("card", false), "card");
-    assert.equal(normalizeAnswerMode("card", true), "card");
+    const options = getAnswerModeOptions(items);
+    assert.equal(normalizeAnswerMode("input", options), "input");
+    assert.equal(normalizeAnswerMode("auto", options), "selection");
+    assert.equal(normalizeAnswerMode("input", getAnswerModeOptions(items, ["typing"])), "selection");
+    assert.equal(normalizeAnswerMode("card", options), "card");
     assert.equal(toLearningAnswerMode("card"), "selection");
     assert.equal(toLearningAnswerMode("input"), "input");
     assert.equal(toLearningAnswerMode("selection"), "selection");
@@ -533,5 +534,26 @@ test("card self-assessment records recognition without distractors", () => {
         assert.equal(rated.answerModeStats?.recognition.attempts, 1);
         assert.equal(rated.answerModeStats?.recognition.correct, Number(success));
         assert.equal(rated.answerModeStats?.recognition.unknownCount ?? 0, 0);
+    }
+});
+
+test("offline hides disabled or impossible formats and resolves direct requests to an enabled format", () => {
+    const nonTyping = { ...items[1], answer: "学校" };
+    const deck = [item, nonTyping];
+    const choicesOff = getAnswerModeOptions(deck, ["multiple_choice"]);
+    assert.deepEqual(choicesOff.map(({ value }) => value), ["input", "card"]);
+    assert.equal(normalizeAnswerMode("selection", choicesOff), "input");
+    assert.equal(getOfflineItemMode(item, deck, "input", ["multiple_choice"]), "input");
+    assert.equal(getOfflineItemMode(nonTyping, deck, "input", ["multiple_choice"]), "card");
+    assert.equal(getOfflineItemMode(nonTyping, deck, "input"), "selection");
+
+    for (const options of [
+        getAnswerModeOptions(deck, ["typing", "multiple_choice"]),
+        getAnswerModeOptions([nonTyping]),
+    ]) {
+        assert.deepEqual(options.map(({ value }) => value), ["card"]);
+        assert.equal(normalizeAnswerMode("selection", options), "card");
+        assert.equal(normalizeAnswerMode("input", options), "card");
+        assert.equal(normalizeAnswerMode(undefined, options), "card");
     }
 });

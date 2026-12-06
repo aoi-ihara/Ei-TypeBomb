@@ -1,3 +1,5 @@
+import type { DisablableFormat } from "../../backend/shared/study-formats";
+
 export type LegacyWord = {
     jp: string;
     en: string;
@@ -38,6 +40,7 @@ export type Room = {
     itemCount?: number;
     maxPlayers?: number;
     bombCount?: number | null;
+    disabledFormats?: DisablableFormat[];
     gameDuration?: number;
     password?: string | null;
     createdAt?: string;

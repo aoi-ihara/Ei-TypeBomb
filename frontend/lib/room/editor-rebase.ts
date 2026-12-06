@@ -1,3 +1,4 @@
+import { orderedDisabledFormats, type DisablableFormat } from "../../../backend/shared/study-formats";
 import type { Room, TypedRecallItem } from "../../type";
 
 export type EditorSnapshot = {
@@ -7,6 +8,7 @@ export type EditorSnapshot = {
     maxPlayers: string;
     gameDuration: number;
     bombCount: number | null;
+    disabledFormats: DisablableFormat[];
     items: TypedRecallItem[] | null;
     roomLink: string;
 };
@@ -17,6 +19,7 @@ const EDITABLE_FIELDS = [
     "maxPlayers",
     "gameDuration",
     "bombCount",
+    "disabledFormats",
     "items",
     "roomLink",
 ] as const;
@@ -29,6 +32,7 @@ export function snapshotFromRoom(room: Room): EditorSnapshot {
         maxPlayers: String(room.maxPlayers ?? 2),
         gameDuration: room.gameDuration ?? 20,
         bombCount: room.bombCount ?? null,
+        disabledFormats: orderedDisabledFormats(room.disabledFormats),
         items: (room.items ?? []).map(({ id, type, prompt, answer }) => ({
             id,
             type,

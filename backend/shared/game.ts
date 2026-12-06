@@ -1,4 +1,9 @@
 import { getTypingAnswer } from "./typing-answer.cjs";
+import {
+    getOnlineStudyFormat,
+    onlineChoiceOptions,
+    type WordSubmission,
+} from "./study-formats";
 import type { GameState, User } from "./types";
 import type { ServerGameEvent } from "./protocol";
 import { roomSnapshot } from "./protocol";
@@ -17,7 +22,7 @@ export type GameEvent =
           gameId: string;
           gameDuration: number;
       }
-    | { type: "word:success"; playerId: string }
+    | { type: "word:success"; playerId: string; submission?: WordSubmission }
     | { type: "hint:update"; playerId: string; length: number }
     | { type: "player:rename"; playerId: string; displayName: string }
     | { type: "currentInput"; playerId: string; input: unknown }
@@ -363,6 +368,37 @@ export function applyGameEvent(
                 (!context.rules.allowCountdownPass && next.wordAt !== undefined)
             )
                 return ignored();
+            const item = bomb.wordIndex === undefined
+                ? undefined
+                : room.items[bomb.wordIndex];
+            const submission = event.submission;
+            if (submission) {
+                if (
+                    !item ||
+                    next.wordAt !== undefined ||
+                    context.now >= bomb.at ||
+                    submission.gameId !== room.gameId ||
+                    submission.bombId !== bomb.id ||
+                    submission.turn !== bomb.turn ||
+                    submission.format !== getOnlineStudyFormat(item, room.items, room.disabledFormats)
+                )
+                    return ignored();
+                if (
+                    submission.format === "typing" &&
+                    submission.value !== getTypingAnswer(item)
+                )
+                    return ignored();
+                if (submission.format === "multiple_choice") {
+                    const options = onlineChoiceOptions(item, room.items, submission.gameId, bomb.id, bomb.turn);
+                    if (options[submission.option] !== item.answer) return ignored();
+                }
+            } else if (room.disabledFormats?.length) {
+                // Older clients have an answerless pass event. Restricted
+                // rooms require a submission tied to the current format/turn.
+                return ignored();
+            }
+            // Both flashcard ratings advance identically. The client reports
+            // completion only and keeps its self-assessment in learning history.
             bomb.holder = nextLivingHolder(bomb.holder);
             bomb.wordIndex = itemForHolder(bomb.holder, bomb.wordIndex);
             bomb.hintLength = 0;
@@ -381,7 +417,12 @@ export function applyGameEvent(
             )
                 return ignored();
             const item = room.items[bomb.wordIndex];
-            const answerLength = item ? getTypingAnswer(item)?.length ?? 0 : 0;
+            if (
+                !item ||
+                getOnlineStudyFormat(item, room.items, room.disabledFormats) !== "typing"
+            )
+                return ignored();
+            const answerLength = getTypingAnswer(item)?.length ?? 0;
             if (
                 !Number.isInteger(event.length) ||
                 event.length < 0 ||
@@ -412,7 +453,15 @@ export function applyGameEvent(
             break;
         }
         case "currentInput": {
-            if (!activeBomb(event.playerId)) return ignored();
+            const bomb = activeBomb(event.playerId);
+            if (!bomb) return ignored();
+            const item = bomb.wordIndex === undefined
+                ? undefined
+                : room.items[bomb.wordIndex];
+            const canType = item
+                ? getOnlineStudyFormat(item, room.items, room.disabledFormats) === "typing"
+                : !room.disabledFormats?.includes("typing");
+            if (!canType) return ignored();
             const raw = event.input;
             const input =
                 typeof raw === "string"

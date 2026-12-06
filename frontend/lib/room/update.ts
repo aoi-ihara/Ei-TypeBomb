@@ -1,4 +1,5 @@
 "use server";
+import { isDisabledFormats, orderedDisabledFormats } from "../../../backend/shared/study-formats";
 import { prepareRoomUpdate } from "./prepare-update";
 import { revalidateRoomContent } from "./revalidate";
 import { invalidatePublicRooms } from "./get";
@@ -72,6 +73,12 @@ export const updateRoomFromId = async (
                 "爆弾数は1〜4個、かつ最大プレイヤー数以下で選択してください。",
             );
         } else updateData.bomb_count = room.bombCount;
+    }
+
+    if (room.disabledFormats !== undefined) {
+        if (!isDisabledFormats(room.disabledFormats))
+            validationErrors.push("学習形式の設定が不正です。");
+        else updateData.disabled_formats = orderedDisabledFormats(room.disabledFormats);
     }
 
     if (room.gameDuration !== undefined) {

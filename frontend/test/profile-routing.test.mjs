@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { chromium, expect } from "@playwright/test";
-import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { exportJWK, exportPKCS8, generateKeyPair, SignJWT } from "jose";
 
 const owner = "10000000-0000-4000-8000-000000000001";
 const otherOwner = "10000000-0000-4000-8000-000000000002";
@@ -27,6 +27,7 @@ const room = (n, link, title, visibility = "public", user_id = owner) => ({
     explanation: "",
     game_duration: 20,
     max_players: 2,
+    disabled_formats: [],
     item_count: 1,
     items: [{ id: "item", type: "typed_recall", prompt: "A word to learn", answer: "answer" }],
     edit_version: 1,
@@ -101,6 +102,22 @@ async function serveDatabase(request, response) {
         bookmarks.set(userId, saved);
         return sendJson(response, saved.has(roomId));
     }
+    if (key === "fixture-service" && pathname === "/rest/v1/rpc/record_ei_typebomb_room_play") {
+        return sendJson(response, null);
+    }
+    if (key === "fixture-service" && pathname === "/rest/v1/rpc/write_room") {
+        let body = "";
+        for await (const chunk of request) body += chunk;
+        const { p_room_id, p_user_id, p_expected_version, p_patch } = JSON.parse(body);
+        const row = rooms.find(({ id, user_id }) => id === p_room_id && user_id === p_user_id);
+        if (!row || row.edit_version !== p_expected_version) return sendJson(response, null);
+        if (p_patch.link && rooms.some((other) => other !== row && other.link === p_patch.link)) {
+            return sendJson(response, { code: "23505", message: "Link already in use" }, 409);
+        }
+        await beforeRoomPatch?.(p_patch);
+        Object.assign(row, p_patch, { edit_version: row.edit_version + 1 });
+        return sendJson(response, row);
+    }
     if (pathname === "/rest/v1/ai_usage" && key === "fixture-service") {
         return sendJson(response, []);
     }
@@ -111,7 +128,7 @@ async function serveDatabase(request, response) {
     } else if (pathname === "/rest/v1/rooms" && key === "fixture-service") {
         rows = rooms;
     } else {
-        return sendJson(response, { message: "Unexpected query or API role" }, 403);
+        return sendJson(response, { message: "Unexpected query or API role for " + pathname }, 403);
     }
 
     for (const [column, value] of searchParams) {
@@ -119,19 +136,6 @@ async function serveDatabase(request, response) {
         if (value.startsWith("in.(")) {
             const ids = value.slice(4, -1).split(",");
             rows = rows.filter((row) => ids.includes(row[column]));
-        }
-    }
-    if (request.method === "PATCH" && pathname === "/rest/v1/rooms") {
-        let body = "";
-        for await (const chunk of request) body += chunk;
-        const changes = JSON.parse(body);
-        if (rows.length === 1) {
-            const row = rows[0];
-            if (changes.link && rooms.some((other) => other !== row && other.link === changes.link)) {
-                return sendJson(response, { code: "23505", message: "Link already in use" }, 409);
-            }
-            await beforeRoomPatch?.(changes);
-            Object.assign(row, changes, { edit_version: row.edit_version + 1 });
         }
     }
     const columns = searchParams.get("select").split(",");
@@ -236,6 +240,7 @@ before(async () => {
             UPSTASH_REDIS_REST_TOKEN: "",
             JWT_KEY_ID: keyId,
             JWT_PUBLIC_KEY: JSON.stringify(await exportJWK(publicKey)),
+            JWT_PRIVATE_KEY: await exportPKCS8(privateKey),
         },
     };
     function runNext(args) {
@@ -903,5 +908,59 @@ test("room search falls back to keywords and logs its diagnostics to the console
         assert.deepEqual(logs, ["info", "warning", "warning"]);
     } finally {
         await browser.close();
+    }
+});
+
+
+test("format toggles save, and a card-only room starts directly and blocks disabled URLs", { timeout: 60_000 }, async () => {
+    const originalRoom = { ...unlistedRoom };
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage();
+        const [name, value] = ownerCookie.split("=");
+        await page.context().addCookies([{ name, value, url: origin }]);
+        const editorUrl = origin + "/@test_user.name/" + unlistedRoom.id + "/edit";
+        await page.goto(editorUrl);
+        await page.waitForLoadState("networkidle");
+        const settings = page.getByRole("region", { name: "設定", exact: true });
+        const openFormats = settings.getByRole("button", { name: "学習形式", exact: true });
+        const formats = page.getByRole("dialog", { name: "学習形式", exact: true });
+        const typing = formats.getByRole("button", { name: "入力", exact: true });
+        const choice = formats.getByRole("button", { name: "選択", exact: true });
+        await expect(formats).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "入力", exact: true })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "選択", exact: true })).toHaveCount(0);
+        await openFormats.click();
+        await expect(formats).toBeVisible();
+        await expect(typing).toHaveAttribute("aria-pressed", "true");
+        await expect(choice).toHaveAttribute("aria-pressed", "true");
+        await typing.click();
+        await choice.click();
+        await formats.getByRole("button", { name: "完了", exact: true }).click();
+        await expect(formats).toHaveCount(0);
+        await expect.poll(() => unlistedRoom.disabled_formats).toEqual(["typing", "multiple_choice"]);
+        await page.reload();
+        await page.waitForLoadState("networkidle");
+        await openFormats.click();
+        await expect(typing).toHaveAttribute("aria-pressed", "false");
+        await expect(choice).toHaveAttribute("aria-pressed", "false");
+
+        const detail = "/@test_user.name/link-only";
+        for (const answerMode of ["input", "selection"]) {
+            const response = await get(detail + "/offline?answerMode=" + answerMode + "&source=direct", unlistedPlayCookie);
+            assert.equal(response.status, 307);
+            assert.equal(response.location, detail + "/offline?answerMode=card&source=direct");
+        }
+        const guest = await browser.newPage();
+        await guest.goto(origin + detail);
+        await guest.waitForLoadState("networkidle");
+        await guest.getByRole("button", { name: "オフライン", exact: true }).click();
+        await expect(guest.getByRole("dialog", { name: "出題形式" })).toHaveCount(0);
+        await expect(guest).toHaveURL(origin + detail + "/offline?answerMode=card");
+        await expect(guest.getByRole("button", { name: "解答を表示" })).toBeEnabled();
+        await expect(guest.getByRole("button", { name: "ゲームを開始" })).toHaveCount(0);
+    } finally {
+        await browser.close();
+        Object.assign(unlistedRoom, originalRoom);
     }
 });

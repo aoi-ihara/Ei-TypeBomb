@@ -1,3 +1,4 @@
+import type { StudyAnswer } from "../../../backend/shared/study-formats";
 import TypedRecallView from "@/components/recall/TypedRecallView";
 import SelectionQuestionView from "@/components/recall/SelectionQuestionView";
 import Card from "@/components/recall/Card";
@@ -14,7 +15,8 @@ type Props = {
     currentInput: string | null;
     bombStatus: number;
     hasDuplicatePrompt?: boolean;
-    onSuccess: () => void;
+    onSuccess: (answer: StudyAnswer) => void;
+    choiceOptions?: string[];
     onChangeInput: (
         input: string,
         failed?: boolean,
@@ -53,7 +55,7 @@ export default function ItemView(props: Readonly<Props>) {
                         onAnswer={(correct, hadMistake, responseMs, usedHint) =>
                             props.onSelectionAnswer?.(correct, hadMistake, responseMs, usedHint)
                         }
-                        onSuccess={props.onSuccess}
+                        onSuccess={() => props.onSuccess({ format: "flashcard" })}
                     />
                 );
             }
@@ -75,7 +77,8 @@ export default function ItemView(props: Readonly<Props>) {
                                 usedHint,
                             )
                         }
-                        onSuccess={props.onSuccess}
+                        onSuccess={(option) => props.onSuccess({ format: "multiple_choice", option })}
+                        choiceOptions={props.choiceOptions}
                         isPaused={props.isPaused}
                         allowHint={props.allowSelectionHint}
                     />
@@ -88,7 +91,7 @@ export default function ItemView(props: Readonly<Props>) {
                     currentInput={props.currentInput}
                     bombStatus={props.bombStatus}
                     hasDuplicatePrompt={props.hasDuplicatePrompt}
-                    onSuccess={props.onSuccess}
+                    onSuccess={(value) => props.onSuccess({ format: "typing", value })}
                     onChangeInput={props.onChangeInput}
                     enableRemoteTypingSync={props.enableRemoteTypingSync}
                     remoteHintLength={props.remoteHintLength}
