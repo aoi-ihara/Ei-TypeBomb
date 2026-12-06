@@ -41,7 +41,7 @@ export const getGeminiUsage = async () => {
     const usageDate = getJstDate();
 
     const { data, error } = await supabase
-        .from("ei_typebomb_ai_usage")
+        .from("ai_usage")
         .select("generation_count")
         .eq("user_id", userId)
         .eq("usage_date", usageDate)

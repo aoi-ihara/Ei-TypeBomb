@@ -56,7 +56,7 @@ export const prepareRoomJoin = async (link: string) => {
 
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, visibility")
         .eq("link", link)
         .maybeSingle();
@@ -108,7 +108,7 @@ export const signInToRoom = async (
 
         const supabase = await createAdminClient();
         const { data, error } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select("password")
             .eq("id", room.id)
             .maybeSingle();
@@ -127,7 +127,7 @@ export const signInToRoom = async (
     } else {
         const supabase = await createAdminClient();
         const { data, error } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select("id, visibility, user_id")
             .eq("id", room.id)
             .maybeSingle();

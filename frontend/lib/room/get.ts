@@ -87,7 +87,7 @@ const getCachedRoomPageDataFromLink = cache(
         if (!data) {
             const supabase = await createAdminClient();
             const { data: byLink, error } = await supabase
-                .from("ei_typebomb_rooms")
+                .from("rooms")
                 .select(ROOM_PAGE_COLUMNS)
                 .eq("link", link)
                 .maybeSingle();
@@ -100,7 +100,7 @@ const getCachedRoomPageDataFromLink = cache(
             data = byLink as RoomPageRow | null;
             if (!data && isUUID(link, 4)) {
                 const { data: legacyRoom, error: legacyError } = await supabase
-                    .from("ei_typebomb_rooms")
+                    .from("rooms")
                     .select(ROOM_PAGE_COLUMNS)
                     .eq("id", link)
                     .maybeSingle();
@@ -187,7 +187,7 @@ export const getRoomStatusFromId = async (id: string) => {
 
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, visibility")
         .eq("id", id)
         .maybeSingle();
@@ -320,7 +320,7 @@ export const getRoomSummaryFromId = async (id: string) => {
     const supabase = await createAdminClient();
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(
                 "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, items, link, game_duration, visibility",
             )
@@ -372,7 +372,7 @@ export const getRoomPlayInfoFromId = async (id: string) => {
     const supabase = await createAdminClient();
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select("id, title, user_id, explanation, visibility, items, link")
             .eq("id", id)
             .maybeSingle(),
@@ -419,7 +419,7 @@ export const getRoomMetadataFromId = async (id: string) => {
     const supabase = await createAdminClient();
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select("title, explanation, visibility, user_id")
             .eq("id", id)
             .maybeSingle(),
@@ -458,7 +458,7 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
         "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, items, link, game_duration, visibility";
     const lookup = (column: "id" | "link") =>
         supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(fields)
             .eq(column, link)
             .eq("user_id", userId)
@@ -504,7 +504,7 @@ export const getRoomFromId = async (id: string) => {
 
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(
                 "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, items, link, game_duration, visibility",
             )

@@ -9,7 +9,7 @@ export const DEFAULT_USER_SETTINGS = {
 export type UserSettings = typeof DEFAULT_USER_SETTINGS;
 export type UserSettingKey = keyof UserSettings;
 
-export const USER_SETTINGS_TABLE = "ei_typebomb_settings";
+export const USER_SETTINGS_TABLE = "settings";
 export const USER_SETTINGS_COLUMNS =
     "background_musics,sound_effects,custom_cursor,read_question_aloud,read_answer_aloud";
 

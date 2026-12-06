@@ -170,7 +170,7 @@ export const updateRoomFromId = async (
         }
     }
     const { data, error: updateError } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .update(updateData)
         .eq("id", room.id)
         .eq("user_id", userId)
@@ -205,7 +205,7 @@ export const updateRoomFromId = async (
     }
     if (!data) {
         const { data: existing, error: lookupError } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select("id")
             .eq("id", room.id)
             .eq("user_id", userId)

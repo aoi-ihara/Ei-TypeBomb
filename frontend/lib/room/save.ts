@@ -25,7 +25,7 @@ export const toggleSavedRoom = async (
     // Saving is not an access grant. Even direct server-action calls must
     // reject another user's private room, regardless of a password session.
     const { data: room, error: roomError } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("user_id, visibility")
         .eq("id", roomId)
         .maybeSingle();

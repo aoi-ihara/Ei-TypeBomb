@@ -4,7 +4,7 @@ BEGIN;
 INSERT INTO auth.users (id)
 VALUES ('33b8b703-9a2d-4d8d-bb61-7bbb2d0ea844');
 
-INSERT INTO public.ei_typebomb_rooms
+INSERT INTO public.rooms
     (id, user_id, title, link, visibility, is_public, password, played_at, updated_at, edit_version)
 VALUES
     ('e0c63ee6-f3e5-4a8f-817e-a8fb7d7ab39d', '33b8b703-9a2d-4d8d-bb61-7bbb2d0ea844',
@@ -26,21 +26,21 @@ RESET ROLE;
 
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM public.ei_typebomb_room_play_events
+    IF (SELECT count(*) FROM public.room_play_events
         WHERE room_id = 'e0c63ee6-f3e5-4a8f-817e-a8fb7d7ab39d') <> 3
-        OR (SELECT count(*) FROM public.ei_typebomb_room_play_events
+        OR (SELECT count(*) FROM public.room_play_events
             WHERE room_id = 'e0c63ee6-f3e5-4a8f-817e-a8fb7d7ab39d' AND user_id IS NULL) <> 2
     THEN
         RAISE EXCEPTION 'Public guest/signed-in plays were not counted correctly';
     END IF;
 
-    IF EXISTS (SELECT 1 FROM public.ei_typebomb_room_play_events
+    IF EXISTS (SELECT 1 FROM public.room_play_events
                WHERE room_id IN ('ff1347fa-e078-437c-8805-92896906f06d', '59a4d21a-b9f4-48aa-a9ba-afca2626b15c'))
     THEN
         RAISE EXCEPTION 'Non-public entries polluted recommendation statistics';
     END IF;
 
-    IF (SELECT count(*) FROM public.ei_typebomb_rooms
+    IF (SELECT count(*) FROM public.rooms
         WHERE user_id = '33b8b703-9a2d-4d8d-bb61-7bbb2d0ea844'
           AND played_at >= transaction_timestamp()
           AND updated_at = '2025-01-01'::timestamptz
