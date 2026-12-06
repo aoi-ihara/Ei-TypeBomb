@@ -16,6 +16,7 @@ import { build } from "esbuild";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { Identity } from "../../shared/distributed/identity.ts";
 import { parseETBClusterConfig } from "../../shared/clusterConfig.ts";
+import { getOnlineStudyFormat, onlineChoiceOptions } from "../../shared/study-formats.ts";
 import { topologyStateDirectory } from "../../server/src/lib/peerStorage.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -69,8 +70,12 @@ for (const scenario of [
             );
             const urls = ports.map((port) => `http://127.0.0.1:${port}`);
             const roomId = randomUUID();
+            const disabledFormats = scenario === "browser-close-worker"
+                ? ["typing", "multiple_choice"]
+                : scenario === "browser-close-render" ? ["typing"] : [];
             const row = {
                 id: roomId,
+                disabled_formats: disabledFormats,
                 max_players: scenario === "fallback5-reopen" ? 2 : 6,
                 game_duration: 120,
                 items: [
@@ -82,6 +87,8 @@ for (const scenario of [
                     },
                 ],
             };
+            if (scenario === "browser-close-render")
+                row.items.push({ ...row.items[0], id: "q2", answer: "distractor" });
             let databaseReads = 0;
             const unexpected = [];
             let browserBundle;
@@ -599,6 +606,35 @@ for (const scenario of [
                         },
                         { timeout: 30000 },
                     );
+                const passTurn = async (pages, sessionIds) => {
+                    const room = await pages[0].evaluate(() => window.room);
+                    assert.deepEqual(room.disabledFormats, disabledFormats);
+                    const bomb = room.bombs[0];
+                    const { id: bombId, turn, at } = bomb;
+                    const item = room.items[bomb.wordIndex];
+                    const gameId = room.gameId;
+                    const format = getOnlineStudyFormat(item, room.items, room.disabledFormats);
+                    const expected = workerOwner ? "flashcard" : disabledFormats.length ? "multiple_choice" : "typing";
+                    assert.equal(format, expected);
+                    const holder = room.users[bomb.holder].id;
+                    const submission = {
+                        gameId, bombId, turn, format,
+                        ...(format === "typing" ? { value: item.answer } : {}),
+                        ...(format === "multiple_choice"
+                            ? { option: onlineChoiceOptions(item, room.items, gameId, bombId, turn).indexOf(item.answer) }
+                            : {}),
+                    };
+                    const answering = pages[sessionIds.indexOf(holder)];
+                    assert.ok(answering, "the holder must be a connected browser");
+                    await answering.evaluate((data) => window.gameSocket.emit("word:success", data), submission);
+                    await Promise.all(pages.map((page) => page.waitForFunction(
+                        ({ bombId, turn, at }) => window.room.bombs.some(
+                            (bomb) => bomb.id === bombId && bomb.turn === turn + 1 && bomb.at === at,
+                        ), { bombId, turn, at },
+                    )));
+                };
+                // Complete the same game on the replacement authority.
+                await passTurn(pages, players);
                 const oldConnectionId = await pages[0].evaluate(
                     () => window.gameSocket.id,
                 );
@@ -862,17 +898,7 @@ for (const scenario of [
                 const activeRoom = await freshPages[0].evaluate(
                     () => window.room,
                 );
-                const turn = activeRoom.bombs[0].turn;
-                const answering = freshIds.indexOf(
-                    activeRoom.users[activeRoom.bombs[0].holder].id,
-                );
-                await freshPages[answering].evaluate(() =>
-                    window.gameSocket.emit("word:success"),
-                );
-                await freshPages[0].waitForFunction(
-                    (turn) => window.room.bombs[0].turn > turn,
-                    turn,
-                );
+                await passTurn(freshPages, freshIds);
                 assert.notEqual(activeRoom.roomInstanceId, oldInstance);
                 for (const page of freshPages)
                     assert.deepEqual(

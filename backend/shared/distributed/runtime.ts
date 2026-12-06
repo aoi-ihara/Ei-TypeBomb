@@ -1,3 +1,4 @@
+import { parseWordSubmission } from "../validation";
 import {
     applyGameEvent,
     nextGameDeadline,
@@ -300,20 +301,22 @@ export class DistributedRoom {
                 event.type === "word:success" &&
                 (command.gameId !== current.game.room.gameId ||
                     command.bombId !== heldBomb?.id ||
-                    command.turn !==
-                        current.game.room.bombs?.find(
-                            (bomb) =>
-                                current.game.room.users[bomb.holder]?.id ===
-                                playerId,
-                        )?.turn)
+                    command.turn !== heldBomb?.turn)
             )
                 return "rejected";
             // Ignore any client-provided player identity or game configuration.
             let verified: GameEvent;
             switch (event.type) {
-                case "word:success":
-                    verified = { type: event.type, playerId };
+                case "word:success": {
+                    const submission = parseWordSubmission(event.submission);
+                    if (event.submission !== undefined && !submission) return "rejected";
+                    verified = {
+                        type: event.type,
+                        playerId,
+                        submission: submission ?? undefined,
+                    };
                     break;
+                }
                 case "room:join":
                     verified = {
                         type: event.type,
@@ -346,6 +349,8 @@ export class DistributedRoom {
             }
             const value = structuredClone(current);
             const result = this.reduce(value, verified);
+            if (verified.type === "word:success" && result.state === value.game)
+                return "rejected";
             value.game = result.state;
             if (verified.type === "game:start" && value.game.room.isStart)
                 delete value.outcome;

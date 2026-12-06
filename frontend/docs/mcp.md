@@ -304,6 +304,8 @@ Supabase-backed login for user authentication.
 - `get_room`: reads an owned room by its ID or share link.
 - `update_room`: updates the supplied settings of an owned room.
 
+Set `disabled_formats` on `create_room` or `update_room` to an array of `typing` and/or `multiple_choice`. Cards are always enabled. An empty array enables all formats. Omitting the field when updating preserves the room setting. `get_room` returns the saved array.
+
 All personalized reads and writes are scoped to the OAuth token's `sub` claim. The
 service-role client is only used after JWT validation. Owned-room operations
 require the authenticated user's `user_id`; saved lists are scoped to that user's

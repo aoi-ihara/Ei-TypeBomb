@@ -43,6 +43,7 @@ for (const transport of ["node", "worker"])
                 id: roomId,
                 max_players: 6,
                 game_duration: 120,
+                disabled_formats: ["typing", "multiple_choice"],
                 items: [
                     { id: "q", type: "typed_recall", prompt: "q", answer: "a" },
                 ],
@@ -300,6 +301,25 @@ for (const transport of ["node", "worker"])
                 const resumed = await connect(0);
                 assert.equal(resumed.room.gameId, gameId);
                 assert.equal(resumed.room.users.length, 2);
+                assert.deepEqual(resumed.room.disabledFormats, row.disabled_formats);
+                await until(
+                    () => resumed.room.bombs?.[0]?.wordIndex !== undefined,
+                    "card shown after countdown",
+                );
+                const { id: bombId, turn, at, holder } = resumed.room.bombs[0];
+                const isResumedHolder = resumed.room.users[holder].id === identities[0];
+                const cardHolder = isResumedHolder ? resumed : b;
+                const submission = { gameId, bombId, turn, format: "flashcard" };
+                (isResumedHolder ? b : resumed).send("word:success", submission);
+                cardHolder.send("word:success", { ...submission, format: "typing", value: "a" });
+                await delay(100);
+                assert.equal(spectator.room.bombs[0].turn, turn);
+                cardHolder.send("word:success", submission);
+                await until(
+                    () => spectator.room.bombs[0].turn === turn + 1,
+                    "card completion synchronized to spectator",
+                );
+                assert.equal(spectator.room.bombs[0].at, at);
                 const authCount = resumed.events.filter(
                     (p) => p.event === "auth:session",
                 ).length;

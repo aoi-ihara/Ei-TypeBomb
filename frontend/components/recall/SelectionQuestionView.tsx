@@ -27,7 +27,8 @@ type Props = {
         responseMs: number | null,
         usedHint: boolean,
     ) => void;
-    onSuccess: () => void;
+    onSuccess: (option: number) => void;
+    choiceOptions?: string[];
     isPaused?: boolean;
     allowHint?: boolean;
     masteryProgress?: ReactNode;
@@ -39,13 +40,14 @@ export default function SelectionQuestionView({
     currentInput,
     onAnswer,
     onSuccess,
+    choiceOptions,
     isPaused = false,
     allowHint = false,
     masteryProgress,
 }: Readonly<Props>) {
     // The component is keyed by the presented turn, so options remain stable
     // even when online room snapshots rerender the surrounding game.
-    const [options] = useState(() => createChoiceOptions(item, items));
+    const [options] = useState(() => choiceOptions ?? createChoiceOptions(item, items));
     const [wrongOptions, setWrongOptions] = useState<Set<number>>(
         () => new Set(),
     );
@@ -110,7 +112,7 @@ export default function SelectionQuestionView({
             onAnswer(correct, correct && assisted, responseMs, hintUsed);
             if (correct) {
                 setCompleted(true);
-                onSuccess();
+                onSuccess(index);
             } else {
                 // A wrong choice can never be submitted again this turn.
                 setWrongOptions((previous) => new Set(previous).add(index));

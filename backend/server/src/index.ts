@@ -929,10 +929,11 @@ io.on("connection", (socket) => {
                 ...result.fields,
             });
     });
-    socket.on("word:success", () => {
-        const game = getGame();
-        if (isCurrentSession() && !(game instanceof DistributedRoom))
-            game?.apply({ type: "word:success", playerId: user.id });
+    socket.on("word:success", (payload) => {
+        if (getGame() instanceof DistributedRoom) return;
+        const parsed = parseClientEvent("word:success", payload);
+        if (parsed?.event === "word:success")
+            applyEvent({ type: parsed.event, playerId: user.id, submission: parsed.data });
     });
     socket.on("game:start", () => {
         const game = getGame();

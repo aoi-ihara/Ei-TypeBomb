@@ -13,7 +13,7 @@ type Props = {
     currentInput: string | null;
     bombStatus: number;
     hasDuplicatePrompt?: boolean;
-    onSuccess: () => void;
+    onSuccess: (value: string) => void;
     onChangeInput: (
         input: string,
         failed?: boolean,

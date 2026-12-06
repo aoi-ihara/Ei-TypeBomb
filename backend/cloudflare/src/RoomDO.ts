@@ -684,6 +684,7 @@ export class RoomDO extends DurableObject<Env> {
                 await this.apply({
                     type: "word:success",
                     playerId: session.id,
+                    submission: parsed.data,
                 });
                 break;
             case "hint:update":

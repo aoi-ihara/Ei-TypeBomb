@@ -77,7 +77,7 @@ function TypingAttempt({
     japanese: string;
     english: string | null;
     surface: string;
-    onSuccess: () => void;
+    onSuccess: (value: string) => void;
     onChangeInput: (
         input: string,
         failed?: boolean,
@@ -576,7 +576,7 @@ function TypingAttempt({
                     });
                 }
                 onRecallComplete?.(observation);
-                onSuccess();
+                onSuccess(result);
                 if (!isKanaAnswer || surface === english) {
                     setInput(Array(english.length).fill(""));
                     setCurrentSelection(0);

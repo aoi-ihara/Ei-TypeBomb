@@ -1,3 +1,4 @@
+import { orderedDisabledFormats } from "../../../backend/shared/study-formats";
 import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import "server-only";
 
@@ -11,7 +12,7 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
     const { data, error } = await supabase
         .from("rooms")
         .select(
-            `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration`,
+            `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration`,
         )
         .eq("id", roomId)
         .maybeSingle();
@@ -32,6 +33,7 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
         explanation: data.explanation,
         maxPlayers: data.max_players,
         bombCount: data.bomb_count ?? null,
+        disabledFormats: orderedDisabledFormats(data.disabled_formats),
         gameDuration: data.game_duration ?? 20,
         createdAt: data.created_at,
         updatedAt: data.updated_at,

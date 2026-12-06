@@ -1,6 +1,11 @@
 "use client";
 
-import { getTypingAnswer, getEffectiveAnswerMode } from "@/lib/answer-mode";
+import { answerModeFromFormat, getRecognitionChoiceCount, getTypingAnswer, toLearningAnswerMode } from "@/lib/answer-mode";
+import {
+    getOnlineStudyFormat,
+    onlineChoiceOptions,
+    type WordSubmission,
+} from "../../../../backend/shared/study-formats";
 
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
 import { useEffect, useLayoutEffect, useState, useRef, useCallback, useMemo } from "react";
@@ -28,7 +33,7 @@ import {
 import { Position } from "@/type";
 import { newPositions } from "@/lib/ui/position";
 import posthog from "posthog-js";
-import { captureGame } from "@/lib/analytics/events/game";
+import { gameFormat, captureGame } from "@/lib/analytics/events/game";
 import type { RoomVisibility } from "@/type";
 import { legacyWireWordsToItems } from "@/lib/item";
 import {
@@ -184,13 +189,21 @@ export default function Clinet({
                 : null;
             memorySyncRef.current = sync;
             sync?.queue.restore(memory, new Set(itemIds));
+            const items = room.items ?? [];
+            const modes = items.map((item) => [
+                item.id, answerModeFromFormat(getOnlineStudyFormat(item, items, room.disabledFormats)),
+            ] as const);
+            const choiceCount = getRecognitionChoiceCount(
+                modes.some(([, mode]) => mode === "card") ? "card" : "selection",
+                new Set(items.map(({ answer }) => answer).filter((answer) => answer.trim())).size,
+            );
             const session = createOnlineMemorySession(
                 memoryRoomId,
                 itemIds,
                 result.userId,
                 memory,
-                Object.fromEntries((room.items ?? []).map(item => [item.id, getEffectiveAnswerMode(item, "input")])),
-                new Set((room.items ?? []).map(item => item.answer).filter(Boolean)).size,
+                Object.fromEntries(modes.map(([id, mode]) => [id, toLearningAnswerMode(mode)])),
+                choiceCount,
                 sync ? value => sync.queue.enqueue(value) : undefined,
             );
             onlineMemoryRef.current = session;
@@ -1135,6 +1148,12 @@ export default function Clinet({
             : (room?.items?.[focusedBomb.wordIndex] ?? null)
         : currentItem;
 
+    const items = room?.items ?? [];
+    const studyFormat = focusedItem ? getOnlineStudyFormat(focusedItem, items, room?.disabledFormats) : "typing";
+    const choiceOptions = studyFormat === "multiple_choice" && focusedItem && focusedBomb && room?.gameId
+        ? onlineChoiceOptions(focusedItem, items, room.gameId, focusedBomb.id, focusedBomb.turn)
+        : undefined;
+
     const promptPresentedAt = useRef<number | undefined>(undefined);
     const promptKey = room?.gameId && focusedBomb && focusedItem && userId &&
         users[focusedBomb.holder]?.id === userId
@@ -1158,7 +1177,8 @@ export default function Clinet({
                     focusedBomb ? focusedBomb.id + ":" + focusedBomb.turn : 0
                 }
                 currentInput={currentInput}
-                answerMode="input"
+                answerMode={answerModeFromFormat(studyFormat)}
+                choiceOptions={choiceOptions}
                 onSelectionAnswer={(correct, hadMistake, responseMs) => {
                     if (!correct) return;
                     if (
@@ -1267,11 +1287,21 @@ export default function Clinet({
                     setOnlineMemoryReady((revision) => revision + 1);
                     publishOnlineRecommendation();
                 }}
-                onSuccess={() => {
-                    console.log("Success! Emitting to server...");
-                    if (activeGameRef.current && focusedItem)
-                        posthog.capture("item_answered", { ...gameContext, correct: true, item_id: focusedItem.id });
-                    socketRef.current?.emit("word:success");
+                onSuccess={(answer) => {
+                    if (!focusedItem || !userId || users[focusedBomb?.holder ?? currentTurn]?.id !== userId)
+                        return;
+                    const submission: WordSubmission | undefined = room?.gameId && focusedBomb
+                        ? { ...answer, gameId: room.gameId, bombId: focusedBomb.id, turn: focusedBomb.turn }
+                        : undefined; // Room snapshots from older servers may not have bombs.
+                    if (activeGameRef.current)
+                        posthog.capture("item_answered", {
+                            ...gameContext,
+                            format: gameFormat(answerModeFromFormat(answer.format)),
+                            ...(answer.format === "flashcard" ? { completed: true } : { correct: true }),
+                            item_id: focusedItem.id,
+                        });
+                    if (submission) socketRef.current?.emit("word:success", submission);
+                    else socketRef.current?.emit("word:success");
                 }}
                 onChangeInput={(input, failed, feedback) => {
                     if (

@@ -51,11 +51,12 @@ import {
     startMemorySync,
 } from "@/lib/playground/memory-client";
 import { Icon } from "@/components/ui/Icon";
-import { getEffectiveAnswerMode, getTypingAnswer, getRecognitionChoiceCount, toLearningAnswerMode, type OfflineAnswerMode } from "@/lib/answer-mode";
+import { getOfflineItemMode, getTypingAnswer, getRecognitionChoiceCount, toLearningAnswerMode, type OfflineAnswerMode } from "@/lib/answer-mode";
 
 type Props = {
     room: Room;
     answerMode: OfflineAnswerMode;
+    autoStart?: boolean;
     visibility: RoomVisibility;
 };
 
@@ -165,6 +166,7 @@ const clampTypingDelay = (delayMs: number) =>
 export default function Client({
     room: sourceRoom,
     answerMode: requestedAnswerMode,
+    autoStart = false,
     visibility,
 }: Readonly<Props>) {
     const router = useRouter();
@@ -187,12 +189,16 @@ export default function Client({
     const items = useMemo(() => room.items ?? [], [room.items]);
     const getSpeechLanguage = useMemo(() => createSpeechLanguageResolver(items), [items]);
     const masteryItemIds = useMemo(() => items.map(item => item.id), [items]);
-    const itemModes = useMemo(() => Object.fromEntries(items.map(item =>
-        [item.id, getEffectiveAnswerMode(item, answerMode)])), [items, answerMode]);
+    const itemFormats = useMemo(() => Object.fromEntries(items.map((item) => [
+        item.id, getOfflineItemMode(item, items, requestedAnswerMode, room.disabledFormats),
+    ])), [items, requestedAnswerMode, room.disabledFormats]);
+    const itemModes = useMemo(() => Object.fromEntries(Object.entries(itemFormats).map(
+        ([id, mode]) => [id, toLearningAnswerMode(mode)],
+    )), [itemFormats]);
     const choiceCount = useMemo(() => getRecognitionChoiceCount(
-        requestedAnswerMode,
-        new Set(items.map(item => item.answer).filter(Boolean)).size,
-    ), [items, requestedAnswerMode]);
+        Object.values(itemFormats).includes("card") ? "card" : requestedAnswerMode,
+        new Set(items.map(item => item.answer).filter((answer) => answer.trim())).size,
+    ), [items, itemFormats, requestedAnswerMode]);
 
 
     const [memoryByItem, setMemoryByItem] = useState<
@@ -503,7 +509,14 @@ export default function Client({
     }, [items.length, memoryReady, room.id, startGame, users.length, requestedAnswerMode, visibility]);
 
     useEffect(() => {
+        if (!autoStart || !memoryReady) return;
+        const frame = requestAnimationFrame(startFromInstructions);
+        return () => cancelAnimationFrame(frame);
+    }, [autoStart, memoryReady, startFromInstructions]);
+
+    useEffect(() => {
         if (
+            autoStart ||
             !memoryReady ||
             !showInstructions ||
             initialGameStartedRef.current
@@ -535,7 +548,7 @@ export default function Client({
 
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [memoryReady, showInstructions, startFromInstructions]);
+    }, [autoStart, memoryReady, showInstructions, startFromInstructions]);
 
     const updateLocalMemory = useCallback(
         (item: Item, observation: RecallObservation) => {
@@ -1080,7 +1093,7 @@ export default function Client({
                                 ルームへ戻る
                             </Button>
                         </div>
-                    ) : memoryReady && showInstructions ? (
+                    ) : memoryReady && showInstructions && !autoStart ? (
                         <div
                             className="flex flex-col gap-4 px-2"
                             role="region"
@@ -1157,7 +1170,7 @@ export default function Client({
                 result={null}
                 soloMode
                 isPaused={isPaused}
-                answerMode={requestedAnswerMode}
+                answerMode={currentItem ? itemFormats[currentItem.id] : requestedAnswerMode}
                 masteryProgress={
                     <OfflineMasteryProgress
                         progress={masteryGraph.totals}

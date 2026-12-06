@@ -35,6 +35,11 @@ import { validRoomUpdate } from "@/lib/room/partial-update";
 import { updateRoomFromId } from "@/lib/room/update";
 import { parseImportedWords, exportAnswerPairs } from "@/lib/room/importWords";
 import type { LegacyWord, Room, RoomVisibility, TypedRecallItem } from "@/type";
+import {
+    DISABLABLE_FORMATS,
+    orderedDisabledFormats,
+} from "../../../../backend/shared/study-formats";
+import Toggle from "@/components/ui/Toggle";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
 import { useRouter } from "next/navigation";
@@ -112,6 +117,9 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     );
     const [bombCount, setBombCount] = useState<number | null>(
         initialRoom.bombCount ?? null,
+    );
+    const [disabledFormats, setDisabledFormats] = useState(
+        () => orderedDisabledFormats(initialRoom.disabledFormats),
     );
     const [maxPlayers, setMaxPlayers] = useState<string>(
         initialRoom.maxPlayers?.toString() ?? "2",
@@ -210,6 +218,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         maxPlayers,
         gameDuration,
         bombCount,
+        disabledFormats,
         items,
         roomId,
         roomLink,
@@ -222,6 +231,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             maxPlayers,
             gameDuration,
             bombCount,
+            disabledFormats,
             items,
             roomId,
             roomLink,
@@ -232,6 +242,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         maxPlayers,
         gameDuration,
         bombCount,
+        disabledFormats,
         items,
         roomId,
         roomLink,
@@ -244,6 +255,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         setMaxPlayers(snapshot.maxPlayers);
         setGameDuration(snapshot.gameDuration);
         setBombCount(snapshot.bombCount);
+        setDisabledFormats(snapshot.disabledFormats);
         setItems(snapshot.items);
         setRoomLink(snapshot.roomLink);
     }, []);
@@ -557,6 +569,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 maxPlayers,
                 gameDuration,
                 bombCount,
+                disabledFormats,
                 items,
                 roomLink,
             } = snapshot;
@@ -579,6 +592,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     maxPlayers: Number(maxPlayers),
                     gameDuration: Number(gameDuration),
                     bombCount,
+                    disabledFormats,
                     items,
                     ...(roomLink !== baseline.roomLink
                         ? { link: roomLink }
@@ -590,6 +604,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     maxPlayers: Number(baseline.maxPlayers),
                     gameDuration: baseline.gameDuration,
                     bombCount: baseline.bombCount,
+                    disabledFormats: baseline.disabledFormats,
                     items: baseline.items ?? [],
                     link: baseline.roomLink,
                     ...updatedRoom,
@@ -715,6 +730,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         maxPlayers,
         gameDuration,
         bombCount,
+        disabledFormats,
         items,
         roomId,
         roomLink,
@@ -859,6 +875,29 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     onSelected={(index) => setGameDuration(index * 10 + 10)}
                 />
             </div>
+
+            <fieldset className="flex w-full flex-col gap-3 rounded-lg border border-(--color-border) p-4">
+                <legend className="sr-only">学習形式</legend>
+                {DISABLABLE_FORMATS.map((format) => {
+                    const label = format === "typing" ? "入力" : "選択";
+                    return (
+                        <div key={format} className="flex items-center justify-between gap-4">
+                            <span>{label}</span>
+                            <Toggle
+                                ariaLabel={label}
+                                checked={!disabledFormats.includes(format)}
+                                onChange={(enabled) =>
+                                    setDisabledFormats((current) => orderedDisabledFormats(
+                                        enabled
+                                            ? current.filter((value) => value !== format)
+                                            : [...current, format],
+                                    ))
+                                }
+                            />
+                        </div>
+                    );
+                })}
+            </fieldset>
 
             <div className="flex gap-4 w-full">
                 <div className="w-full flex flex-col gap-4">
