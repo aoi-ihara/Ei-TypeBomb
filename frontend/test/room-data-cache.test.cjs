@@ -217,6 +217,20 @@ test("cache is optional, falls back on errors, and supports TTL override", async
     assert.equal(disabled.commands.length, 0);
 });
 
+test("beta bypasses room data Redis and its privacy fences even with credentials configured", async () => {
+    const f = fixture({ NEXT_PUBLIC_BETA_ENVIRONMENT: "true" });
+    const read = await f.cache.readRoomDataCache("slug-a");
+    assert.equal(read.status, "disabled");
+    assert.equal(read.room, null);
+    assert.equal(read.generation, null);
+    await f.cache.writeRoomDataCache("slug-a", f.source, "0");
+    await f.cache.invalidateRoomDataCache("room-a", "slug-a");
+    assert.equal(await f.cache.blockRoomDataCache("room-a", "slug-a"), null);
+    await f.cache.releaseRoomDataCache("blocked:old-token", "room-a", "slug-a");
+    assert.deepEqual(f.commands, []);
+    assert.deepEqual(f.errors, []);
+});
+
 test("namespaces keep unrelated deployments apart", async () => {
     const a = fixture({ VERCEL_ENV: "production" });
     const b = fixture({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "example" });
