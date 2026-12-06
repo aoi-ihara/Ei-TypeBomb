@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/db/server";
 import { getEtbBaseUrl } from "@/lib/config/base-url";
 import { grantPasswordRecovery, PASSWORD_RESET_PATH } from "@/lib/auth/password-recovery";
+import { SIGNUP_CONFIRM_PATH, SIGNUP_CONFIRM_COOKIE, SIGNUP_CONFIRM_MAX_AGE } from "@/lib/auth/signup-confirm-state";
 
 const CONFIRM_PATH = "/auth/confirm";
 const RECOVERY_NEXT = `${PASSWORD_RESET_PATH}?update=true`;
@@ -42,11 +43,20 @@ function redirect(path: string) {
 
 function failure(flow: Flow) {
     if (flow === "recovery") return redirect(`${PASSWORD_RESET_PATH}?error=invalid-link`);
-    return redirect(`${CONFIRM_PATH}?result=${flow === "signup" ? "signup-error" : flow === "email_change" ? "email-error" : "error"}`);
+    if (flow === "signup") return redirect(SIGNUP_CONFIRM_PATH);
+    return redirect(`${CONFIRM_PATH}?result=${flow === "email_change" ? "email-error" : "error"}`);
+}
+
+// GET only stages the credential. Email scanners cannot confirm an account.
+function stageSignup(input: NonNullable<ReturnType<typeof credentials>>) {
+    const response = redirect(SIGNUP_CONFIRM_PATH);
+    const value = input.hash ? `hash.${input.hash}` : `code.${input.code}`;
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.append("Set-Cookie", `${SIGNUP_CONFIRM_COOKIE}=${value}; Path=${SIGNUP_CONFIRM_PATH}; HttpOnly; Secure; SameSite=Lax; Max-Age=${SIGNUP_CONFIRM_MAX_AGE}`);
+    return response;
 }
 
 const copy = {
-    signup: ["メールアドレスを確認", "ボタンを押してアカウント作成を完了してください。", "メールアドレスを確認"],
     recovery: ["パスワードをリセット", "ボタンを押してパスワードの再設定に進んでください。", "続ける"],
     email_change: ["メールアドレスの変更", "ボタンを押してメールアドレスの変更を確認してください。", "変更を確認"],
     email: ["メール認証", "ボタンを押してメール認証を完了してください。", "確認"],
@@ -83,12 +93,15 @@ button:focus-visible,a:focus-visible{outline:3px solid Highlight;outline-offset:
 export async function GET(request: NextRequest) {
     const fields = request.nextUrl.searchParams;
     const status = fields.get("result");
+    if (status === "signup-error") return redirect(SIGNUP_CONFIRM_PATH);
     if (status && Object.prototype.hasOwnProperty.call(results, status)) {
         const [title, description, href, label] = results[status as keyof typeof results];
         return document(title, description, `<a class="action" href="${href}">${label}</a>`);
     }
     const input = credentials(fields);
     if (!input || fields.has("error") || fields.has("error_code")) return failure(flowOf(fields));
+
+    if (input.flow === "signup") return stageSignup(input);
 
     const [title, description, label] = copy[input.flow];
     const tokenField = input.hash
@@ -117,6 +130,7 @@ export async function POST(request: NextRequest) {
     catch { return failure("unknown"); }
     const input = credentials(fields);
     if (!input) return failure(flowOf(fields));
+    if (input.flow === "signup") return stageSignup(input);
     const { flow, hash, code } = input;
 
     try {

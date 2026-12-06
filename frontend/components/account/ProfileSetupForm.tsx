@@ -6,17 +6,17 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Shell from "@/components/layout/Shell";
 import { validateDisplayName, validateUsername } from "@/lib/auth/validator";
-import { completeProfile } from "@/lib/profile/setup";
+import { completeProfile, confirmSignupProfile } from "@/lib/profile/setup";
 import { createNewRoom } from "@/lib/room/create";
 import { ROOM_PROFILE_SETUP_PATH } from "@/lib/profile/setup-path";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 
-export default function ProfileSetupForm({ createRoom, hasProfile }: { createRoom: boolean; hasProfile: boolean }) {
+export default function ProfileSetupForm({ createRoom = false, hasProfile = false, signup = false, initialError = "" }: { createRoom?: boolean; hasProfile?: boolean; signup?: boolean; initialError?: string }) {
     const router = useRouter();
     const [displayName, setDisplayName] = useState("");
     const [username, setUsername] = useState("");
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError] = useState(initialError);
     const lock = useRef(false);
 
     return (
@@ -35,6 +35,11 @@ export default function ProfileSetupForm({ createRoom, hasProfile }: { createRoo
                     setBusy(true);
                     setError("");
                     try {
+                        if (signup) {
+                            const result = await confirmSignupProfile(username, displayName);
+                            setError(result.error);
+                            return;
+                        }
                         const result = hasProfile ? null : await completeProfile(username, displayName);
                         if (result) {
                             setError(result);
@@ -78,7 +83,7 @@ export default function ProfileSetupForm({ createRoom, hasProfile }: { createRoo
                 </>}
                 {error && <p data-cursor="text" role="alert" className="text-red-500">{error}</p>}
                 <Button type="submit" className="w-full" variant="primary" iconName="arrowRight" loading={busy} disabled={busy}>
-                    続ける
+                    {signup ? "アカウント作成" : "続ける"}
                 </Button>
             </form>
         </Shell>

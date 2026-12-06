@@ -6,15 +6,7 @@ import Input from "@/components/ui/Input";
 import { Turnstile } from "@marsidev/react-turnstile";
 import { submitAccountForm } from "@/lib/auth/account";
 import { getSignInReturnPath } from "@/lib/auth/return-path";
-import {
-    validateEmail,
-    validatePassword,
-    validateUsername,
-    validateDisplayName,
-} from "@/lib/auth/validator";
-import SlideTransition from "@/components/layout/SlideTransition";
 import Shell from "@/components/layout/Shell";
-import { getAuthSlideDistance } from "./auth-slide-distance";
 import { useNavigation } from "@/components/layout/Navigation";
 
 type Mode =
@@ -22,13 +14,7 @@ type Mode =
 export default function AuthForm({ mode }: { mode: Mode }) {
     const router = useRouter();
     const navigate = useNavigation();
-    const [step, setStep] = useState(1);
-    const [username, setUsername] = useState("");
-    const [displayName, setDisplayName] = useState("");
     const signup = mode === "sign-up";
-    const profileStep = signup && step === 2;
-    const credentialsStep = signup && step === 1;
-    const [direction, setDirection] = useState<"push" | "pop">("push");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [confirmation, setConfirmation] = useState("");
@@ -41,7 +27,6 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     const captcha =
         useRef<import("@marsidev/react-turnstile").TurnstileInstance>(null);
     const needsCaptcha =
-        !credentialsStep &&
         ["sign-in", "sign-up", "recovery", "password-link"].includes(mode);
     const needsPassword = ["sign-in", "sign-up", "password"].includes(mode);
 
@@ -61,31 +46,6 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     setError("入力内容が不正確です。");
                     return;
                 }
-                if (credentialsStep) {
-                    const validation =
-                        validateEmail(email.trim()) ??
-                        validatePassword(password);
-                    if (validation) {
-                        setError(validation);
-                        return;
-                    }
-                    setDirection("push");
-                    setStep(2);
-                    return;
-                }
-                if (profileStep) {
-                    const validation =
-                        validateDisplayName(displayName) ??
-                        validateUsername(username);
-                    if (validation) {
-                        setError(validation);
-                        return;
-                    }
-                    if (!token) {
-                        setError("ロボットではないことを確認してください。");
-                        return;
-                    }
-                }
                 lock.current = true;
                 setBusy(true);
                 try {
@@ -98,9 +58,6 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                         email,
                         password,
                         token,
-                        signup
-                            ? { username, displayName: displayName.trim() }
-                            : undefined,
                     );
                     if (result) setError(result);
                     else if (mode === "sign-in")
@@ -143,8 +100,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     登録済みのメールアドレスに、パスワードの再設定リンクを送信します。
                 </p>
             )}
-            {!profileStep &&
-                mode !== "password" &&
+            {mode !== "password" &&
                 mode !== "password-link" && (
                     <Input
                         label={
@@ -160,7 +116,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                         onChange={(e) => setEmail(e.target.value)}
                     />
                 )}
-            {!profileStep && needsPassword && !passwordUpdated && (
+            {needsPassword && !passwordUpdated && (
                 <Input
                     label="パスワード"
                     value={password}
@@ -172,8 +128,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     onChange={(e) => setPassword(e.target.value)}
                 />
             )}
-            {!profileStep &&
-                needsPassword &&
+            {needsPassword &&
                 mode !== "sign-in" &&
                 !passwordUpdated && (
                     <Input
@@ -185,25 +140,6 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                         onChange={(e) => setConfirmation(e.target.value)}
                     />
                 )}
-            {profileStep && (
-                <>
-                    <Input
-                        label="表示名"
-                        value={displayName}
-                        autoComplete="nickname"
-                        disabled={busy}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                    />
-                    <Input
-                        label="ユーザー名"
-                        value={username}
-                        autoComplete="username"
-                        font="mono"
-                        disabled={busy}
-                        onChange={(e) => setUsername(e.target.value)}
-                    />
-                </>
-            )}
             {needsCaptcha &&
                 (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? (
                     <Turnstile
@@ -236,9 +172,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     iconName={
                         {
                             "sign-in": "logIn",
-                            "sign-up": credentialsStep
-                                ? "arrowRight"
-                                : "userRoundPlus",
+                            "sign-up": "arrowRight",
                             recovery: "arrowRight",
                             "password-link": "mail",
                             email: "arrowRight",
@@ -251,9 +185,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     {
                         {
                             "sign-in": "サインイン",
-                            "sign-up": credentialsStep
-                                ? "続ける"
-                                : "アカウント作成",
+                            "sign-up": "続ける",
                             recovery: "続ける",
                             "password-link": message
                                 ? "リンクを再送信"
@@ -264,40 +196,12 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     }
                 </Button>
             )}
-            {credentialsStep && (
+            {signup && (
                 <Button href="/sign-in" variant="text" iconName="logIn">
                     サインイン
                 </Button>
             )}
-            {profileStep && (
-                <Button
-                    type="button"
-                    variant="text"
-                    iconName="arrowLeft"
-                    aria-keyshortcuts="Escape"
-                    disabled={busy}
-                    onClick={() => {
-                        if (lock.current) return;
-                        setToken("");
-                        setError("");
-                        setDirection("pop");
-                        setStep(1);
-                    }}
-                >
-                    戻る
-                </Button>
-            )}
         </form>
     );
-    return signup ? (
-        <SlideTransition
-            transitionKey={step}
-            direction={direction}
-            getDistance={getAuthSlideDistance}
-        >
-            <Shell title="サインアップ">{form}</Shell>
-        </SlideTransition>
-    ) : (
-        form
-    );
+    return signup ? <Shell title="サインアップ">{form}</Shell> : form;
 }
