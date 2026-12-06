@@ -13,6 +13,7 @@ import {
 import { getEtbUrl } from "@/lib/config/base-url";
 import { getRoomPath, parseRoomPath } from "@/lib/room/urls";
 import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
+import { PROFILE_SETUP_PATH } from "@/lib/profile/setup-path";
 import {
     authenticateMcpRequest,
     unauthorizedMcpResponse,
@@ -525,6 +526,12 @@ async function callTool(
         const { patch, error } = validateRoomPatch(args);
         if (error) return toolError(error);
 
+        const profile = await getOwnerProfile();
+        if (!profile) return toolError(
+            "ルームを作成する前にプロフィールを設定してください: " + getEtbUrl(PROFILE_SETUP_PATH),
+            "PROFILE_REQUIRED",
+        );
+
         const id = crypto.randomUUID();
         const insert: JsonRecord = {
             items: [],
@@ -569,7 +576,7 @@ async function callTool(
         revalidateRoomContent();
         return toolResult({
             room: presentRoom(data as unknown as JsonRecord),
-            url: getOwnedRoomUrl(data, (await getOwnerProfile().catch(() => null))?.username),
+            url: getOwnedRoomUrl(data, profile.username),
         });
     }
 

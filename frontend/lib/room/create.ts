@@ -9,6 +9,7 @@ import { after } from "next/server";
 import { createAdminClient } from "../db/server";
 import { getUser } from "../auth/session";
 import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
+import { ROOM_PROFILE_SETUP_PATH } from "@/lib/profile/setup-path";
 import { getRoomPath } from "./urls";
 import { redirect } from "next/navigation";
 import { getPostHogClient } from "@/lib/posthog-server";
@@ -16,6 +17,10 @@ import { getPostHogClient } from "@/lib/posthog-server";
 export const createNewRoom = async () => {
     const userId = await getUser();
     if (!userId) redirect(getSignInUrl());
+
+    // Do not create an ownerless-profile room or fall back after a failed lookup.
+    const profile = await getRoomOwnerProfile(userId);
+    if (!profile) return ROOM_PROFILE_SETUP_PATH;
 
     const supabase = await createAdminClient();
     const uuid = crypto.randomUUID();
@@ -54,6 +59,5 @@ export const createNewRoom = async () => {
         await posthog.shutdown();
     });
 
-    const profile = await getRoomOwnerProfile(userId).catch(() => null);
-    return getRoomPath({ id: data.id, link: data.link, ownerUsername: profile?.username }, "edit");
+    return getRoomPath({ id: data.id, link: data.link, ownerUsername: profile.username }, "edit");
 };

@@ -28,6 +28,7 @@ function load({ session = { access_token: "verified" }, error = null, grant = tr
                 exchangeCodeForSession: async (code) => { calls.push(["exchange", code]); return { data: { session }, error }; },
             },
         }) };
+        if (id.endsWith("/signup-confirm-state")) return { SIGNUP_CONFIRM_PATH: "/sign-up/confirm", SIGNUP_CONFIRM_COOKIE: "etb-signup-confirm", SIGNUP_CONFIRM_MAX_AGE: 900 };
         if (id.endsWith("/password-recovery")) return {
             PASSWORD_RESET_PATH: "/sign-in/reset-password",
             grantPasswordRecovery: async (_auth, token, method) => { calls.push(["grant", token, method]); return grant; },
@@ -44,12 +45,19 @@ function load({ session = { access_token: "verified" }, error = null, grant = tr
 
 test("GET and HEAD never consume email tokens or legacy codes", async () => {
     const { get, head, calls } = load();
-    for (const query of ["?token_hash=abc&type=signup", "?token_hash=abc&type=recovery", "?token_hash=abc&type=email_change", "?code=legacy"]) {
+    for (const query of ["?token_hash=abc&type=recovery", "?token_hash=abc&type=email_change", "?code=legacy"]) {
         const response = await get(query);
         assert.equal(response.status, 200);
         assert.match(await response.text(), /<form method="post" action="\/auth\/confirm">/);
         assert.match(response.headers.get("cache-control"), /no-store/);
         assert.equal(response.headers.get("referrer-policy"), "strict-origin");
+    }
+    for (const query of ["?token_hash=abc&type=signup", "?code=abc&type=signup"]) {
+        const signup = await get(query);
+        assert.equal(signup.status, 303);
+        assert.equal(signup.headers.get("location"), origin + "/sign-up/confirm");
+        assert.match(signup.headers.get("set-cookie"), /etb-signup-confirm=(hash|code)\.abc;.*HttpOnly; Secure; SameSite=Lax/);
+        assert.equal(signup.headers.get("referrer-policy"), "no-referrer");
     }
     assert.equal((await head()).status, 200);
     assert.equal(calls.length, 0);
@@ -77,7 +85,6 @@ test("email change pending does not require or use an existing session", async (
 test("authentication errors use the matching destination without echoing tokens", async () => {
     const { post, calls } = load({ error: { code: "otp_expired" } });
     for (const [type, destination] of [
-        ["signup", path + "?result=signup-error"],
         ["email_change", path + "?result=email-error"],
         ["recovery", "/sign-in/reset-password?error=invalid-link"],
         ["email", path + "?result=error"],
@@ -85,7 +92,7 @@ test("authentication errors use the matching destination without echoing tokens"
         const response = await post({ type, token_hash: "secret" });
         assert.equal(response.headers.get("location"), origin + destination);
     }
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 3);
 });
 
 test("password recovery still requires a freshly verified recovery proof", async () => {
@@ -95,8 +102,8 @@ test("password recovery still requires a freshly verified recovery proof", async
     const rejected = load({ grant: false });
     assert.equal((await rejected.post({ type: "recovery", token_hash: "abc" })).headers.get("location"), origin + "/sign-in/reset-password?error=invalid-link");
     const signup = load();
-    assert.equal((await signup.post({ type: "signup", token_hash: "abc" })).headers.get("location"), origin + "/account");
-    assert.equal(signup.calls.length, 1);
+    assert.equal((await signup.post({ type: "signup", token_hash: "abc" })).headers.get("location"), origin + "/sign-up/confirm");
+    assert.equal(signup.calls.length, 0);
     const legacy = load();
     assert.equal((await legacy.post({ type: "recovery", code: "abc" })).headers.get("location"), origin + "/sign-in/reset-password?update=true");
     assert.deepEqual(legacy.calls[1], ["grant", "verified", "recovery"]);
@@ -104,6 +111,6 @@ test("password recovery still requires a freshly verified recovery proof", async
 
 test("missing session is not treated as successful signup or recovery", async () => {
     const { post } = load({ session: null });
-    assert.equal((await post({ type: "signup", token_hash: "abc" })).headers.get("location"), origin + path + "?result=signup-error");
+    assert.equal((await post({ type: "signup", token_hash: "abc" })).headers.get("location"), origin + "/sign-up/confirm");
     assert.equal((await post({ type: "recovery", token_hash: "abc" })).headers.get("location"), origin + "/sign-in/reset-password?error=invalid-link");
 });
