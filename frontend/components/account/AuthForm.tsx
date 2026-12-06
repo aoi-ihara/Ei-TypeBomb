@@ -172,10 +172,10 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     iconName={
                         {
                             "sign-in": "logIn",
-                            "sign-up": "arrowRight",
-                            recovery: "arrowRight",
+                            "sign-up": "chevronRight",
+                            recovery: "chevronRight",
                             "password-link": "mail",
-                            email: "arrowRight",
+                            email: "chevronRight",
                             password: "rotateCcw",
                         }[mode]
                     }
@@ -187,9 +187,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                             "sign-in": "サインイン",
                             "sign-up": "続ける",
                             recovery: "続ける",
-                            "password-link": message
-                                ? "リンクを再送信"
-                                : "リンクを送信",
+                            "password-link": "続ける",
                             email: "続ける",
                             password: "変更",
                         }[mode]

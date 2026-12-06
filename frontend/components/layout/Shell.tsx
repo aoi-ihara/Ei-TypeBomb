@@ -51,12 +51,15 @@ export default function Shell({
             const shell = shellRef.current;
             if (!shell?.isConnected || shell.closest("[inert]")) return;
             const control = Array.from(
-                shell.querySelectorAll<HTMLElement>('[aria-keyshortcuts="Escape"]'),
-            ).find((element) =>
-                element.closest("[data-shell-root]") === shell &&
-                !element.closest("[inert]") &&
-                !element.matches(':disabled, [aria-disabled="true"]') &&
-                element.getClientRects().length > 0,
+                shell.querySelectorAll<HTMLElement>(
+                    '[aria-keyshortcuts="Escape"]',
+                ),
+            ).find(
+                (element) =>
+                    element.closest("[data-shell-root]") === shell &&
+                    !element.closest("[inert]") &&
+                    !element.matches(':disabled, [aria-disabled="true"]') &&
+                    element.getClientRects().length > 0,
             );
             if (!control) return;
             event.preventDefault();
@@ -68,18 +71,46 @@ export default function Shell({
         return () => document.removeEventListener("keydown", onKeyDown);
     }, []);
 
-    if (loading) return <span hidden data-page-without-header><ProgressSignal /></span>;
+    if (loading)
+        return (
+            <span hidden data-page-without-header>
+                <ProgressSignal />
+            </span>
+        );
 
-    const sizeClass = size === "small" ? "max-w-xs" : size === "medium"
-        ? "max-w-md" : size === "large" ? "max-w-2xl" : "max-w-4xl";
+    const sizeClass =
+        size === "small"
+            ? "max-w-xs"
+            : size === "medium"
+              ? "max-w-md"
+              : size === "large"
+                ? "max-w-2xl"
+                : "max-w-4xl";
 
     return (
-        <div ref={shellRef} data-shell-root className="flex flex-col items-center w-full" data-room-editor={roomEditor ? "" : undefined}>
+        <div
+            ref={shellRef}
+            data-shell-root
+            className="flex flex-col items-center w-full"
+            data-room-editor={roomEditor ? "" : undefined}
+        >
             <div
                 ref={morphRef}
-                data-room-detail={typeof morphTarget === "string" ? "" : undefined}
-                data-navigation-morph-target={typeof morphTarget === "string" ? morphTarget : morphTarget ? "" : undefined}
-                className={morphTarget ? `flex w-full flex-col items-center ${sizeClass}` : "contents"}
+                data-room-detail={
+                    typeof morphTarget === "string" ? "" : undefined
+                }
+                data-navigation-morph-target={
+                    typeof morphTarget === "string"
+                        ? morphTarget
+                        : morphTarget
+                          ? ""
+                          : undefined
+                }
+                className={
+                    morphTarget
+                        ? `flex w-full flex-col items-center ${sizeClass}`
+                        : "contents"
+                }
             >
                 {title && (
                     <div
@@ -89,12 +120,16 @@ export default function Shell({
                             <ShellBackButton
                                 variant="text"
                                 aria-label="戻る"
-                                iconName="arrowLeft"
+                                iconName="chevronLeft"
                                 padding="small"
                                 href={backHref}
                                 navigation={back ? "pop" : undefined}
-                                navigationTransition={morphTarget ? "morph" : "slide"}
-                                navigationMorphSource={morphTarget ? morphRef : undefined}
+                                navigationTransition={
+                                    morphTarget ? "morph" : "slide"
+                                }
+                                navigationMorphSource={
+                                    morphTarget ? morphRef : undefined
+                                }
                                 onClick={
                                     !backHref
                                         ? onBackClicked
@@ -124,7 +159,9 @@ export default function Shell({
                     {children}
                 </div>
             </div>
-            {morphTarget && <div className="w-full h-[50vh] shrink-0" aria-hidden="true" />}
+            {morphTarget && (
+                <div className="w-full h-[50vh] shrink-0" aria-hidden="true" />
+            )}
         </div>
     );
 }

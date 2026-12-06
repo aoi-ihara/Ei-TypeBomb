@@ -115,7 +115,7 @@ export default function PostHogEventTracker() {
             if (
                 inRoomEditor &&
                 generationPanelOpen &&
-                icon === "arrowRight" &&
+                icon === "chevronRight" &&
                 inFeaturePanel
             ) {
                 generationRequestPending = true;
@@ -181,7 +181,6 @@ export default function PostHogEventTracker() {
                 importRequestPending = false;
                 return;
             }
-
 
             if (
                 inRoomEditor &&

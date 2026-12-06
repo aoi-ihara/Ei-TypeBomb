@@ -55,6 +55,9 @@ import {
     Clock,
     ClipboardPen,
     BookOpen,
+    ChevronRight,
+    ChevronDown,
+    ChevronLeft,
 } from "lucide-react";
 
 const icons: Record<string, LucideIcon> = {
@@ -113,6 +116,9 @@ const icons: Record<string, LucideIcon> = {
     clock: Clock,
     clipboardPen: ClipboardPen,
     bookOpen: BookOpen,
+    chevronRight: ChevronRight,
+    chevronDown: ChevronDown,
+    chevronLeft: ChevronLeft,
 };
 
 export type IconName = keyof typeof icons;

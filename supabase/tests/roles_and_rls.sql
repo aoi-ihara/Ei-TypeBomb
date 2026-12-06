@@ -1,0 +1,78 @@
+begin;
+
+-- Verify the hosted role attributes and its admin-only membership without
+-- making postgres inherit these privileges or SET ROLE to the restricted roles.
+do $$
+begin
+    if (
+        select count(*) from pg_roles
+        where rolname in ('etb_server', 'etb_mcp_beta')
+          and not (rolsuper or rolcreatedb or rolcreaterole or rolreplication or rolbypassrls)
+          and rolcanlogin = (rolname = 'etb_mcp_beta')
+          and rolinherit = (rolname = 'etb_mcp_beta')
+          and rolconnlimit = -1 and rolconfig is null and rolvaliduntil is null
+    ) <> 2 or (
+        select count(*) from pg_auth_members m
+        join pg_roles r on r.oid = m.roleid
+        where r.rolname in ('etb_server', 'etb_mcp_beta')
+           or m.member in ('etb_server'::regrole, 'etb_mcp_beta'::regrole)
+    ) <> 2 or (
+        select count(*) from pg_auth_members
+        where roleid in ('etb_server'::regrole, 'etb_mcp_beta'::regrole)
+          and member = 'postgres'::regrole and grantor = 'supabase_admin'::regrole
+          and admin_option and not inherit_option and not set_option
+    ) <> 2 then
+        raise exception 'Unexpected ETB role attributes or memberships';
+    end if;
+
+    if not has_schema_privilege('etb_server', 'public', 'USAGE')
+       or not has_table_privilege('etb_server', 'public.rooms', 'SELECT')
+       or has_any_column_privilege('etb_server', 'public.rooms', 'INSERT,UPDATE')
+       or has_table_privilege('etb_server', 'public.rooms', 'DELETE,TRUNCATE')
+       or has_table_privilege('etb_server', 'public.items', 'SELECT')
+       or has_schema_privilege('etb_server', 'etb_mcp_oauth', 'USAGE')
+       or has_schema_privilege('anon', 'etb_mcp_oauth', 'USAGE')
+       or has_schema_privilege('authenticated', 'etb_mcp_oauth', 'USAGE')
+       or has_function_privilege('authenticated', 'public.claim_room_tag_batch(text)', 'EXECUTE')
+       or has_table_privilege('anon', 'public.tags', 'INSERT,UPDATE,DELETE,TRUNCATE')
+       or not has_table_privilege('anon', 'public.tags', 'SELECT') then
+        raise exception 'Unexpected ETB Data API or backend grants';
+    end if;
+end;
+$$;
+
+insert into auth.users (id) values ('a11a0000-0000-4000-8000-000000000001');
+insert into public.rooms (id, user_id, title)
+values ('a11a0000-0000-4000-8000-000000000002', 'a11a0000-0000-4000-8000-000000000001', 'RLS fixture');
+
+-- Use the local cluster superuser to exercise each role independently.
+set local role etb_server;
+do $$
+begin
+    if exists (select from public.rooms where id = 'a11a0000-0000-4000-8000-000000000002') then
+        raise exception 'The SELECT grant bypassed rooms RLS';
+    end if;
+end;
+$$;
+
+set local role etb_mcp_beta;
+insert into etb_mcp_oauth.rate_limits (issuer, bucket, window_start, count)
+values ('local-fixture', 'test', now(), 1);
+do $$
+begin
+    if not exists (select from etb_mcp_oauth.rate_limits where issuer = 'local-fixture')
+       or has_schema_privilege('etb_mcp_beta', 'etb_private', 'USAGE') then
+        raise exception 'Unexpected OAuth schema access';
+    end if;
+end;
+$$;
+
+reset role;
+do $$
+begin
+    if not exists (select from public.user_profiles where user_id = 'a11a0000-0000-4000-8000-000000000001') then
+        raise exception 'Auth insert did not create an ETB profile';
+    end if;
+end;
+$$;
+rollback;

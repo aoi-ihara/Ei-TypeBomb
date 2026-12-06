@@ -21,7 +21,10 @@ import { useRoomNavigation } from "@/components/layout/RoomNavigation";
 import Input from "@/components/ui/Input";
 import { View } from "@/type";
 import { getEditableRoomIds, selectRoomsForView } from "@/lib/room/list-view";
-import { useRoomListViewer, type FeedCurrentUser } from "@/components/rooms/RoomListViewerProvider";
+import {
+    useRoomListViewer,
+    type FeedCurrentUser,
+} from "@/components/rooms/RoomListViewerProvider";
 import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 import type { RoomListSelection } from "@/lib/room/list-return";
 import { createExamSearchScorer } from "@/lib/room/exam-search";
@@ -52,7 +55,11 @@ export default function RoomList(props: Props) {
     const selection = pathname ? navigation?.listReturn(pathname) : undefined;
     return (
         <RoomListContent
-            key={(props.profile?.username ?? props.initialView) + ":" + (selection?.keyword ?? "")}
+            key={
+                (props.profile?.username ?? props.initialView) +
+                ":" +
+                (selection?.keyword ?? "")
+            }
             {...props}
             returnSelection={selection}
         />
@@ -177,7 +184,9 @@ function RoomListContent({
         ? initialCurrentUser
         : snapshot.currentUser;
     const currentUserId = currentUser?.id ?? null;
-    const isOwnProfile = Boolean(profile?.ownerId && profile.ownerId === currentUserId);
+    const isOwnProfile = Boolean(
+        profile?.ownerId && profile.ownerId === currentUserId,
+    );
     const myRooms = useMemo(() => {
         if (!currentUser) return [];
         if (!deferViewer && currentUser.id === initialCurrentUser?.id)
@@ -201,37 +210,34 @@ function RoomListContent({
 
     const navigationItems = getRoomListNavigationItems(!!currentUser);
 
-    const roomsInView = useMemo(
-        () => {
-            if (profile) {
-                return isOwnProfile
-                    ? profile.rooms
-                    : profile.rooms.filter((room) => room.visibility === "public");
-            }
-            return selectRoomsForView({
-                view,
-                publicRooms,
-                myRooms,
-                savedRoomIds,
-                savedRooms:
-                    currentUserId === initialCurrentUser?.id
-                        ? initialSavedRooms
-                        : [],
-                currentUserId,
-            });
-        },
-        [
+    const roomsInView = useMemo(() => {
+        if (profile) {
+            return isOwnProfile
+                ? profile.rooms
+                : profile.rooms.filter((room) => room.visibility === "public");
+        }
+        return selectRoomsForView({
             view,
             publicRooms,
             myRooms,
             savedRoomIds,
-            initialSavedRooms,
+            savedRooms:
+                currentUserId === initialCurrentUser?.id
+                    ? initialSavedRooms
+                    : [],
             currentUserId,
-            initialCurrentUser?.id,
-            profile,
-            isOwnProfile,
-        ],
-    );
+        });
+    }, [
+        view,
+        publicRooms,
+        myRooms,
+        savedRoomIds,
+        initialSavedRooms,
+        currentUserId,
+        initialCurrentUser?.id,
+        profile,
+        isOwnProfile,
+    ]);
 
     const editableRoomIds = useMemo(
         () => getEditableRoomIds(myRooms, currentUser?.id ?? null),
@@ -352,7 +358,9 @@ function RoomListContent({
                 <div className="flex w-full flex-col gap-4">
                     <p className="font-mono text-xl">@{profile.username}</p>
                     {profile.bio && (
-                        <p className="whitespace-pre-wrap wrap-anywhere">{profile.bio}</p>
+                        <p className="whitespace-pre-wrap wrap-anywhere">
+                            {profile.bio}
+                        </p>
                     )}
                 </div>
             )}
@@ -412,7 +420,7 @@ function RoomListContent({
 
             <div
                 data-room-list={listReady ? "ready" : "pending"}
-                className="w-full"
+                className="w-full flex flex-col items-center"
             >
                 {filteredRooms.length > 0 ? (
                     <RoomGrid
@@ -429,7 +437,7 @@ function RoomListContent({
                         }
                     />
                 ) : (
-                    <div>
+                    <div className="italic opacity-50" data-cursor="text">
                         {profile && !isOwnProfile && !deferredKeyword.trim()
                             ? "公開ルームはありません。"
                             : "ルームが見つかりません。"}
