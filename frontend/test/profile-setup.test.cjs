@@ -82,6 +82,9 @@ function setup({ user = "owner", existing = false, lookupError = null, insertErr
             validateDisplayName: (v) => v.trim() ? null : "invalid display name",
         },
         "@/lib/room/revalidate": { revalidateRoomContent() {} },
+        "next/headers": {},
+        "next/navigation": {},
+        "@/lib/auth/signup-confirm-state": {},
     });
     return { completeProfile, writes };
 }

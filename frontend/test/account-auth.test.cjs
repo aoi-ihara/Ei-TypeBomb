@@ -118,7 +118,8 @@ test("signup success has a dedicated screen with no remaining form", () => {
     assert.match(layout, /<Navigation>\{children\}<\/Navigation>/);
     assert.match(form, /const navigate = useNavigation\(\)/);
     assert.match(form, /navigate\?\.\("\/sign-up\/check-email", "push"/);
-    assert.match(form, /<SlideTransition\s+transitionKey=\{step\}\s+direction=\{direction\}\s+getDistance=\{getAuthSlideDistance\}\s*>\s*<Shell title="サインアップ">\{form\}<\/Shell>\s*<\/SlideTransition>/);
+    assert.match(form, /<Shell title="サインアップ">\{form\}<\/Shell>/);
+    assert.doesNotMatch(form, /profileStep|credentialsStep|label="ユーザー名"/);
     assert.match(form, /setError\("入力内容が不正確です。"\)/);
     assert.match(page, /<Shell title="メールをご確認ください">/);
     assert.doesNotMatch(page, /AuthForm|<Button/);
@@ -152,15 +153,15 @@ test("invalid mode, email and password never call Auth mutations", async () => {
 test("signup and recovery use trusted ETB callbacks and pass CAPTCHA to Auth", async () => {
     const { submit, calls } = load();
     assert.equal(
-        await submit("sign-up", "a@example.com", "password123", "captcha", { username: "new-user", displayName: "New User" }),
+        await submit("sign-up", "a@example.com", "password123", "captcha"),
         null,
     );
     assert.equal(
         calls[0][1].options.emailRedirectTo,
-        "https://etb.example/auth/confirm",
+        "https://etb.example/auth/confirm?type=signup",
     );
     assert.equal(calls[0][1].options.captchaToken, "captcha");
-    assert.deepEqual(JSON.parse(JSON.stringify(calls[0][1].options.data)), { etb_signup_profile: { username: "new-user", display_name: "New User" } });
+    assert.equal(calls[0][1].options.data, undefined);
     assert.equal(
         await submit("recovery", "a@example.com", "", "captcha2"),
         null,
@@ -459,20 +460,13 @@ test("session reads do not report missing sessions but report real auth failures
 });
 
 
-test("signup rejects invalid or unavailable profiles before sending email", async () => {
-    for (const [overrides, profile] of [
-        [{}, undefined],
-        [{}, { username: "bad name", displayName: "Name" }],
-        [{}, { username: "valid-name", displayName: " " }],
-        [{ taken: true }, { username: "valid-name", displayName: "Name" }],
-        [{ lookupError: { message: "offline" } }, { username: "valid-name", displayName: "Name" }],
-    ]) {
-        const { submit, calls } = load(overrides);
-        assert.ok(await submit("sign-up", "a@example.com", "password123", "captcha", profile));
-        assert.equal(calls.length, 0);
-    }
+test("signup sends email without reading or writing a profile", async () => {
+    const { submit, calls } = load({ lookupError: { message: "offline" }, taken: true });
+    assert.equal(await submit("sign-up", "a@example.com", "password123", "captcha"), null);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], "signUp");
+    assert.equal(calls[0][1].options.data, undefined);
 });
-
 
 test("signup slide measures the Shell content without narrowing its viewport", () => {
     const read = (path) => readFileSync(new URL("../" + path, `file://${__filename}`), "utf8");

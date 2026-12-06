@@ -5,6 +5,7 @@ import { getUser } from "@/lib/auth/session";
 import { validateDisplayName, validateUsername } from "@/lib/auth/validator";
 import { revalidateRoomContent } from "@/lib/room/revalidate";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { SIGNUP_CONFIRM_COOKIE, SIGNUP_CONFIRM_PATH, readSignupCredential } from "@/lib/auth/signup-confirm-state";
 
 /** Complete a missing profile without changing an existing profile. */
@@ -46,7 +47,7 @@ async function writeProfile(client: Awaited<ReturnType<typeof createClient>>, us
 }
 
 /** Only the explicit profile form submission can consume a signup credential. */
-export async function confirmSignupProfile(username: string, displayName: string): Promise<{ error: string | null; verified?: boolean }> {
+export async function confirmSignupProfile(username: string, displayName: string): Promise<{ error: string }> {
     const validation = validateDisplayName(displayName) ?? validateUsername(username);
     if (validation) return { error: validation };
     const jar = await cookies();
@@ -63,9 +64,13 @@ export async function confirmSignupProfile(username: string, displayName: string
     if (result.error || !session?.user?.id) return { error: "確認リンクが無効か、有効期限が切れています。" };
     jar.set(SIGNUP_CONFIRM_COOKIE, "", { path: SIGNUP_CONFIRM_PATH, httpOnly: true, secure: true, sameSite: "lax", maxAge: 0 });
     // Never derive the profile owner from the browser's pre-existing session.
+    let error: string | null;
     try {
-        return { error: await writeProfile(client, session.user.id, username, displayName), verified: true };
+        error = await writeProfile(client, session.user.id, username, displayName);
     } catch {
-        return { error: "プロフィールを設定できませんでした。再度お試しください。", verified: true };
+        error = "プロフィールを設定できませんでした。再度お試しください。";
     }
+    // Server-side redirect prevents a cookie-triggered RSC rerender from
+    // taking the browser back to the expired confirmation route.
+    redirect(error ? "/sign-up/profile?retry=true" : "/mine");
 }

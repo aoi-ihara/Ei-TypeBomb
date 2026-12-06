@@ -43,7 +43,8 @@ function redirect(path: string) {
 
 function failure(flow: Flow) {
     if (flow === "recovery") return redirect(`${PASSWORD_RESET_PATH}?error=invalid-link`);
-    return redirect(`${CONFIRM_PATH}?result=${flow === "signup" ? "signup-error" : flow === "email_change" ? "email-error" : "error"}`);
+    if (flow === "signup") return redirect(SIGNUP_CONFIRM_PATH);
+    return redirect(`${CONFIRM_PATH}?result=${flow === "email_change" ? "email-error" : "error"}`);
 }
 
 // GET only stages the credential. Email scanners cannot confirm an account.
@@ -92,6 +93,7 @@ button:focus-visible,a:focus-visible{outline:3px solid Highlight;outline-offset:
 export async function GET(request: NextRequest) {
     const fields = request.nextUrl.searchParams;
     const status = fields.get("result");
+    if (status === "signup-error") return redirect(SIGNUP_CONFIRM_PATH);
     if (status && Object.prototype.hasOwnProperty.call(results, status)) {
         const [title, description, href, label] = results[status as keyof typeof results];
         return document(title, description, `<a class="action" href="${href}">${label}</a>`);

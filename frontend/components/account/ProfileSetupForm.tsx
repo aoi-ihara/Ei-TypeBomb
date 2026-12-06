@@ -7,7 +7,6 @@ import Input from "@/components/ui/Input";
 import Shell from "@/components/layout/Shell";
 import { validateDisplayName, validateUsername } from "@/lib/auth/validator";
 import { completeProfile, confirmSignupProfile } from "@/lib/profile/setup";
-import { PROFILE_SETUP_PATH } from "@/lib/profile/setup-path";
 import { createNewRoom } from "@/lib/room/create";
 import { ROOM_PROFILE_SETUP_PATH } from "@/lib/profile/setup-path";
 import { startNavigationProgress } from "@/lib/navigation-progress";
@@ -38,14 +37,7 @@ export default function ProfileSetupForm({ createRoom = false, hasProfile = fals
                     try {
                         if (signup) {
                             const result = await confirmSignupProfile(username, displayName);
-                            if (result.error && !result.verified) {
-                                setError(result.error);
-                                return;
-                            }
-                            // A verified session may survive a failed insert. Resume
-                            // on the authenticated profile screen, not the OTP.
-                            startNavigationProgress();
-                            router.replace(result.error ? PROFILE_SETUP_PATH + "?retry=true" : "/mine");
+                            setError(result.error);
                             return;
                         }
                         const result = hasProfile ? null : await completeProfile(username, displayName);
