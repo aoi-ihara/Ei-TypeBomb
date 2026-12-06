@@ -1,6 +1,8 @@
 import {
     createPageOverlay,
     inertCopy,
+    mountPageOverlay,
+    navigationWidth,
     place,
     rectOf,
     screenRect,
@@ -13,12 +15,8 @@ function captureLayer(viewport: HTMLElement) {
     const layer = document.createElement("div");
     const screen = screenRect();
     const rect = rectOf(viewport);
-    const shell = viewport.querySelector<HTMLElement>(
-        "[data-navigation-shell-width]",
-    );
-    const width = shell?.offsetWidth || viewport.clientWidth;
+    const width = navigationWidth(viewport);
     const { copy, restoreScroll } = inertCopy(viewport);
-    copy.removeAttribute("data-room-slide-live");
     // Both layers have the same fixed viewport coordinate system. Inside each,
     // the page keeps the exact layout and scroll offset it had when captured.
     layer.className = "room-navigation-slide-layer";
@@ -33,20 +31,15 @@ export function capturePageSlide(viewport: HTMLElement) {
     const overlay = createPageOverlay("slide");
     const animations: Animation[] = [];
     let stopMotion: (() => void) | undefined;
-    let live: HTMLElement | undefined;
     const dispose = () => {
-        live?.removeAttribute("data-room-slide-live");
         overlay.remove();
         stopMotion?.();
+        stopMotion = undefined;
         for (const animation of animations) animation.cancel();
-        if (live) endNativeSlideCursor();
-        live = undefined;
     };
     const hold = (viewport: HTMLElement) => {
-        live = viewport;
-        live.dataset.roomSlideLive = "";
         overlay.append(outgoing.layer);
-        document.body.append(overlay);
+        mountPageOverlay(overlay, viewport);
         outgoing.restoreScroll();
     };
     const play = (
@@ -55,7 +48,7 @@ export function capturePageSlide(viewport: HTMLElement) {
         onFinish: () => void,
     ) => {
         const incoming = captureLayer(viewport);
-        if (!live) hold(viewport);
+        if (!overlay.isConnected) hold(viewport);
         if (direction === "push") overlay.append(incoming.layer);
         else overlay.prepend(incoming.layer);
         incoming.restoreScroll();
@@ -87,7 +80,10 @@ export function capturePageSlide(viewport: HTMLElement) {
             if (motion.matches) onFinish();
         };
         motion.addEventListener("change", onMotion);
-        stopMotion = () => motion.removeEventListener("change", onMotion);
+        stopMotion = () => {
+            motion.removeEventListener("change", onMotion);
+            endNativeSlideCursor();
+        };
     };
     return { hold, play, dispose };
 }

@@ -1,5 +1,16 @@
 import type { MorphRect } from "./morph-motion";
 
+// A layout with a sidebar supplies its own viewport inside the content column.
+// Standalone routes, including the editor, use the site viewport.
+export function getNavigationViewport(root: HTMLElement) {
+    return root.querySelector<HTMLElement>("[data-navigation-viewport]") ?? root;
+}
+
+export function navigationWidth(viewport: HTMLElement) {
+    const shell = viewport.querySelector<HTMLElement>("[data-navigation-shell-width]");
+    return shell?.offsetWidth || viewport.clientWidth;
+}
+
 export function rectOf(element: HTMLElement): MorphRect {
     const { left, top, width, height } = element.getBoundingClientRect();
     return { x: left, y: top, width, height };
@@ -43,11 +54,13 @@ export function inertCopy(element: HTMLElement) {
     for (const node of [
         copy,
         ...copy.querySelectorAll(
-            "[id], [data-cursor], [data-navigation-morph-target], [data-room-list-card]",
+            "[id], [data-cursor], [data-navigation-viewport], [data-room-browse], [data-navigation-morph-target], [data-room-list-card]",
         ),
     ]) {
         node.removeAttribute("id");
         node.removeAttribute("data-cursor");
+        node.removeAttribute("data-navigation-viewport");
+        node.removeAttribute("data-room-browse");
         node.removeAttribute("data-navigation-morph-target");
         node.removeAttribute("data-room-list-card");
     }
@@ -82,4 +95,16 @@ export function createPageOverlay(kind: "slide" | "morph") {
     place(overlay, screenRect());
     overlay.style.position = "fixed";
     return overlay;
+}
+
+export function mountPageOverlay(overlay: HTMLElement, viewport: HTMLElement) {
+    const screen = screenRect();
+    const rect = rectOf(viewport);
+    // Keep the snapshot coordinates fixed while clipping to the live column.
+    // On a scrolled page the content can extend to the top of the screen.
+    const top = Math.max(0, rect.y - screen.y);
+    const left = Math.max(0, rect.x - screen.x);
+    const right = Math.max(0, screen.x + screen.width - rect.x - rect.width);
+    overlay.style.clipPath = `inset(${top}px ${right}px 0 ${left}px)`;
+    viewport.append(overlay);
 }

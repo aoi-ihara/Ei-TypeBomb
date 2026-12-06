@@ -1,7 +1,7 @@
 @import "./slide-motion.css";
 
 /* Full-screen game and loading views opt out of the single site header. */
-[data-site-frame]:has([data-page-without-header]) > [data-navigation-header] {
+[data-site-frame]:has([data-page-without-header]:not([inert] *)) > [data-navigation-header] {
     display: none;
 }
 
@@ -135,10 +135,18 @@ html[data-etb-navigation="pop"]::view-transition-new(etb-navigation-content) {
 
 /* Room transitions paint fixed, viewport-sized layers instead of animating
  * a document-height view-transition group between two scroll offsets. */
+[data-navigation-viewport]:has(> [data-room-navigation-overlay]) {
+    isolation: isolate;
+}
+
+[data-navigation-viewport]:has(> [data-room-navigation-overlay="morph"]) {
+    overflow: clip;
+}
+
 [data-room-navigation-overlay] {
     overflow: clip;
     pointer-events: none;
-    z-index: 80;
+    z-index: 1;
 }
 
 [data-room-navigation-overlay="slide"] {
@@ -156,37 +164,14 @@ html[data-etb-navigation="pop"]::view-transition-new(etb-navigation-content) {
     overflow: clip;
 }
 
-.room-navigation-slide-layer [data-navigation-header] {
-    visibility: hidden;
-}
-
-[data-room-slide-live] [data-navigation-header] {
-    background: var(--color-background);
-    visibility: visible;
-    position: relative;
-    z-index: 81;
-}
-
-body:has(> [data-room-navigation-overlay="morph"]) [data-site-frame] > [data-navigation-header] {
-    position: relative;
-    z-index: 81;
-}
-
-body:has(> [data-room-navigation-overlay="morph"])
-    [data-site-frame]
-    [data-sidebar-navigation],
-body:has(> [data-room-navigation-overlay]) [data-navigation-footer] {
-    z-index: 81;
-}
-
 html:has([data-room-list], [data-room-detail], [data-room-editor]) {
     overflow-anchor: none;
 }
 
 /* Password gates keep the shared layout mounted with standalone chrome. */
-:has(> [data-sidebar-navigation]):has([data-room-browse] [data-room-password-gate])
+:has(> [data-sidebar-navigation]):has([data-room-browse] [data-room-password-gate]:not([inert] *))
     > [data-sidebar-navigation],
-[data-site-frame]:has([data-room-password-gate]) [data-navigation-header-actions] {
+[data-site-frame]:has([data-room-password-gate]:not([inert] *)) [data-navigation-header-actions] {
     display: none;
 }
 

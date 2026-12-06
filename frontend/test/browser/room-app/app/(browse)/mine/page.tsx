@@ -1,11 +1,11 @@
 import RoomList from "@/components/rooms/RoomList";
 
-const viewer = { id: "fixture", email: null, displayName: null };
+import { rooms, viewer } from "../../../room-list";
 
 export default function Mine() {
     return <RoomList
         publicRooms={[]}
-        myRooms={[]}
+        myRooms={rooms}
         currentUser={viewer}
         initialView="mine"
         initialSavedRoomIds={[]}

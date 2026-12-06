@@ -12,6 +12,7 @@ import { trackMorphCursorElement } from "./slide-cursor";
 import {
     createPageOverlay,
     inertCopy,
+    mountPageOverlay,
     place,
     rectOf,
     screenRect,
@@ -19,7 +20,7 @@ import {
 
 export type PageMorph = {
     key?: string;
-    play: (destination: HTMLElement, onFinish: () => void) => void;
+    play: (viewport: HTMLElement, destination: HTMLElement, onFinish: () => void) => void;
     dispose: () => void;
 };
 
@@ -72,8 +73,7 @@ export function capturePageMorph(
         x: pageRect.x - screen.x,
         y: pageRect.y - screen.y,
     });
-    // Keep the outgoing scroll position and fade continuously to the top,
-    // even when the incoming page shows a header above the scrolled content.
+    // Keep the outgoing content at its captured scroll position during the fade.
     const backdrop = document.createElement("div");
     backdrop.className = "room-navigation-morph-backdrop";
     backdrop.append(oldPage);
@@ -112,7 +112,7 @@ export function capturePageMorph(
         untrack?.();
     };
 
-    const play = (destination: HTMLElement, onFinish: () => void) => {
+    const play = (viewport: HTMLElement, destination: HTMLElement, onFinish: () => void) => {
         if (disposed) return;
         const { timing } = getSlideMotion();
         const duration = Number(timing.duration);
@@ -208,7 +208,7 @@ export function capturePageMorph(
             onFinish();
         };
 
-        document.body.append(overlay);
+        mountPageOverlay(overlay, viewport);
         restorePageScroll();
         restoreSourceScroll();
         paint();
