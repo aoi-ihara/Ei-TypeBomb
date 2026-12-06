@@ -25,7 +25,7 @@ const studyFormats = require("../../backend/shared/study-formats.ts");
 const roomColumns = load("../backend/shared/room.ts", { "./study-formats": studyFormats });
 
 function editor({ user = "owner", owner = "owner", version = 3, busy = false,
-    race = false, lookupError = false } = {}) {
+    race = false, lookupError = false, profile = { username: "owner.profile" } } = {}) {
     const calls = [], writes = [], telemetry = [];
     let filters = {}, writing = false;
     const db = {
@@ -114,7 +114,8 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         "@/lib/mcp/descriptions": { getMcpPresentation: async (tools, instructions) => ({ tools, instructions }) },
         "@/lib/room/item-limits.mjs": require("../lib/room/item-limits.mjs"),
         "@/lib/room/urls": load("lib/room/urls.ts", {}),
-        "@/lib/profile/public-profiles": { getRoomOwnerProfile: async () => ({ username: "owner.profile" }) },
+        "@/lib/profile/public-profiles": { getRoomOwnerProfile: async () => profile },
+        "@/lib/profile/setup-path": load("lib/profile/setup-path.ts", {}),
         "@/lib/config/base-url": { getEtbUrl: (p) => "https://ei-typebomb.com" + p },
         "@/lib/mcp/oauth": {
             authenticateMcpRequest: async () => user ? { userId: user } : null,
@@ -445,4 +446,14 @@ test("editor and MCP write valid restrictions, preserve omissions and reject inv
         assert.equal((await invalid.mcp({ room_id: "room", disabled_formats: value })).result.isError, true);
         assert.equal(invalid.writes.length, 0);
     }
+});
+
+test("MCP refuses to create a room without a profile before hashing or writing", async () => {
+    const h = editor({ profile: null });
+    const response = await h.mcp({ visibility: "private", password: "password123" }, "create_room");
+    assert.equal(response.result.isError, true);
+    assert.match(response.result.content[0].text, /https:\/\/ei-typebomb\.com\/sign-up\/profile/);
+    assert.equal(h.telemetry[0].properties.$etb_error_code, "PROFILE_REQUIRED");
+    assert.ok(!h.calls.includes("hash"));
+    assert.equal(h.writes.length, 0);
 });
