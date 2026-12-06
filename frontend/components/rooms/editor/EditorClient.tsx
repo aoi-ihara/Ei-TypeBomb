@@ -118,8 +118,8 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     const [bombCount, setBombCount] = useState<number | null>(
         initialRoom.bombCount ?? null,
     );
-    const [disabledFormats, setDisabledFormats] = useState(
-        () => orderedDisabledFormats(initialRoom.disabledFormats),
+    const [disabledFormats, setDisabledFormats] = useState(() =>
+        orderedDisabledFormats(initialRoom.disabledFormats),
     );
     const [maxPlayers, setMaxPlayers] = useState<string>(
         initialRoom.maxPlayers?.toString() ?? "2",
@@ -1030,7 +1030,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         <Button
                             onClick={() => setShowStudyFormats(true)}
                             className="w-full"
-                            iconName="layoutGrid"
+                            iconName="bookOpen"
                         >
                             学習形式
                         </Button>
@@ -1038,7 +1038,6 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     title="学習形式"
                     open={showStudyFormats}
                     alignment="vertical"
-                    size="middle"
                     onClose={() => setShowStudyFormats(false)}
                 >
                     {DISABLABLE_FORMATS.map((format) => {
@@ -1056,7 +1055,10 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                                         setDisabledFormats((current) =>
                                             orderedDisabledFormats(
                                                 enabled
-                                                    ? current.filter((value) => value !== format)
+                                                    ? current.filter(
+                                                          (value) =>
+                                                              value !== format,
+                                                      )
                                                     : [...current, format],
                                             ),
                                         )
