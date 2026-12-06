@@ -236,7 +236,48 @@ test("public feed auth transitions preserve navbar, header and CTA dimensions", 
     assert.match(provider, /resetToGuest/);
     assert.match(source, /snapshot\.status === "idle"/);
     assert.match(browser, /className="invisible pointer-events-none"/);
-    assert.match(browser, /<Button variant="text">サインイン<\/Button>/);
+    // Inspect JSX rather than its formatting, and compare the actual idle and guest buttons.
+    const browserAst = ts.createSourceFile("RoomBrowser.tsx", browser, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const viewerActions = browserAst.statements.find(node =>
+        ts.isFunctionDeclaration(node) && node.name?.text === "ViewerActions",
+    );
+    assert.ok(viewerActions?.body, "ViewerActions must have a body");
+
+    function signInButton(condition) {
+        const branch = viewerActions.body.statements.find(node =>
+            ts.isIfStatement(node) && node.expression.getText(browserAst) === condition,
+        );
+        assert.ok(branch, "Missing viewer state: " + condition);
+        const buttons = [];
+        function visit(node) {
+            if (ts.isJsxElement(node) && node.openingElement.tagName.getText(browserAst) === "Button") {
+                buttons.push(node);
+            }
+            ts.forEachChild(node, visit);
+        }
+        visit(branch.thenStatement);
+        assert.equal(buttons.length, 1, condition);
+        const [element] = buttons;
+        const props = new Map();
+        for (const attribute of element.openingElement.attributes.properties) {
+            assert.ok(ts.isJsxAttribute(attribute), "Sign-in button props must be explicit");
+            const name = attribute.name.getText(browserAst);
+            const value = attribute.initializer;
+            props.set(name, value && ts.isStringLiteral(value) ? value.text : value?.getText(browserAst));
+        }
+        const label = element.children.map(child => child.getText(browserAst)).join("").trim();
+        assert.equal(label, "サインイン", condition);
+        assert.equal(props.get("variant"), "text", condition);
+        assert.equal(props.get("iconName"), "logIn", condition);
+        return props;
+    }
+
+    const idleButton = signInButton('status === "idle"');
+    const guestButton = signInButton("!currentUser");
+    assert.equal(idleButton.has("onClick"), false);
+    assert.ok(guestButton.has("onClick"));
+    guestButton.delete("onClick");
+    assert.deepEqual(idleButton, guestButton, "Idle placeholder and guest button must use identical visual props");
     assert.doesNotMatch(browser, /className="h-(?:9|10) w-28"/);
     // Keep the header dimensions stable without requiring an exact class order.
     assert.match(header, /<header className="[^"]*\bw-full\b[^"]*\bshrink-0\b[^"]*\bjustify-between\b[^"]*\bpx-4\b[^"]*\bpy-4\b/);
