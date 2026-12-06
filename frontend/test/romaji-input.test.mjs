@@ -10,6 +10,7 @@ import {
     romanSlotCount,
     advanceEditableKanaAt,
     editKanaCell,
+    typingKeyFromInput,
     nextKanaCursor,
     shouldIgnoreNonSpaceAtSpace,
     shouldClearForTimedHint,
@@ -622,4 +623,24 @@ test("thi and the support combined kana in normal and editable input", () => {
     }
     assert.deepEqual(type("て", "te"), { committed: "て", composing: "" });
     assert.deepEqual(type("ち", "ti"), { committed: "ち", composing: "" });
+});
+
+test("separate, batched and IME nasal inputs commit the same cell under hints", () => {
+    for (const events of [["n", "n"], ["nn"], ["ＮＮ"], ["ｎ", "ｎ"], ["ん"], ["n", "ん"]]) {
+        let composing = "";
+        let cells = ["", ""];
+        for (const value of events) {
+            const key = typingKeyFromInput(value, "ん");
+            assert.equal(shouldIgnoreIncorrectHintKey("んに", 0, composing, key, 2), false);
+            const edit = editKanaCell("んに", cells, 0, composing, key);
+            assert.equal(edit.accepted, true);
+            ({ cells, composing } = edit);
+        }
+        assert.deepEqual(cells, ["ん", ""]);
+        assert.equal(composing, "n");
+    }
+    assert.equal(typingKeyFromInput("nn", "N"), "n");
+    assert.deepEqual(decodeKanaProgress("ほんと", "ほnn"), { committed: "ほん", composing: "" });
+    assert.deepEqual(decodeKanaProgress("んに", "nn"), { committed: "ん", composing: "n" });
+    assert.deepEqual(decodeKanaProgress("Ann", "Ann"), { committed: "Ann", composing: "" });
 });

@@ -20,6 +20,7 @@ import KanaTypingBoxes from "@/components/recall/KanaTypingBoxes";
 import {
     decodeKanaProgress,
     editKanaCell,
+    typingKeyFromInput,
     hasHiragana,
     nextKanaCursor,
     normalizeTypingInput,
@@ -811,7 +812,7 @@ function TypingAttempt({
                                 if (completedRef.current) return;
                                 const value = e.target.value;
                                 if (!value) return;
-                                const char = value.slice(-1);
+                                const char = typingKeyFromInput(value, english[currentSelection]);
                                 if (
                                     shouldIgnoreNonSpaceAtSpace(
                                         english,
