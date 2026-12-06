@@ -11,7 +11,7 @@ import { createNewRoom } from "@/lib/room/create";
 import { ROOM_PROFILE_SETUP_PATH } from "@/lib/profile/setup-path";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 
-export default function ProfileSetupForm({ createRoom }: { createRoom: boolean }) {
+export default function ProfileSetupForm({ createRoom, hasProfile }: { createRoom: boolean; hasProfile: boolean }) {
     const router = useRouter();
     const [displayName, setDisplayName] = useState("");
     const [username, setUsername] = useState("");
@@ -26,7 +26,7 @@ export default function ProfileSetupForm({ createRoom }: { createRoom: boolean }
                 onSubmit={async (event) => {
                     event.preventDefault();
                     if (lock.current) return;
-                    const validation = validateDisplayName(displayName) ?? validateUsername(username);
+                    const validation = hasProfile ? null : validateDisplayName(displayName) ?? validateUsername(username);
                     if (validation) {
                         setError(validation);
                         return;
@@ -35,7 +35,7 @@ export default function ProfileSetupForm({ createRoom }: { createRoom: boolean }
                     setBusy(true);
                     setError("");
                     try {
-                        const result = await completeProfile(username, displayName);
+                        const result = hasProfile ? null : await completeProfile(username, displayName);
                         if (result) {
                             setError(result);
                             return;
@@ -59,6 +59,7 @@ export default function ProfileSetupForm({ createRoom }: { createRoom: boolean }
                     }
                 }}
             >
+                {!hasProfile && <>
                 <Input
                     label="表示名"
                     value={displayName}
@@ -74,6 +75,7 @@ export default function ProfileSetupForm({ createRoom }: { createRoom: boolean }
                     disabled={busy}
                     onChange={(e) => setUsername(e.target.value)}
                 />
+                </>}
                 {error && <p data-cursor="text" role="alert" className="text-red-500">{error}</p>}
                 <Button type="submit" className="w-full" variant="primary" iconName="arrowRight" loading={busy} disabled={busy}>
                     続ける
