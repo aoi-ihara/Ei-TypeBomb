@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import {
     createContext,
+    useCallback,
     useContext,
     useEffect,
     useLayoutEffect,
@@ -21,6 +22,7 @@ import {
     endNativeSlideCursor,
 } from "./slide-cursor";
 import RoomNavigation, { useRoomNavigation } from "./RoomNavigation";
+import { getNavigationViewport, navigationWidth } from "./page-snapshot";
 
 export type NavigationDirection = "push" | "pop";
 export type NavigationTransition = "slide" | "morph";
@@ -53,14 +55,6 @@ export function useEditorBack() {
     return useContext(EditorBackContext);
 }
 const normalize = (path: string) => path.replace(/\/+$/, "") || "/";
-
-// Measure the responsive Shell content, not the full clipping viewport.
-function navigationWidth(viewport: HTMLElement) {
-    const shell = viewport.querySelector<HTMLElement>(
-        "[data-navigation-shell-width]",
-    );
-    return shell?.offsetWidth || viewport.clientWidth;
-}
 
 function releaseDocumentTransition(request: Request) {
     if (documentTransition?.request !== request) return;
@@ -96,7 +90,6 @@ export default function Navigation({
     const router = useRouter();
     const pathname = usePathname();
     const viewport = useRef<HTMLDivElement>(null);
-    const content = useRef<HTMLDivElement>(null);
     const pending = useRef<Request | null>(null);
     const active = useRef<Request | null>(null);
     const animation = useRef<Animation | null>(null);
@@ -116,6 +109,11 @@ export default function Navigation({
         animation.current?.cancel();
         animation.current = null;
     }
+
+    const contentViewport = useCallback(() => {
+        const node = viewport.current;
+        return node && (root ? getNavigationViewport(node) : node);
+    }, [root]);
 
     useEffect(() => {
         // Ordinary sidebar links and browser history are not explicit push/pop.
@@ -152,8 +150,14 @@ export default function Navigation({
         if (!request || !pathname) return;
         pending.current = null;
         const matches = normalize(pathname) === request.target;
-        const width = viewport.current ? navigationWidth(viewport.current) : 0;
-        if (matches && request.transition && width > 0) {
+        const node = contentViewport();
+        const width = node ? navigationWidth(node) : 0;
+        if (matches && request.transition && node && width > 0) {
+            if (request.viewport !== node) {
+                request.viewport?.style.removeProperty("view-transition-name");
+                node.style.viewTransitionName = "etb-navigation-content";
+                request.viewport = node;
+            }
             document.documentElement.style.setProperty(
                 "--etb-navigation-new-width",
                 `${width}px`,
@@ -164,21 +168,20 @@ export default function Navigation({
         if (request.transition || !matches || prefersReducedMotion()) return;
 
         // Older browsers still get a directional entrance without snapshots.
-        if (!width) return;
+        const content = node?.firstElementChild;
+        if (!width || !(content instanceof HTMLElement)) return;
         animation.current?.cancel();
         const { timing, offset } = getSlideMotion();
-        animation.current = content.current
-            ? animateSlideEntrance(
-                  content.current,
-                  slideFrames(
-                      request.direction === "push" ? "push-in" : "under-in",
-                      width,
-                      offset,
-                  ),
-                  timing,
-              )
-            : null;
-    }, [pathname]);
+        animation.current = animateSlideEntrance(
+            content,
+            slideFrames(
+                request.direction === "push" ? "push-in" : "under-in",
+                width,
+                offset,
+            ),
+            timing,
+        );
+    }, [contentViewport, pathname]);
 
     const navigate: Navigate = (href, direction, preventDefault, options) => {
         const source = options?.source;
@@ -188,7 +191,7 @@ export default function Navigation({
             return;
         }
         cancel();
-        const node = viewport.current;
+        const node = contentViewport();
         if (!node || prefersReducedMotion() || options) return;
         const url = new URL(href, window.location.href);
         const target = normalize(url.pathname);
@@ -241,7 +244,7 @@ export default function Navigation({
                     if (active.current !== request) return;
                     active.current = null;
                     releaseDocumentTransition(request);
-                    node.style.viewTransitionName = "";
+                    request.viewport?.style.removeProperty("view-transition-name");
                 };
                 void transition.ready.catch(() => {});
                 void transition.finished.then(cleanup, cleanup);
@@ -264,10 +267,11 @@ export default function Navigation({
         <Context.Provider value={navigate}>
             <div
                 ref={viewport}
+                data-navigation-viewport=""
                 data-room-browse={roomBrowse ? "" : undefined}
-                className={`min-w-0 w-full overflow-x-clip ${root ? "h-full min-h-0 shrink-0" : ""}`}
+                className={`min-w-0 w-full overflow-x-clip ${root ? "flex-1 min-h-0" : ""}`}
             >
-                <div ref={content} className={root ? "h-full" : undefined}>
+                <div className={root ? "h-full" : undefined}>
                     {root ? (
                         <RoomNavigation
                             ref={roomRoot}

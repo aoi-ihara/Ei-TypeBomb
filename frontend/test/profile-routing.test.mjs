@@ -462,36 +462,34 @@ test("room details return to the actual profile or feed without adding history",
                 const backdrop = overlay.firstElementChild;
                 const rect = backdrop.getBoundingClientRect();
                 const screen = overlay.getBoundingClientRect();
-                const fillsViewport =
+                const fillsOverlay =
                     rect.top === screen.top && rect.bottom === screen.bottom &&
                     rect.left === screen.left && rect.right === screen.right &&
                     getComputedStyle(backdrop).backgroundColor === getComputedStyle(document.body).backgroundColor;
-                const chrome = document.querySelectorAll(
-                    "[data-site-frame] > [data-navigation-header], [data-site-frame] [data-sidebar-navigation]",
-                );
-                const overlayZ = Number(getComputedStyle(overlay).zIndex);
-                const chromeAboveFade = chrome.length === 2 && [...chrome].every((element) => {
-                    const style = getComputedStyle(element);
-                    return Number(style.zIndex) > overlayZ && style.opacity === "1";
-                }) && !overlay.querySelector("[data-navigation-header], [data-sidebar-navigation]");
-                const header = chrome[0];
+                const header = document.querySelector("[data-site-frame] > [data-navigation-header]");
+                const viewport = document.querySelector("[data-room-browse]");
+                const content = viewport.getBoundingClientRect();
+                const expected = document.createElement("div").style;
+                expected.clipPath = `inset(${Math.max(0, content.top - screen.top)}px ${Math.max(0, screen.right - content.right)}px 0 ${Math.max(0, content.left - screen.left)}px)`;
+                const chromeOutsideFade = overlay.parentElement === viewport &&
+                    !viewport.querySelector("[data-navigation-header], [data-sidebar-navigation]") &&
+                    overlay.style.clipPath === expected.clipPath;
                 const continuousFade = getComputedStyle(header).backgroundColor === "rgba(0, 0, 0, 0)" &&
-                    getComputedStyle(overlay).clipPath === "none" &&
                     (!fromScrolledList || (
-                        backdrop.firstElementChild.getBoundingClientRect().top < screen.top &&
+                        backdrop.firstElementChild.getBoundingClientRect().top < content.top &&
                         header.getBoundingClientRect().top === screen.top
                     ));
-                const footer = getComputedStyle(document.querySelector("[data-navigation-footer]"));
-                const footerAboveFade = Number(footer.zIndex) > overlayZ && footer.opacity === "0.5";
+                const footer = document.querySelector("[data-navigation-footer]");
+                const footerOutsideFade = !viewport.contains(footer) && getComputedStyle(footer).opacity === "0.5";
                 document.documentElement.dataset.testProfileReturnMorph = JSON.stringify({
-                    fillsViewport, chromeAboveFade, continuousFade, footerAboveFade,
+                    fillsOverlay, chromeOutsideFade, continuousFade, footerOutsideFade,
                 });
                 observer.disconnect();
             });
-            observer.observe(document.body, { childList: true });
+            observer.observe(document.body, { childList: true, subtree: true });
         }, fromScrolledList);
         const fadeResults = JSON.stringify({
-            fillsViewport: true, chromeAboveFade: true, continuousFade: true, footerAboveFade: true,
+            fillsOverlay: true, chromeOutsideFade: true, continuousFade: true, footerOutsideFade: true,
         });
         for (const source of [profile, "/latest"]) {
             await page.goto(origin + source);
@@ -539,7 +537,7 @@ test("room details return to the actual profile or feed without adding history",
     }
 });
 
-test("the author link from a recommended room slides the profile in below the live header", { timeout: 90_000 }, async () => {
+test("the author link from a recommended room slides the profile content beside the live sidebar", { timeout: 90_000 }, async () => {
     const browser = await chromium.launch();
     try {
         const page = await browser.newPage();
@@ -563,20 +561,24 @@ test("the author link from a recommended room slides the profile in below the li
         await page.evaluate(() => {
             const header = document.querySelector("[data-navigation-header]");
             const start = header.getBoundingClientRect();
+            const sidebar = document.querySelector("[data-sidebar-navigation]");
+            const sidebarStart = sidebar.getBoundingClientRect();
             const observer = new MutationObserver(() => {
                 const slide = document.querySelector('[data-room-navigation-overlay="slide"]');
                 if (!slide || slide.children.length !== 2) return;
                 const frames = slide.lastElementChild.getAnimations()[0].effect.getKeyframes();
                 const live = document.querySelector("[data-site-frame] > [data-navigation-header]");
                 const rect = live.getBoundingClientRect();
+                const liveSidebar = document.querySelector("[data-sidebar-navigation]");
+                const sidebarRect = liveSidebar.getBoundingClientRect();
                 document.documentElement.dataset.testAuthorSlide = JSON.stringify({
                     forward: new DOMMatrix(frames[0].transform).m41 > 0 &&
                         new DOMMatrix(frames[1].transform).m41 === 0,
                     stableHeader: header === live && rect.x === start.x && rect.y === start.y,
                     visibleHeader: header.contains(document.elementFromPoint(rect.x + 2, rect.y + 2)),
-                    hiddenCopies: [...slide.querySelectorAll("[data-navigation-header]")].every(
-                        (copy) => getComputedStyle(copy).visibility === "hidden",
-                    ),
+                    stableSidebar: sidebar === liveSidebar && sidebarRect.x === sidebarStart.x && sidebarRect.y === sidebarStart.y,
+                    chromeOutsideSlide: slide.parentElement.matches("[data-room-browse]") &&
+                        !slide.querySelector("[data-navigation-header], [data-sidebar-navigation]"),
                 });
                 observer.disconnect();
             });
@@ -585,7 +587,7 @@ test("the author link from a recommended room slides the profile in below the li
         await page.getByRole("link", { name: /^@\s*test_user\.name$/ }).click();
         await expect(page).toHaveURL(origin + profile);
         await expect(page.locator("html")).toHaveAttribute("data-test-author-slide", JSON.stringify({
-            forward: true, stableHeader: true, visibleHeader: true, hiddenCopies: true,
+            forward: true, stableHeader: true, visibleHeader: true, stableSidebar: true, chromeOutsideSlide: true,
         }));
         await expect(mine).toHaveAttribute("aria-current", "page");
     } finally {
@@ -791,6 +793,10 @@ test("password, editor and game screens keep their standalone layouts", { timeou
             await expect(page.locator("[data-page-without-header]")).toHaveCount(1);
             await expect(header).toBeHidden();
             await expect(sidebar).toHaveCount(0);
+            expect(await page.locator("[data-navigation-viewport]").evaluate(element => ({
+                top: element.getBoundingClientRect().top,
+                fillsViewport: Math.abs(element.clientHeight - window.innerHeight) <= 1,
+            }))).toEqual({ top: 0, fillsViewport: true });
         }
     } finally {
         await browser.close();

@@ -18,16 +18,16 @@ export default function SiteFrame({ children }: { children: ReactNode }) {
 
     return (
         <RoomListViewerProvider>
-            <Navigation root>
-                <div className="contents" data-site-frame>
-                    <Header>
-                        <div ref={setHeaderActions} className="contents" data-navigation-header-actions />
-                    </Header>
-                    <HeaderActionsContext.Provider value={headerActions}>
+            <div className="flex h-full min-h-0 w-full shrink-0 flex-col overflow-x-clip" data-site-frame>
+                <Header>
+                    <div ref={setHeaderActions} className="contents" data-navigation-header-actions />
+                </Header>
+                <HeaderActionsContext.Provider value={headerActions}>
+                    <Navigation root>
                         {children}
-                    </HeaderActionsContext.Provider>
-                </div>
-            </Navigation>
+                    </Navigation>
+                </HeaderActionsContext.Provider>
+            </div>
         </RoomListViewerProvider>
     );
 }

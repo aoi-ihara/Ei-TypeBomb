@@ -6,6 +6,7 @@ import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 import { Component, createContext, useContext, type ReactNode, type RefObject } from "react";
 import { capturePageMorph, type PageMorph } from "./page-morph";
 import { capturePageSlide } from "./page-slide";
+import { getNavigationViewport } from "./page-snapshot";
 import { prefersReducedMotion } from "./slide-motion";
 import { centerRoomListCard, type RoomListSelection } from "@/lib/room/list-return";
 import type { NavigationDirection } from "./Navigation";
@@ -91,8 +92,13 @@ export default class RoomNavigation extends Component<Props> {
         return normalize(this.props.pathname ?? "/");
     }
 
+    private contentViewport() {
+        const root = this.props.viewport.current;
+        return root && getNavigationViewport(root);
+    }
+
     private recordEntry(request?: Request) {
-        const viewport = this.props.viewport.current;
+        const viewport = this.contentViewport();
         const detail = viewport?.querySelector<HTMLElement>("[data-room-detail]");
         const kind = viewport?.querySelector("[data-room-editor]") ? "editor"
             : viewport?.querySelector("[data-room-list]") ? "list"
@@ -223,21 +229,20 @@ export default class RoomNavigation extends Component<Props> {
     }
 
     private capture(request: Request): Visual | undefined {
-        const viewport = this.props.viewport.current;
+        const viewport = this.contentViewport();
         if (!viewport || request.path !== this.path() || prefersReducedMotion()) return;
         // Before DOM mutation both the current layout and scroll offset are
         // still available, independent of how long the route took to load.
         if (request.slide || request.from.kind === "editor" || isEditor(request.path)) {
             return { kind: "slide", animation: capturePageSlide(viewport) };
         }
-        const browse = viewport.querySelector<HTMLElement>("[data-room-browse]");
-        if (!browse) return;
+        if (!viewport.hasAttribute("data-room-browse")) return;
         const key = request.from.kind === "list"
             ? request.history?.selectedRoom?.roomId
             : request.center ? request.from.roomKey : undefined;
-        const source = request.source ?? morphTarget(browse, key);
-        if (!source || !browse.contains(source)) return;
-        const animation = capturePageMorph(browse, source);
+        const source = request.source ?? morphTarget(viewport, key);
+        if (!source || !viewport.contains(source)) return;
+        const animation = capturePageMorph(viewport, source);
         if (animation) return { kind: "morph", animation };
     }
 
@@ -251,7 +256,7 @@ export default class RoomNavigation extends Component<Props> {
 
         if (matches && this.current?.kind === "list" && request?.selection) {
             this.waiting = commit;
-            const viewport = this.props.viewport.current;
+            const viewport = this.contentViewport();
             const list = viewport?.querySelector<HTMLElement>("[data-room-list]");
             if (list?.dataset.roomList === "ready") this.listReady();
             else if (viewport && commit.visual?.kind === "slide") this.holdSlide(viewport, commit.visual.animation);
@@ -280,7 +285,7 @@ export default class RoomNavigation extends Component<Props> {
 
     listReady = () => {
         const commit = this.waiting;
-        const viewport = this.props.viewport.current;
+        const viewport = this.contentViewport();
         if (!commit || !viewport || this.path() !== commit.request.path) return;
         this.waiting = undefined;
         const { selection, center, history } = commit.request;
@@ -293,7 +298,7 @@ export default class RoomNavigation extends Component<Props> {
 
     private play({ request, visual }: Commit) {
         this.clearVisual();
-        const viewport = this.props.viewport.current;
+        const viewport = this.contentViewport();
         if (!viewport || !visual || prefersReducedMotion()) return;
         const { animation } = visual;
         const finish = () => {
@@ -304,7 +309,7 @@ export default class RoomNavigation extends Component<Props> {
             visual.animation.play(viewport, request.direction, finish);
         } else {
             const target = morphTarget(viewport, visual.animation.key);
-            if (target) visual.animation.play(target, finish);
+            if (target) visual.animation.play(viewport, target, finish);
             else finish();
         }
     }

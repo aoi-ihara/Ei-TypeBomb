@@ -354,9 +354,9 @@ test("navigation distance follows responsive Shell width without narrowing its v
     const navigation = readLayout("Navigation.tsx");
     const css = readLayout("navigation.css");
     assert.match(shell, /data-navigation-shell-width\s+className=/);
-    assert.match(navigation, /shell\?\.offsetWidth \|\| viewport\.clientWidth/);
+    assert.match(readLayout("page-snapshot.ts"), /shell\?\.offsetWidth \|\| viewport\.clientWidth/);
     assert.match(navigation, /min-w-0 w-full overflow-x-clip/);
-    assert.match(navigation, /slideFrames\(request\.direction === "push" \? "push-in" : "under-in", width, offset\)/);
+    assert.match(navigation, /slideFrames\(\s*request\.direction === "push" \? "push-in" : "under-in",\s*width,\s*offset,\s*\)/);
     assert.match(css, /translateX\(var\(--etb-navigation-new-width, 100%\)\)/);
     assert.match(css, /translateX\(var\(--etb-navigation-old-width, 100%\)\)/);
     assert.match(css, /calc\(\s*var\(--etb-navigation-old-width, 100%\)\s*\*\s*var\(--etb-slide-offset\)\s*\*\s*-1\s*\)/);
@@ -381,8 +381,8 @@ test("root navigation preserves the full-height game layout and anchors game set
     const frame = read("components/layout/SiteFrame.tsx");
     assert.match(root, /<main className="[^"]*\bh-dvh\b[^"]*">\s*<SiteFrame>\{children\}<\/SiteFrame>/);
     assert.match(frame, /<Navigation root>/);
-    assert.ok(nav.includes('root ? "h-full min-h-0 shrink-0" : ""'));
-    assert.match(nav, /<div ref=\{content\} className=\{root \? "h-full" : undefined\}>/);
+    assert.ok(nav.includes('root ? "flex-1 min-h-0" : ""'));
+    assert.match(nav, /<div className=\{root \? "h-full" : undefined\}>/);
     assert.match(game, /w-full h-full\x60\}/);
     for (const mode of ["offline", "online"]) {
         const client = read("components/game/" + mode + "/Client.tsx");
