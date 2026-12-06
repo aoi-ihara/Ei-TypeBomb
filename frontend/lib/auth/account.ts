@@ -5,7 +5,7 @@ import {
     hasPasswordRecovery,
     PASSWORD_RESET_PATH,
 } from "@/lib/auth/password-recovery";
-import { validateEmail, validatePassword, validateUsername, validateDisplayName } from "@/lib/auth/validator";
+import { validateEmail, validatePassword } from "@/lib/auth/validator";
 import { getEtbUrl } from "@/lib/config/base-url";
 import { after } from "next/server";
 import { captureAccountEvent } from "@/lib/analytics/server";
@@ -15,7 +15,6 @@ export async function submitAccountForm(
     email: string,
     password: string,
     captchaToken: string,
-    profile?: { username: string; displayName: string },
 ): Promise<string | null> {
     if (
         ![
@@ -44,14 +43,6 @@ export async function submitAccountForm(
 
     const client = await createClient();
     let targetEmail = needsEmail ? email.trim() : "";
-    if (mode === "sign-up") {
-        const profileError = validateUsername(profile?.username) ?? validateDisplayName(profile?.displayName);
-        if (profileError) return profileError;
-        const { data, error } = await client.from("user_profiles")
-            .select("username").eq("username", profile!.username).maybeSingle();
-        if (error) return "ユーザー名を確認できませんでした。再度お試しください。";
-        if (data) return "このユーザー名はすでに使用されています。";
-    }
     if (!publicOperation) {
         const { data, error } = await client.auth.getUser();
         if (error || !data.user) return "サインインし直してください。";
@@ -81,8 +72,7 @@ export async function submitAccountForm(
                     password,
                     options: {
                         captchaToken,
-                        emailRedirectTo: callback(),
-                        data: { etb_signup_profile: { username: profile!.username, display_name: profile!.displayName.trim() } },
+                        emailRedirectTo: callback() + "?type=signup",
                     },
                 })
               : recovery
@@ -101,12 +91,6 @@ export async function submitAccountForm(
 
     if (result.error) {
         const { code, message } = result.error;
-        if (mode === "sign-up" && profile) {
-            // The database unique constraint also protects simultaneous signups.
-            const { data } = await client.from("user_profiles")
-                .select("username").eq("username", profile.username).maybeSingle();
-            if (data) return "このユーザー名はすでに使用されています。";
-        }
         if (
             mode === "sign-in" &&
             (code === "invalid_credentials" ||
