@@ -10,7 +10,7 @@ export async function prepareRoomUpdate(
     expectedVersion?: number,
 ) {
     const { data, error } = await db
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("items, edit_version, link, visibility")
         .eq("id", id)
         .eq("user_id", userId)

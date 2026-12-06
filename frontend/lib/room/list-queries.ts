@@ -48,7 +48,7 @@ export const getOwnedRoomsForUser = async (
 ): Promise<Room[] | null> => {
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select(ROOM_LIST_FIELDS)
         .eq("user_id", userId);
 
@@ -73,7 +73,7 @@ export const getSavedRoomIdsForUser = async (
 ): Promise<string[] | null> => {
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_saved_rooms")
+        .from("saved_rooms")
         .select("room_id")
         .eq("user_id", userId);
 
@@ -98,7 +98,7 @@ export const getSavedRoomsForUser = async (
     const rows: RoomListRow[] = [];
     for (let offset = 0; offset < savedRoomIds.length; offset += 100) {
         const { data, error } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(ROOM_LIST_FIELDS)
             .in("id", savedRoomIds.slice(offset, offset + 100))
             .or(`visibility.in.(public,unlisted),user_id.eq.${userId}`);
@@ -132,7 +132,7 @@ export const getOwnedRoomIdsForUser = async (
 ): Promise<Room[] | null> => {
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id")
         .eq("user_id", userId);
 
@@ -152,7 +152,7 @@ export async function getRoomsForProfile(userId: string, username: string, viewe
     const pageSize = 100;
     for (let offset = 0; ; offset += pageSize) {
         const query = supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(ROOM_LIST_FIELDS)
             .eq("user_id", userId);
         const { data, error } = await (isOwner ? query : query.eq("visibility", "public"))
@@ -177,7 +177,7 @@ export async function addPublicRoomUsernames(rooms: Room[]): Promise<Room[]> {
     const ownerIds = new Map<string, string>();
     for (let offset = 0; offset < rooms.length; offset += 100) {
         const { data, error } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select("id, user_id")
             .eq("visibility", "public")
             .in("id", rooms.slice(offset, offset + 100).map(({ id }) => id));

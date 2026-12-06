@@ -43,7 +43,7 @@ export const loadPlaygroundMemory = async (roomId: string, itemIds: string[] = [
     }
 
     const { data, error } = await supabase
-        .from("ei_typebomb_item_memory")
+        .from("item_memory")
         .select(MEMORY_COLUMNS)
         .eq("room_id", roomId)
         .eq("user_id", userId);
@@ -57,7 +57,7 @@ export const loadPlaygroundMemory = async (roomId: string, itemIds: string[] = [
             /schema cache/i.test(error!.message));
     const legacyResult = missingAnswerModeStats
         ? await supabase
-              .from("ei_typebomb_item_memory")
+              .from("item_memory")
               .select(LEGACY_MEMORY_COLUMNS)
               .eq("room_id", roomId)
               .eq("user_id", userId)
@@ -160,7 +160,7 @@ const syncMemoryBatch = async (
         Promise<Exclude<MemorySyncResult, { type: "saved" }> | null> => {
         if (batch.length === 0) return null;
         const { error, status } = await supabase
-            .from("ei_typebomb_item_memory")
+            .from("item_memory")
             .upsert(batch.map(({ row }) => row), { onConflict: "user_id,room_id,id" });
         if (!error) return null;
         const code = error.code ?? "";

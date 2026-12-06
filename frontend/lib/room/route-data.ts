@@ -10,7 +10,7 @@ export const getRoomRouteFromLink = cache(async (link: string) => {
 
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, link, user_id, item_count, visibility")
         .eq("link", link)
         .maybeSingle();
@@ -33,7 +33,7 @@ export const getRoomRouteFromLink = cache(async (link: string) => {
     if (!isUUID(link, 4)) return null;
 
     const { data: legacyRoom, error: legacyError } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, link, user_id, item_count, visibility")
         .eq("id", link)
         .maybeSingle();

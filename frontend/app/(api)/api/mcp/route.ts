@@ -530,7 +530,7 @@ async function callTool(
 
         insert.items = await prepareItemReadings(insert.items as Item[]);
         const { data, error: insertError } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .insert(insert)
             .select(ROOM_FIELDS)
             .single();
@@ -574,7 +574,7 @@ async function callTool(
 
         if (isUuid) {
             const { data, error } = await supabase
-                .from("ei_typebomb_rooms")
+                .from("rooms")
                 .select(ROOM_FIELDS)
                 .eq("user_id", userId)
                 .eq("id", identifier)
@@ -592,7 +592,7 @@ async function callTool(
 
         if (!room) {
             const { data, error } = await supabase
-                .from("ei_typebomb_rooms")
+                .from("rooms")
                 .select(ROOM_FIELDS)
                 .eq("user_id", userId)
                 .eq("link", identifier)
@@ -673,7 +673,7 @@ async function callTool(
         }
 
         const { data, error: updateError } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .update(patch)
             .eq("edit_version", prepared.editVersion)
             .eq("id", roomId)

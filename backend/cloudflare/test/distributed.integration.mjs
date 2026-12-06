@@ -98,7 +98,7 @@ for (const scenario of [
                     );
                     return;
                 }
-                if (req.url.startsWith("/rest/v1/ei_typebomb_rooms")) {
+                if (req.url.startsWith("/rest/v1/rooms")) {
                     databaseReads++;
                     const requested =
                         new URL(req.url, "http://localhost").searchParams

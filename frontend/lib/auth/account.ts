@@ -47,7 +47,7 @@ export async function submitAccountForm(
     if (mode === "sign-up") {
         const profileError = validateUsername(profile?.username) ?? validateDisplayName(profile?.displayName);
         if (profileError) return profileError;
-        const { data, error } = await client.from("ei_typebomb_user_profiles")
+        const { data, error } = await client.from("user_profiles")
             .select("username").eq("username", profile!.username).maybeSingle();
         if (error) return "ユーザー名を確認できませんでした。再度お試しください。";
         if (data) return "このユーザー名はすでに使用されています。";
@@ -103,7 +103,7 @@ export async function submitAccountForm(
         const { code, message } = result.error;
         if (mode === "sign-up" && profile) {
             // The database unique constraint also protects simultaneous signups.
-            const { data } = await client.from("ei_typebomb_user_profiles")
+            const { data } = await client.from("user_profiles")
                 .select("username").eq("username", profile.username).maybeSingle();
             if (data) return "このユーザー名はすでに使用されています。";
         }

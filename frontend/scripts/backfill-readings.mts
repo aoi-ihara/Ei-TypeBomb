@@ -9,7 +9,7 @@ export async function backfill(db: pg.Client, dryRun: boolean, pageSize = 100) {
     let cursor: string | null = null;
     for (;;) {
         const { rows }: { rows: { id: string; items: Item[]; edit_version: string }[] } =
-            await db.query(`SELECT id, items, edit_version FROM public.ei_typebomb_rooms
+            await db.query(`SELECT id, items, edit_version FROM public.rooms
                 WHERE ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2`, [cursor, pageSize]);
         if (!rows.length) break;
         for (const room of rows) {
@@ -21,7 +21,7 @@ export async function backfill(db: pg.Client, dryRun: boolean, pageSize = 100) {
                 if (isDeepStrictEqual(items, room.items)) continue;
                 stats.changed++;
                 if (dryRun) continue;
-                const result = await db.query(`UPDATE public.ei_typebomb_rooms SET items = $1::jsonb
+                const result = await db.query(`UPDATE public.rooms SET items = $1::jsonb
                     WHERE id = $2 AND edit_version = $3`, [JSON.stringify(items), room.id, room.edit_version]);
                 if (result.rowCount) stats.written++;
                 else {

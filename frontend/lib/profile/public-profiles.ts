@@ -12,7 +12,7 @@ const createPublicClient = () =>
         { auth: { autoRefreshToken: false, persistSession: false } },
     );
 
-const profilesTable = "ei_typebomb_user_profiles";
+const profilesTable = "user_profiles";
 
 type PublicProfile = {
     username: string;

@@ -8,7 +8,7 @@ import { serverError } from "@/lib/server-console";
 export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> => {
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select(
             "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, items, link, game_duration",
         )

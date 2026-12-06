@@ -21,7 +21,7 @@ export const createNewRoom = async () => {
     const uuid = crypto.randomUUID();
 
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .insert({
             id: uuid,
             user_id: userId,

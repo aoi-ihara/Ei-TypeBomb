@@ -169,7 +169,7 @@ export async function POST(request: Request) {
         stage = "TAG_MASTER_FETCH_FAILED";
         const [masterResult, promptResult] = await Promise.allSettled([
             supabase
-                .from("ei_typebomb_tags")
+                .from("tags")
                 .select("category,tags,question_template,weight")
                 .order("category"),
             getRoomSearchPrompts(),
@@ -264,7 +264,7 @@ export async function POST(request: Request) {
         const matches: { id: string; semantic: number; keyword: number }[] = [];
         const pageSize = 500;
         for (let offset = 0; ; offset += pageSize) {
-            const { data, error } = await supabase.from("ei_typebomb_rooms")
+            const { data, error } = await supabase.from("rooms")
                 .select("id,tags,title,link,explanation").eq("visibility", "public").order("id")
                 .range(offset, offset + pageSize - 1);
             if (error) throw error;

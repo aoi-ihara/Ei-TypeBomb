@@ -87,7 +87,7 @@ async function serveDatabase(request, response) {
     if (pathname === "/rest/v1/rpc/get_ei_typebomb_public_rooms") {
         return sendJson(response, rooms.filter((row) => row.visibility === "public"));
     }
-    if (key === "fixture-service" && pathname === "/rest/v1/ei_typebomb_saved_rooms") {
+    if (key === "fixture-service" && pathname === "/rest/v1/saved_rooms") {
         const userId = searchParams.get("user_id")?.slice(3);
         return sendJson(response, [...(bookmarks.get(userId) ?? [])].map((room_id) => ({ room_id })));
     }
@@ -100,14 +100,14 @@ async function serveDatabase(request, response) {
         bookmarks.set(userId, saved);
         return sendJson(response, saved.has(roomId));
     }
-    if (pathname === "/rest/v1/ei_typebomb_ai_usage" && key === "fixture-service") {
+    if (pathname === "/rest/v1/ai_usage" && key === "fixture-service") {
         return sendJson(response, []);
     }
 
     let rows;
-    if (pathname === "/rest/v1/ei_typebomb_user_profiles" && key === "fixture-anon") {
+    if (pathname === "/rest/v1/user_profiles" && key === "fixture-anon") {
         rows = profiles;
-    } else if (pathname === "/rest/v1/ei_typebomb_rooms" && key === "fixture-service") {
+    } else if (pathname === "/rest/v1/rooms" && key === "fixture-service") {
         rows = rooms;
     } else {
         return sendJson(response, { message: "Unexpected query or API role" }, 403);
@@ -120,7 +120,7 @@ async function serveDatabase(request, response) {
             rows = rows.filter((row) => ids.includes(row[column]));
         }
     }
-    if (request.method === "PATCH" && pathname === "/rest/v1/ei_typebomb_rooms") {
+    if (request.method === "PATCH" && pathname === "/rest/v1/rooms") {
         let body = "";
         for await (const chunk of request) body += chunk;
         const changes = JSON.parse(body);
