@@ -28,6 +28,7 @@ import {
     shouldClearForTimedHint,
     shouldIgnoreIncorrectHintKey,
 } from "@/lib/romaji-input.mjs";
+import { flushSync } from "react-dom";
 import { io } from "@/lib/room/socket";
 import { getAuthToken } from "@/lib/room/auth";
 import type {
@@ -54,6 +55,7 @@ const isSoundEffectsEnabled = () => {
 function TypingAttempt({
     japanese,
     english,
+    surface,
     onSuccess,
     onChangeInput,
     currentInput,
@@ -73,6 +75,7 @@ function TypingAttempt({
 }: {
     japanese: string;
     english: string | null;
+    surface: string;
     onSuccess: () => void;
     onChangeInput: (
         input: string,
@@ -564,17 +567,26 @@ function TypingAttempt({
                     elapsedMs: getActiveElapsedMs(),
                     ...automaticEvidence,
                 };
+                // The outgoing slide snapshots the DOM before the next question mounts.
+                if (isKanaAnswer && surface !== english) {
+                    flushSync(() => {
+                        setInput(next);
+                        setKanaComposing("");
+                        setCurrentSelection(-1);
+                    });
+                }
                 onRecallComplete?.(observation);
                 onSuccess();
-                const next = Array(english.length).fill("");
-                setInput(next);
+                if (!isKanaAnswer || surface === english) {
+                    setInput(Array(english.length).fill(""));
+                    setCurrentSelection(0);
+                }
                 setKanaComposing("");
                 kanaCommitSpansRef.current = [];
-                setCurrentSelection(0);
                 console.log("bombStatus", bombStatus);
                 setTimedHintCount(0);
                 setRevealedHintLength(initialCueLength);
-                onChangeInput(next.join(""));
+                onChangeInput("");
 
                 if (isSoundEffectsEnabled()) {
                     const audio = new Audio("/Blip_select_36.wav");
@@ -623,7 +635,7 @@ function TypingAttempt({
     const composingKana = remoteKanaProgress?.composing ?? kanaComposing;
 
     const selectKanaIndex = (index: number) => {
-        if (isReadonly || index < 0 || index >= english.length) return;
+        if (completedRef.current || isReadonly || index < 0 || index >= english.length) return;
         if (index !== currentSelection) {
             setCurrentSelection(index);
             // The roman prefix belongs to its original cell. Changing the
@@ -657,6 +669,7 @@ function TypingAttempt({
                         if (!isReadonly) inputRef.current?.focus();
                     }}
                     onKeyDown={(e) => {
+                        if (completedRef.current) return;
                         if (isKanaAnswer) {
                             if (
                                 e.key === "ArrowLeft" ||
@@ -731,6 +744,7 @@ function TypingAttempt({
                     {isKanaAnswer ? (
                         <KanaTypingBoxes
                             answer={english}
+                            surface={surface}
                             confirmed={confirmedKana}
                             cells={isReadonly ? undefined : input}
                             composing={composingKana}
@@ -794,6 +808,7 @@ function TypingAttempt({
                             ref={inputRef}
                             value={charInput}
                             onChange={(e) => {
+                                if (completedRef.current) return;
                                 const value = e.target.value;
                                 if (!value) return;
                                 const char = value.slice(-1);
