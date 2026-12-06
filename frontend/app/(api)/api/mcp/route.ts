@@ -7,7 +7,6 @@ import {
 import { getEtbUrl } from "@/lib/config/base-url";
 import { getRoomPath, parseRoomPath } from "@/lib/room/urls";
 import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
-import { canAccessBeta } from "@/lib/beta-access";
 import {
     authenticateMcpRequest,
     unauthorizedMcpResponse,
@@ -705,18 +704,6 @@ async function callTool(
 export async function POST(request: NextRequest) {
     const principal = await authenticateMcpRequest(request);
     if (!principal) return unauthorizedMcpResponse(request);
-    if (!(await canAccessBeta(principal.userId))) {
-        return NextResponse.json(
-            { error: "Beta tester access required" },
-            {
-                status: 403,
-                headers: {
-                    "Access-Control-Allow-Origin": "*",
-                    "Cache-Control": "no-store",
-                },
-            },
-        );
-    }
 
     const contentType = request.headers.get("content-type") ?? "";
     if (!contentType.toLowerCase().includes("application/json")) {
@@ -857,18 +844,6 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
     const principal = await authenticateMcpRequest(request);
     if (!principal) return unauthorizedMcpResponse(request);
-    if (!(await canAccessBeta(principal.userId))) {
-        return NextResponse.json(
-            { error: "Beta tester access required" },
-            {
-                status: 403,
-                headers: {
-                    "Access-Control-Allow-Origin": "*",
-                    "Cache-Control": "no-store",
-                },
-            },
-        );
-    }
 
     return new NextResponse(null, {
         status: 405,
@@ -879,18 +854,6 @@ export async function GET(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
     const principal = await authenticateMcpRequest(request);
     if (!principal) return unauthorizedMcpResponse(request);
-    if (!(await canAccessBeta(principal.userId))) {
-        return NextResponse.json(
-            { error: "Beta tester access required" },
-            {
-                status: 403,
-                headers: {
-                    "Access-Control-Allow-Origin": "*",
-                    "Cache-Control": "no-store",
-                },
-            },
-        );
-    }
 
     return new NextResponse(null, {
         status: 405,
