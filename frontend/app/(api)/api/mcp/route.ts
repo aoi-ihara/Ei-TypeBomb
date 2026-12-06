@@ -511,7 +511,6 @@ async function callTool(
         const insert: JsonRecord = {
             id,
             user_id: userId,
-            link: id,
             items: [],
             visibility: "unlisted",
             ...patch,
