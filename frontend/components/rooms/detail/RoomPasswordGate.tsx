@@ -69,7 +69,7 @@ export default function RoomPasswordGate({ roomId }: { roomId: string }) {
                 variant="primary"
                 disabled={!password || loading}
                 loading={loading}
-                iconName="arrowRight"
+                iconName="chevronRight"
             >
                 続ける
             </Button>

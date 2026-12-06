@@ -237,11 +237,11 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                         {
                             "sign-in": "logIn",
                             "sign-up": credentialsStep
-                                ? "arrowRight"
+                                ? "chevronRight"
                                 : "userRoundPlus",
-                            recovery: "arrowRight",
-                            "password-link": "mail",
-                            email: "arrowRight",
+                            recovery: "chevronRight",
+                            "password-link": "chevronRight",
+                            email: "chevronRight",
                             password: "rotateCcw",
                         }[mode]
                     }
@@ -255,9 +255,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                                 ? "続ける"
                                 : "アカウント作成",
                             recovery: "続ける",
-                            "password-link": message
-                                ? "リンクを再送信"
-                                : "リンクを送信",
+                            "password-link": "続ける",
                             email: "続ける",
                             password: "変更",
                         }[mode]

@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import type { Item } from "@/type";
 import Button from "@/components/ui/Button";
 import "./card.css";
@@ -68,7 +74,8 @@ export default function Card({
             setResponseClockActive(clock.current, false, now);
             // WebKit can retain focus on the disabled mask after it is hidden.
             // Move focus to the replacement action only if this question owned it.
-            moveFocusToNext.current = unknown &&
+            moveFocusToNext.current =
+                unknown &&
                 questionRef.current?.contains(document.activeElement) === true;
             const next = unknown ? "unknown" : "revealed";
             phaseRef.current = next;
@@ -80,7 +87,9 @@ export default function Card({
     useLayoutEffect(() => {
         if (phase !== "unknown" || !moveFocusToNext.current) return;
         moveFocusToNext.current = false;
-        nextButtonRef.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+        nextButtonRef.current
+            ?.querySelector<HTMLButtonElement>("button")
+            ?.focus({ preventScroll: true });
     }, [phase]);
 
     const finish = useCallback(
@@ -193,10 +202,10 @@ export default function Card({
                         <Button
                             className="w-full"
                             disabled={disabled}
-                            iconName="arrowRight"
+                            iconName="chevronRight"
                             onClick={() => finish(false)}
                         >
-                            次へ
+                            続ける
                         </Button>
                     ) : (
                         <div className="w-full flex gap-4">

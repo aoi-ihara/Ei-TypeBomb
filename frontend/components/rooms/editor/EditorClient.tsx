@@ -784,7 +784,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 <div className="flex w-full items-center">
                     <ShellBackButton
                         variant="text"
-                        iconName="arrowLeft"
+                        iconName="chevronLeft"
                         padding="small"
                         aria-label="戻る"
                         onClick={() =>
@@ -1274,7 +1274,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                                         await refreshGeminiUsage();
                                     }
                                 }}
-                                iconName="arrowRight"
+                                iconName="chevronRight"
                                 variant="primary"
                                 padding="large"
                             />

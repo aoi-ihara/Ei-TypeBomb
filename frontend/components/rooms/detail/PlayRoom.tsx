@@ -34,7 +34,8 @@ const validDisplayName = (name: string) =>
     !/[\p{Cc}\p{Cf}]/u.test(name);
 
 export default function PlayRoom({
-    roomId, visibility,
+    roomId,
+    visibility,
     alreadyAuthorized,
     itemCount,
     availableAnswerModes,
@@ -54,9 +55,13 @@ export default function PlayRoom({
     const [showPasswordField, setShowPasswordField] = useState(false);
     const [roomPassword, setRoomPassword] = useState("");
     const [displayName, setDisplayName] = useState("");
-    const [answerMode, setAnswerMode] = useState<OfflineAnswerMode>("selection");
+    const [answerMode, setAnswerMode] =
+        useState<OfflineAnswerMode>("selection");
 
-    const effectiveAnswerMode = normalizeAnswerMode(answerMode, availableAnswerModes);
+    const effectiveAnswerMode = normalizeAnswerMode(
+        answerMode,
+        availableAnswerModes,
+    );
     const cardOnly = availableAnswerModes.length === 1;
     const needsPassword = showPasswordField && !alreadyAuthorized;
     const answerModeSelection = Math.max(
@@ -109,13 +114,16 @@ export default function PlayRoom({
         selectedAnswerMode: OfflineAnswerMode,
     ) => {
         posthog.capture("room_entered", {
-            room_id: roomId, visibility,
+            room_id: roomId,
+            visibility,
             mode,
         });
         startNavigationProgress();
         router.push(
             mode === "offline"
-                ? withRoomQuery(getRoomPath(room, "offline"), { answerMode: selectedAnswerMode })
+                ? withRoomQuery(getRoomPath(room, "offline"), {
+                      answerMode: selectedAnswerMode,
+                  })
                 : getRoomPath(room, "online"),
         );
     };
@@ -151,7 +159,8 @@ export default function PlayRoom({
             }
 
             posthog.capture("room_entry_failed", {
-                room_id: roomId, visibility,
+                room_id: roomId,
+                visibility,
                 mode,
             });
             setError(result);
@@ -202,7 +211,11 @@ export default function PlayRoom({
         const isOnline = mode === "online";
         const isActive = activeDialog === mode;
         const directCardPlay = !isOnline && cardOnly && !needsPassword;
-        const title = isOnline ? "表示名" : cardOnly ? "パスワード" : "出題形式";
+        const title = isOnline
+            ? "表示名"
+            : cardOnly
+              ? "パスワード"
+              : "出題形式";
         const button = (
             <Button
                 onClick={() => {
@@ -213,10 +226,19 @@ export default function PlayRoom({
                     setError("");
                     try {
                         if (isOnline) {
-                            setDisplayName((localStorage.getItem("display-name") ?? "").slice(0, 50));
+                            setDisplayName(
+                                (
+                                    localStorage.getItem("display-name") ?? ""
+                                ).slice(0, 50),
+                            );
                         } else {
                             const saved = localStorage.getItem("answer-mode");
-                            setAnswerMode(normalizeAnswerMode(saved, availableAnswerModes));
+                            setAnswerMode(
+                                normalizeAnswerMode(
+                                    saved,
+                                    availableAnswerModes,
+                                ),
+                            );
                         }
                     } catch {
                         // The dialog remains usable when browser storage is unavailable.
@@ -310,7 +332,7 @@ export default function PlayRoom({
                             !roomPassword)
                     }
                     loading={joining === mode}
-                    iconName="arrowRight"
+                    iconName="chevronRight"
                 >
                     続ける
                 </Button>

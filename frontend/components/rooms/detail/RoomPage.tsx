@@ -43,19 +43,27 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
 
     const title = room.title || "ルーム";
     const items = room.items ?? [];
-    const availableAnswerModes = getAnswerModeOptions(items, room.disabledFormats);
+    const availableAnswerModes = getAnswerModeOptions(
+        items,
+        room.disabledFormats,
+    );
 
     return (
         <RoomDetailShell title={title} roomId={result.id}>
             <section className="w-full flex-col flex gap-4">
                 <div className="flex w-full p-4 flex-col gap-4 rounded-lg bg-(--color-background-secondary)">
                     {room.explanation && (
-                        <div
-                            className="line-clamp-3 wrap-anywhere"
-                            data-cursor="text"
-                        >
-                            {room.explanation}
-                        </div>
+                        <>
+                            <div
+                                className="line-clamp-3 wrap-anywhere"
+                                data-cursor="text"
+                            >
+                                {room.explanation}
+                            </div>
+                            <Button iconName="chevronDown" variant="text">
+                                もっと見る
+                            </Button>
+                        </>
                     )}
                     <div className="flex items-end gap-2">
                         <Icon name="usersRound" />
@@ -79,9 +87,7 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                             <span className="font-bold font-mono">
                                 {itemCount}
                             </span>
-                            <span className="opacity-50 text-sm">
-                                個の単語
-                            </span>
+                            <span className="opacity-50 text-sm">個の単語</span>
                         </span>
                     </div>
                     <div className="flex items-end gap-2 font-bold">
@@ -132,14 +138,14 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                         <RoomSaveAction
                             key={result.id}
                             roomId={result.id}
-                    visibility={room.visibility ?? "unlisted"}
+                            visibility={room.visibility ?? "unlisted"}
                         />
                     )}
             </section>
 
             <PlayRoom
                 roomId={result.id}
-                    visibility={room.visibility ?? "unlisted"}
+                visibility={room.visibility ?? "unlisted"}
                 room={address}
                 alreadyAuthorized={result.authorized}
                 itemCount={itemCount}
