@@ -85,7 +85,6 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
             captureToolsList() {}
             async flush() {}
         } },
-        "@/lib/beta-access": { canAccessBeta: async () => true },
         "@/lib/mcp/descriptions": { getMcpPresentation: async (tools, instructions) => ({ tools, instructions }) },
         "@/lib/room/item-limits.mjs": require("../lib/room/item-limits.mjs"),
         "@/lib/room/urls": load("lib/room/urls.ts", {}),
@@ -95,7 +94,9 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
             authenticateMcpRequest: async () => user ? { userId: user } : null,
             unauthorizedMcpResponse: () => ({ unauthorized: true }),
         },
-        "next/server": { NextResponse: { json: (body) => body } },
+        "next/server": { NextResponse: class extends Response {
+            static json(body) { return body; }
+        } },
         "@/lib/db/server": { createAdminClient: async () => db },
         "@/lib/auth/hash": { hashPassword: async (password) => {
             calls.push("hash");
@@ -114,6 +115,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         "@/lib/room/list-data": {}, "@/lib/room/list-view": {},
     }, { TextEncoder, performance, URL, process: { env: { NEXT_PUBLIC_POSTHOG_KEY: "test" } }, crypto: require("node:crypto") });
     return { update: action.updateRoomFromId, calls, writes, telemetry,
+        requestMcp: method => route[method](new Request("https://ei-typebomb.com/api/mcp", { method })),
         listTools: () => route.POST({
             headers: new Map([["content-type", "application/json"]]),
             text: async () => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
@@ -174,6 +176,18 @@ test("busy admission never clears or writes a password", async () => {
     const h = editor({ busy: true });
     assert.equal((await h.update({ id: "room", password: "password123" }, 3)).status, "error");
     assert.equal(h.writes.length, 0);
+});
+
+test("MCP checks authentication before returning method restrictions", async () => {
+    const guest = editor({ user: null });
+    const owner = editor();
+    for (const method of ["GET", "DELETE"]) {
+        assert.equal((await guest.requestMcp(method)).unauthorized, true);
+        const response = await owner.requestMcp(method);
+        assert.equal(response.status, 405);
+        assert.equal(response.headers.get("Allow"), method === "GET" ? "POST" : "POST, OPTIONS");
+        assert.equal(response.headers.get("Cache-Control"), "no-store");
+    }
 });
 
 test("MCP updates reject unauthorized and stale edits before hashing; owner edits save", async () => {

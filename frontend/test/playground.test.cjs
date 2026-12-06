@@ -1350,11 +1350,11 @@ test("memory action isolates invalid rows and maps existing room item IDs", asyn
     assert.equal((await sync([item])).type, "temporary");
 });
 
-test("memory sync adapter handles beta auth errors and reports sampled safe metrics", async () => {
+test("memory sync adapter forwards action outcomes and reports sampled safe metrics", async () => {
     const metrics = [];
-    const denied = "Beta tester access required";
     const listeners = new Map();
-    let rejection = new Error(denied);
+    const actionResult = { type: "auth_required" };
+    let rejection;
     const events = {
         visibilityState: "hidden",
         addEventListener: (name, callback) => listeners.set(name, callback),
@@ -1370,8 +1370,10 @@ test("memory sync adapter handles beta auth errors and reports sampled safe metr
         document: events,
         require: id => ({
             "posthog-js": { default: { capture: (event, properties) => metrics.push([event, properties]) } },
-            "@/lib/auth/beta-action": { BETA_ACTION_DENIED: denied },
-            "./memory-actions": { syncPlaygroundMemory: async () => { throw rejection; } },
+            "./memory-actions": { async syncPlaygroundMemory() {
+                if (rejection) throw rejection;
+                return actionResult;
+            } },
             "./memory-queue": { MemoryQueue: class {
                 constructor(value) { options = value; }
                 flush() { flushes++; }
@@ -1380,7 +1382,7 @@ test("memory sync adapter handles beta auth errors and reports sampled safe metr
         })[id],
     });
     const sync = startMemorySync("user-secret", "room-secret", "online");
-    assert.equal((await options.send([initial()])).type, "auth_required");
+    assert.equal(await options.send([initial()]), actionResult);
     rejection = new Error("network failure");
     await assert.rejects(options.send([initial()]), rejection);
     listeners.get("pagehide")();
@@ -1391,7 +1393,7 @@ test("memory sync adapter handles beta auth errors and reports sampled safe metr
     options.report(summary);
     options.report({ ...summary, error_type: "invalid_memory", invalid_fields: { timestamp: 1 } });
     assert.deepEqual(metrics.map(([event, p]) => [event, p.sample_rate]), [
-        ["playground_memory_sync_succeeded", 0.1], ["playground_memory_sync_failed", 1],
+        ["memory_sync_succeeded", 0.1], ["memory_sync_failed", 1],
     ]);
     assert.equal(JSON.stringify(metrics).includes("-secret"), false);
     sync.stop();

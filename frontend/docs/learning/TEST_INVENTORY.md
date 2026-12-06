@@ -66,15 +66,6 @@ assertions are maintained. Mixed historical files are not relabeled as offline-o
 | test/automatic-hint-evidence.test.cjs: offline manual full reveal remains a full hint even after a correct prefix | Unit/integration | Maintain existing domain guarantee |
 | test/automatic-hint-evidence.test.cjs: unfinished turns retain the latest hint summary once without changing learning state | Unit/integration | Maintain existing domain guarantee |
 | test/automatic-hint-evidence.test.cjs: success, repeated progress and the next game do not create duplicate unfinished summaries | Unit/integration | Maintain existing domain guarantee |
-| test/beta-access.test.cjs: production never asks PostHog and permits all visitors | Unit/integration | Maintain existing domain guarantee |
-| test/beta-access.test.cjs: beta access requires a verified user and an enabled flag on that user ID | Unit/integration | Maintain existing domain guarantee |
-| test/beta-access.test.cjs: only sign-in, signup, recovery and OAuth bootstrap endpoints bypass the beta gate | Unit/integration | Maintain existing domain guarantee |
-| test/beta-access.test.cjs: beta pages are rewritten to the access error, never redirected | Unit/integration | Maintain existing domain guarantee |
-| test/beta-access.test.cjs: beta API denies guest with 401 and unapproved user with 403 | Unit/integration | Maintain existing domain guarantee |
-| test/beta-access.test.cjs: authorized beta user proceeds to the existing personalized feed rewrite | Unit/integration | Maintain existing domain guarantee |
-| test/beta-access.test.cjs: auth and MCP protocol requests bypass browser-cookie restrictions | Unit/integration | Maintain existing domain guarantee |
-| test/beta-access.test.cjs: normal production guest feed keeps its no-Supabase fast path | Unit/integration | Maintain existing domain guarantee |
-| test/beta-access.test.cjs: route groups preserve URLs and MCP resource protection follows OAuth verification | Unit/integration | Maintain existing domain guarantee |
 | test/bot-typing.test.mjs: bot types roma-ji first and only shows ちゃ after tya completes | Unit/integration | Maintain existing domain guarantee |
 | test/bot-typing.test.mjs: bot uses one roman keystroke per frame for ordinary kana | Unit/integration | Maintain existing domain guarantee |
 | test/bot-typing.test.mjs: bot handles ん followed by な-row without duplicated n frames | Unit/integration | Maintain existing domain guarantee |
@@ -268,6 +259,10 @@ assertions are maintained. Mixed historical files are not relabeled as offline-o
 | test/posthog-identity.test.cjs: switching signed-in accounts resets the previous identity | Unit/integration | Maintain existing domain guarantee |
 | test/posthog-identity.test.cjs: missing email does not create a fabricated person email | Unit/integration | Maintain existing domain guarantee |
 | test/posthog-identity.test.cjs: room feed and confirmed account page both synchronize person details | Unit/integration | Maintain existing domain guarantee |
+| test/proxy.test.cjs: requests without Supabase cookies reach pages and API handlers without session I/O | Unit/integration | Maintain session and routing behavior |
+| test/proxy.test.cjs: cookie-bearing requests refresh Supabase claims and only rewrite feed pages | Unit/integration | Maintain session and routing behavior |
+| test/proxy.test.cjs: auth and API route groups preserve their public URLs | Unit/integration | Maintain session and routing behavior |
+| test/proxy.test.cjs: Next's matcher bypasses known assets and ingestion while covering app prefetch and POST | Unit/integration | Maintain session and routing behavior |
 | test/public-feed-isr.test.cjs: guest sees no account-specific data or ownership queries | Unit/integration | Maintain existing domain guarantee |
 | test/public-feed-isr.test.cjs: authenticated user receives only their owned IDs and saved IDs | Unit/integration | Maintain existing domain guarantee |
 | test/public-feed-isr.test.cjs: failed private DB lookups fail closed and are never CDN cached | Unit/integration | Maintain existing domain guarantee |

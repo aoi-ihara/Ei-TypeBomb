@@ -13,9 +13,6 @@ import Link from "next/link";
 import { useNavigation } from "@/components/layout/Navigation";
 import { scheduleRoomPrefetch } from "@/lib/room/prefetch-queue";
 
-// Each speculative room request on beta requires a verified Supabase user.
-const prefetchRooms = process.env.NEXT_PUBLIC_BETA_ENVIRONMENT !== "true";
-
 export default function RoomCard({
     room,
     isSaved = false,
@@ -42,8 +39,7 @@ export default function RoomCard({
     const editPath = getRoomPath(room, "edit");
 
     const prefetchOnIntent = useCallback(() => {
-        if (!prefetchRooms || room.visibility !== "public" || eagerPrefetch)
-            return;
+        if (room.visibility !== "public" || eagerPrefetch) return;
         // ETB currently keeps dynamic Router Cache entries for 30 seconds.
         // Limit duplicate prefetches but allow a new one after expiry.
         const last = lastPrefetchRef.current;
@@ -58,7 +54,6 @@ export default function RoomCard({
     useEffect(() => {
         const article = articleRef.current;
         if (
-            !prefetchRooms ||
             !article ||
             room.visibility !== "public" ||
             eagerPrefetch ||
@@ -133,11 +128,7 @@ export default function RoomCard({
                         source ? { transition: "morph", source } : undefined,
                     );
                 }}
-                prefetch={
-                    prefetchRooms &&
-                    room.visibility === "public" &&
-                    eagerPrefetch
-                }
+                prefetch={room.visibility === "public" && eagerPrefetch}
                 onMouseEnter={prefetchOnIntent}
                 onFocus={prefetchOnIntent}
                 href={roomPath}
@@ -209,11 +200,7 @@ export default function RoomCard({
                         navigation="push"
                         navigationTransition="morph"
                         navigationMorphSource={surfaceRef}
-                        prefetch={
-                            prefetchRooms &&
-                            room.visibility === "public" &&
-                            eagerPrefetch
-                        }
+                        prefetch={room.visibility === "public" && eagerPrefetch}
                         aria-label="ルームを開く"
                         iconName="play"
                         variant="text"
