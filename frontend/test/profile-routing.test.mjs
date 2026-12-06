@@ -940,6 +940,7 @@ test("format toggles save, and a card-only room starts directly and blocks disab
         }
         const guest = await browser.newPage();
         await guest.goto(origin + detail);
+        await guest.waitForLoadState("networkidle");
         await guest.getByRole("button", { name: "オフライン", exact: true }).click();
         await expect(guest.getByRole("dialog", { name: "出題形式" })).toHaveCount(0);
         await expect(guest).toHaveURL(origin + detail + "/offline?answerMode=card");
