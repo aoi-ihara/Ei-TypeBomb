@@ -91,7 +91,7 @@ export default function TypingSyncOverlay({
         currentInput,
     );
 
-    if (!shouldShow || !typingAnswer) return null;
+    if (!shouldShow || !typingAnswer || !currentItem) return null;
     const kanaProgress = decodeKanaProgress(typingAnswer, currentInput);
 
     return (
@@ -101,6 +101,7 @@ export default function TypingSyncOverlay({
                     {hasHiragana(typingAnswer) ? (
                         <KanaTypingBoxes
                             answer={typingAnswer}
+                            surface={currentItem.answer}
                             confirmed={kanaProgress.committed}
                             composing={kanaProgress.composing}
                             hintLength={hintLength}

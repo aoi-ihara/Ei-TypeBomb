@@ -52,6 +52,7 @@ export default function TypedRecallView({
         <TypingView
             hasDuplicateMeaning={hasDuplicatePrompt}
             japanese={item.prompt}
+            surface={item.answer}
             english={typingAnswer}
             bombStatus={bombStatus}
             onSuccess={onSuccess}
