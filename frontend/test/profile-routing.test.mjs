@@ -46,6 +46,7 @@ const rooms = [
     room(9, "legacy%40link", "Room With A Literal Percent", "public", noProfileOwner),
 ];
 
+const profileTablePath = "/rest/v1/user_profiles";
 const requestLog = [];
 const production = process.env.ETB_PROFILE_ROUTING_PRODUCTION === "1";
 let db;
@@ -105,7 +106,7 @@ async function serveDatabase(request, response) {
     }
 
     let rows;
-    if (pathname === "/rest/v1/user_profiles" && key === "fixture-anon") {
+    if (pathname === profileTablePath && key === "fixture-anon") {
         rows = profiles;
     } else if (pathname === "/rest/v1/rooms" && key === "fixture-service") {
         rows = rooms;
@@ -134,7 +135,9 @@ async function serveDatabase(request, response) {
         }
     }
     const columns = searchParams.get("select").split(",");
-    const selected = rows.map((row) => Object.fromEntries(columns.map((key) => [key, row[key]])));
+    const selected = rows.map((row) => Object.fromEntries(columns.map((key) =>
+        key === "items:room_item_data" ? ["items", row.items] : [key, row[key]],
+    )));
     if (request.headers.accept?.includes("vnd.pgrst.object")) {
         return selected.length === 1
             ? sendJson(response, selected[0])
@@ -296,7 +299,7 @@ test("a guest sees the profile and exclusively its public rooms", async () => {
     assert.doesNotMatch(body, /Unlisted Fixture|Private Fixture|Other User Fixture|Legacy Fixture/);
     assertChrome(body, { sidebar: true });
     const profileQueries = requestLog.slice(requestStart).filter(({ pathname, params }) =>
-        pathname.endsWith("_user_profiles") && params.get("username") === "eq.test_user.name",
+        pathname === profileTablePath && params.get("username") === "eq.test_user.name",
     );
     assert.equal(profileQueries.length, 1, "metadata and page share the profile lookup");
     assert.equal(profileQueries[0].authorization, "Bearer fixture-anon");

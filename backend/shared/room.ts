@@ -1,5 +1,7 @@
 import type { Room } from "./types";
 
+export const ROOM_ITEMS_SELECT = "items:room_item_data";
+
 /** Column projection reused by each room loader to prevent schema drift. */
 export const ROOM_SELECT_COLUMNS = `
     id,
@@ -12,7 +14,7 @@ export const ROOM_SELECT_COLUMNS = `
     password,
     created_at,
     updated_at,
-    items
+    ${ROOM_ITEMS_SELECT}
 `;
 
 /** Database columns shared by the Node and Cloudflare room loaders. */

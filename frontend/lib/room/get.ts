@@ -1,5 +1,6 @@
 "use server";
 
+import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import { cache } from "react";
 import { after } from "next/server";
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
@@ -51,7 +52,7 @@ export const getRoomRouteFromLink = async (link: string) => {
 };
 
 const ROOM_PAGE_COLUMNS =
-    "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, items, link, game_duration, visibility";
+    `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
 
 // Public and unlisted contents may be cached; private rows are always
 // resolved directly from Supabase before applying request-specific auth.
@@ -322,7 +323,7 @@ export const getRoomSummaryFromId = async (id: string) => {
         supabase
             .from("rooms")
             .select(
-                "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, items, link, game_duration, visibility",
+                `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`,
             )
             .eq("id", id)
             .maybeSingle(),
@@ -373,7 +374,7 @@ export const getRoomPlayInfoFromId = async (id: string) => {
     const [{ data, error }, userId] = await Promise.all([
         supabase
             .from("rooms")
-            .select("id, title, user_id, explanation, visibility, items, link")
+            .select(`id, title, user_id, explanation, visibility, ${ROOM_ITEMS_SELECT}, link`)
             .eq("id", id)
             .maybeSingle(),
         getUser(),
@@ -455,7 +456,7 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
 
     const supabase = await createAdminClient();
     const fields =
-        "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, items, link, game_duration, visibility";
+        `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
     const lookup = (column: "id" | "link") =>
         supabase
             .from("rooms")
@@ -506,7 +507,7 @@ export const getRoomFromId = async (id: string) => {
         supabase
             .from("rooms")
             .select(
-                "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, items, link, game_duration, visibility",
+                `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`,
             )
             .eq("id", id)
             .maybeSingle(),
