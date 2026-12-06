@@ -200,49 +200,44 @@ export default function PlayRoom({
 
     const renderModeDialog = (mode: PlayMode) => {
         const isOnline = mode === "online";
-        const title = isOnline ? "表示名" : cardOnly ? "パスワード" : "出題形式";
         const isActive = activeDialog === mode;
+        const directCardPlay = !isOnline && cardOnly && !needsPassword;
+        const title = isOnline ? "表示名" : cardOnly ? "パスワード" : "出題形式";
+        const button = (
+            <Button
+                onClick={() => {
+                    if (directCardPlay) {
+                        handleContinue(mode);
+                        return;
+                    }
+                    setError("");
+                    try {
+                        if (isOnline) {
+                            setDisplayName((localStorage.getItem("display-name") ?? "").slice(0, 50));
+                        } else {
+                            const saved = localStorage.getItem("answer-mode");
+                            setAnswerMode(normalizeAnswerMode(saved, availableAnswerModes));
+                        }
+                    } catch {
+                        // The dialog remains usable when browser storage is unavailable.
+                    }
+                    setActiveDialog(mode);
+                }}
+                className="w-full"
+                variant="primary"
+                iconName={isOnline ? "users" : "user"}
+                disabled={roomLoading || itemCount === 0 || joining !== null}
+                loading={joining === mode && !isActive}
+            >
+                {isOnline ? "オンライン" : "オフライン"}
+            </Button>
+        );
 
+        if (directCardPlay) return button;
         return (
             <MorphDialog
                 key={mode}
-                button={
-                    <Button
-                        onClick={() => {
-                            setError("");
-                            if (!isOnline && cardOnly && !needsPassword) {
-                                handleContinue(mode);
-                                return;
-                            }
-                            try {
-                                setDisplayName(
-                                    (
-                                        localStorage.getItem("display-name") ??
-                                        ""
-                                    ).slice(0, 50),
-                                );
-                                const saved =
-                                    localStorage.getItem("answer-mode");
-                                setAnswerMode(
-                                    normalizeAnswerMode(
-                                        saved,
-                                        availableAnswerModes,
-                                    ),
-                                );
-                            } catch {
-                                // The dialog remains usable when browser storage is unavailable.
-                            }
-                            setActiveDialog(mode);
-                        }}
-                        className="w-full"
-                        variant="primary"
-                        iconName={isOnline ? "users" : "user"}
-                        disabled={roomLoading || itemCount === 0 || joining !== null}
-                        loading={joining === mode && !isActive}
-                    >
-                        {isOnline ? "オンライン" : "オフライン"}
-                    </Button>
-                }
+                button={button}
                 title={title}
                 description={
                     showPasswordField && !alreadyAuthorized
