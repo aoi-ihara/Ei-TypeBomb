@@ -75,7 +75,9 @@ function ViewerActions() {
     if (status === "idle") {
         return (
             <div className="invisible pointer-events-none" aria-hidden="true">
-                <Button variant="text">サインイン</Button>
+                <Button iconName="logIn" variant="text">
+                    サインイン
+                </Button>
             </div>
         );
     }
@@ -88,7 +90,11 @@ function ViewerActions() {
     }
     if (!currentUser) {
         return (
-            <Button variant="text" onClick={() => navigate(getSignInUrl())}>
+            <Button
+                variant="text"
+                iconName="logIn"
+                onClick={() => navigate(getSignInUrl())}
+            >
                 サインイン
             </Button>
         );
