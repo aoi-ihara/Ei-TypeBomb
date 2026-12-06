@@ -9,7 +9,7 @@ export async function backfill(db: pg.Client, dryRun: boolean, pageSize = 100) {
     let cursor: string | null = null;
     for (;;) {
         const { rows }: { rows: { id: string; items: Item[]; edit_version: string }[] } =
-            await db.query(`SELECT id, items, edit_version FROM public.rooms
+            await db.query(`SELECT id, public.room_item_data(r) AS items, edit_version FROM public.rooms r
                 WHERE ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2`, [cursor, pageSize]);
         if (!rows.length) break;
         for (const room of rows) {

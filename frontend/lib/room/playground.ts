@@ -1,3 +1,4 @@
+import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import "server-only";
 
 import type { Room } from "@/type";
@@ -10,7 +11,7 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
     const { data, error } = await supabase
         .from("rooms")
         .select(
-            "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, items, link, game_duration",
+            `id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration`,
         )
         .eq("id", roomId)
         .maybeSingle();

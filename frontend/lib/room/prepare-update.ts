@@ -1,3 +1,4 @@
+import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import type { createAdminClient } from "../db/server";
 import type { Item } from "../../type";
 import { prepareItemReadings } from "./readings";
@@ -11,7 +12,7 @@ export async function prepareRoomUpdate(
 ) {
     const { data, error } = await db
         .from("rooms")
-        .select("items, edit_version, link, visibility")
+        .select(`${ROOM_ITEMS_SELECT}, edit_version, link, visibility`)
         .eq("id", id)
         .eq("user_id", userId)
         .maybeSingle();

@@ -9,6 +9,9 @@ sql -c "create table ei_typebomb_rooms(id uuid primary key, items jsonb not null
 sql -f ../supabase/migrations/20261113000000_add_room_edit_version.sql
 sql -c 'alter table ei_typebomb_rooms rename to rooms'
 sql <<'SQL'
+-- The app SQL regression exercises the real normalized projection separately.
+create function public.room_item_data(public.rooms) returns jsonb
+language sql stable as $$ select $1.items $$;
 insert into rooms
 select gen_random_uuid(), '[{"id":"1","type":"typed_recall","prompt":"問","answer":"凝析"}]'::jsonb
 from generate_series(1,101);

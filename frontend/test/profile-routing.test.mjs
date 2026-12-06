@@ -134,7 +134,9 @@ async function serveDatabase(request, response) {
         }
     }
     const columns = searchParams.get("select").split(",");
-    const selected = rows.map((row) => Object.fromEntries(columns.map((key) => [key, row[key]])));
+    const selected = rows.map((row) => Object.fromEntries(columns.map((key) =>
+        key === "items:room_item_data" ? ["items", row.items] : [key, row[key]],
+    )));
     if (request.headers.accept?.includes("vnd.pgrst.object")) {
         return selected.length === 1
             ? sendJson(response, selected[0])
