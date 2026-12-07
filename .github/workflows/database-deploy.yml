@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       apply:
-        description: Apply pending migrations and release to Vercel
+        description: Release to Vercel (apply pending migrations in beta only)
         type: boolean
         default: false
 
@@ -30,7 +30,11 @@ jobs:
           APPLY: ${{ github.event_name == 'push' || inputs.apply }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$APPLY" == true && "$DB_AUTO_DEPLOY" != true ]]; then
+          if [[ "$GITHUB_REF_NAME" == production && "$APPLY" != true ]]; then
+            echo "Production database migrations are managed manually; no release requested."
+            exit 0
+          fi
+          if [[ "$GITHUB_REF_NAME" == main && "$APPLY" == true && "$DB_AUTO_DEPLOY" != true ]]; then
             if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
               echo "::error::Enable DB_AUTO_DEPLOY after reconciling migration history."
               exit 1
@@ -49,7 +53,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-supabase
-        if: steps.release.outputs.eligible == 'true'
+        if: github.ref_name == 'main' && steps.release.outputs.eligible == 'true'
       - name: Verify Vercel database variables are scoped to one environment
         if: steps.release.outputs.eligible == 'true' && (github.event_name == 'push' || inputs.apply)
         env:
@@ -57,8 +61,8 @@ jobs:
           VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
         run: bash supabase/deploy-vercel.sh check
-      - name: Plan and apply database migrations
-        if: steps.release.outputs.eligible == 'true'
+      - name: Plan and apply beta database migrations
+        if: github.ref_name == 'main' && steps.release.outputs.eligible == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
