@@ -656,13 +656,13 @@ test("a private legacy URL shows the existing gate before revealing a canonical 
 });
 
 test("edit and play subroutes enforce their existing authorization and preserve queries", async () => {
-    const editorPath = "/@test_user.name/" + publicRoom.id + "/edit";
+    const editorPath = "/@test_user.name/study-room/edit";
     assert.equal((await get("/study-room/edit")).location, "/sign-in");
     assert.equal((await get("/@test_user.name/study-room/edit", otherCookie)).status, 404);
     assert.equal((await get("/@other.user/study-room/edit", ownerCookie)).status, 404);
     assert.equal((await get("/study-room/edit?view=cards", ownerCookie)).location, editorPath + "?view=cards");
-    assert.equal((await get("/" + publicRoom.id + "/edit?view=cards", ownerCookie)).location, editorPath + "?view=cards");
-    assert.equal((await get("/@test_user.name/study-room/edit", ownerCookie)).location, editorPath);
+    assert.equal((await get("/" + publicRoom.id + "/edit?view=cards", ownerCookie)).status, 404);
+    assert.equal((await get("/@test_user.name/" + publicRoom.id + "/edit", ownerCookie)).status, 404);
     const editor = await get(editorPath, ownerCookie);
     assert.equal(editor.status, 200);
     assert.match(editor.body, /data-room-editor/);
@@ -824,9 +824,11 @@ test("renaming a room preserves the editor draft and a taken link displays one f
         const page = await browser.newPage();
         const [name, value] = ownerCookie.split("=");
         await page.context().addCookies([{ name, value, url: origin }]);
-        const url = origin + "/@test_user.name/" + publicRoom.id + "/edit";
+        const url = origin + "/@test_user.name/study-room/edit";
         const requestStart = requestLog.length;
-        await page.goto(url);
+        await page.goto(origin + "/@test_user.name/study-room");
+        await page.getByRole("link", { name: "編集", exact: true }).click();
+        await expect(page).toHaveURL(url);
         await expect.poll(() => requestLog.slice(requestStart).some(({ params }) =>
             params.get("id") === "eq." + publicRoom.id && !params.has("user_id") &&
             params.get("select")?.includes("edit_version"),
@@ -859,9 +861,27 @@ test("renaming a room preserves the editor draft and a taken link displays one f
 
         await link.fill("renamed-study");
         await expect(linkError).toHaveCount(0);
-        await page.reload();
+        await page.getByRole("button", { name: "戻る", exact: true }).click();
+        const renamed = origin + "/@test_user.name/renamed-study";
+        await expect(page).toHaveURL(renamed);
+        await expect(page.locator("[data-room-detail]")).toBeVisible();
+        assert.equal((await get("/@test_user.name/study-room/edit", ownerCookie)).status, 404);
+
+        await page.getByRole("link", { name: "編集", exact: true }).click();
+        await expect(page).toHaveURL(renamed + "/edit");
         await expect(link).toHaveValue("renamed-study");
         await expect(answer).toHaveValue("edited with a taken link");
+        await link.fill("renamed-again");
+        await expect.poll(() => publicRoom.link).toBe("renamed-again");
+        await expect(page).toHaveURL(renamed + "/edit");
+        await page.goBack();
+        await expect(page).toHaveURL(origin + "/@test_user.name/renamed-again");
+        await expect(page.locator("[data-room-detail]")).toBeVisible();
+
+        const oldEditor = await page.goto(url);
+        assert.equal(oldEditor.status(), 404);
+        const reloaded = await page.reload();
+        assert.equal(reloaded.status(), 404);
     } catch (error) {
         throw new Error(nextOutput.slice(-4500), { cause: error });
     } finally {
@@ -919,7 +939,7 @@ test("format toggles save, and a card-only room starts directly and blocks disab
         const page = await browser.newPage();
         const [name, value] = ownerCookie.split("=");
         await page.context().addCookies([{ name, value, url: origin }]);
-        const editorUrl = origin + "/@test_user.name/" + unlistedRoom.id + "/edit";
+        const editorUrl = origin + "/@test_user.name/link-only/edit";
         await page.goto(editorUrl);
         await page.waitForLoadState("networkidle");
         const settings = page.getByRole("region", { name: "設定", exact: true });

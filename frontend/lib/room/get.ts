@@ -460,28 +460,18 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
     const supabase = await createAdminClient();
     const fields =
         `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
-    const lookup = (column: "id" | "link") =>
-        supabase
-            .from("rooms")
-            .select(fields)
-            .eq(column, link)
-            .eq("user_id", userId)
-            .maybeSingle();
-
-    // A public alias may match a UUID. Prefer the stable editor address.
-    let result = isUUID(link, 4) ? await lookup("id") : null;
-    if (result?.error) {
-        serverError("failed to fetch room for edit", result.error, "DB");
+    // Only the current link opens an editor. A UUID-shaped link is still a
+    // link, never a fallback to the room's internal ID.
+    const { data, error } = await supabase
+        .from("rooms")
+        .select(fields)
+        .eq("link", link)
+        .eq("user_id", userId)
+        .maybeSingle();
+    if (error) {
+        serverError("failed to fetch room for edit", error, "DB");
         return null;
     }
-    if (!result?.data) {
-        result = await lookup("link");
-        if (result.error) {
-            serverError("failed to fetch room for edit", result.error, "DB");
-            return null;
-        }
-    }
-    const { data } = result;
     if (!data) return null;
 
     serverLog("DB", "room fetched");
