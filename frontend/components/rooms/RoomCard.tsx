@@ -159,7 +159,7 @@ export default function RoomCard({
                     </div>
 
                     <p
-                        className={`line-clamp-2 w-full px-4 text-start ${!room.explanation && "italic opacity-50"}`}
+                        className={`line-clamp-2 w-full px-4 text-start whitespace-pre-wrap ${!room.explanation && "italic opacity-50"}`}
                         data-cursor="text"
                     >
                         {room.explanation || "説明なし"}
