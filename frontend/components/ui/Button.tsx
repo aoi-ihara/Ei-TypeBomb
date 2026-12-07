@@ -48,7 +48,7 @@ type ButtonProps = Pick<
 };
 
 const baseStyles =
-    "font-bold transition-transform transition-color duration-(--duration-etb) ease-etb cursor-pointer";
+    "font-bold transition-transform duration-(--duration-etb) ease-etb cursor-pointer";
 
 const variantStyles = (
     variant: ButtonVariant,
