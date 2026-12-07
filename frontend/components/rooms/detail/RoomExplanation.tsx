@@ -15,14 +15,18 @@ export default function RoomExplanation({
         <>
             <div
                 id={explanationId}
-                className={`wrap-anywhere ${expanded ? "whitespace-pre-wrap" : "line-clamp-3 whitespace-normal"}`}
+                className={`min-w-0 w-full wrap-anywhere ${expanded ? "line-clamp-none whitespace-pre-wrap" : "line-clamp-3 whitespace-normal"}`}
+                data-room-explanation
                 data-cursor="text"
             >
-                {explanation}
+                {expanded
+                    ? explanation
+                    : explanation.replace(/(?:\r\n|\r|\n)+/g, " ")}
             </div>
             <Button
+                type="button"
                 variant="text"
-                iconName={expanded ? undefined : "chevronDown"}
+                iconName={expanded ? "chevronUp" : "chevronDown"}
                 aria-controls={explanationId}
                 aria-expanded={expanded}
                 onClick={() => setExpanded((previous) => !previous)}
