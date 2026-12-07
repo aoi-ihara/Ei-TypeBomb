@@ -1,41 +1,36 @@
-import { Icon } from "@/components/ui/Icon";
+"use client";
+
+import { useId, useState } from "react";
+import Button from "@/components/ui/Button";
 
 export default function RoomExplanation({
     explanation,
 }: {
     explanation: string;
 }) {
+    const explanationId = useId();
+    const [expanded, setExpanded] = useState(false);
+
     return (
-        <div className="relative min-w-0 pb-[52px]" data-room-explanation>
-            <details className="group peer">
-                {/* Keep the native disclosure control below both text states. */}
-                <summary
-                    className="absolute bottom-0 left-0 flex min-h-9 w-fit cursor-pointer list-none items-center justify-center gap-1 rounded-lg px-2 py-1.5 font-bold transition-transform duration-(--duration-etb) ease-etb active:scale-95 [&::-webkit-details-marker]:hidden"
-                    data-cursor="button"
-                    data-cursor-shape="1"
-                >
-                    <Icon
-                        name="chevronDown"
-                        className="shrink-0 group-open:hidden"
-                    />
-                    <span className="group-open:hidden">もっと見る</span>
-                    <span className="hidden group-open:inline">閉じる</span>
-                </summary>
-                <div
-                    className="whitespace-pre-wrap wrap-anywhere"
-                    data-room-explanation-full
-                    data-cursor="text"
-                >
-                    {explanation}
-                </div>
-            </details>
+        <>
             <div
-                className="line-clamp-3 whitespace-normal wrap-anywhere peer-open:hidden"
-                data-room-explanation-preview
+                id={explanationId}
+                className={`min-w-0 w-full wrap-anywhere ${expanded ? "line-clamp-none whitespace-pre-wrap" : "line-clamp-3 whitespace-normal"}`}
+                data-room-explanation
                 data-cursor="text"
             >
-                {explanation}
+                {expanded ? explanation : explanation.replace(/(?:\r\n|\r|\n)+/g, " ")}
             </div>
-        </div>
+            <Button
+                type="button"
+                variant="text"
+                iconName={expanded ? undefined : "chevronDown"}
+                aria-controls={explanationId}
+                aria-expanded={expanded}
+                onClick={() => setExpanded((previous) => !previous)}
+            >
+                {expanded ? "閉じる" : "もっと見る"}
+            </Button>
+        </>
     );
 }
