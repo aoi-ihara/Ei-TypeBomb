@@ -22,6 +22,7 @@ type Entry = {
     selectedRoom?: RoomListSelection;
     selection?: RoomListSelection;
     returnSelection?: RoomListSelection;
+    editedRoom?: { id: string; path: string };
 };
 
 type Request = {
@@ -51,6 +52,8 @@ type Props = {
     viewport: RefObject<HTMLDivElement | null>;
     push: (href: string, options: { scroll: false }) => void;
     back: () => void;
+    replace: (href: string, options: { scroll: false }) => void;
+    refresh: () => void;
     children: ReactNode;
 };
 
@@ -164,6 +167,10 @@ export default class RoomNavigation extends Component<Props> {
             && normalize(link.pathname) !== this.current?.path) this.cancel();
     };
 
+    rememberEditorRoomPath = (id: string, path: string) => {
+        if (this.current?.kind === "editor") this.current.editedRoom = { id, path };
+    };
+
     private onPopState = (event: PopStateEvent) => {
         const from = this.current;
         const path = normalize(window.location.pathname);
@@ -172,6 +179,16 @@ export default class RoomNavigation extends Component<Props> {
         if (!from || history === from) return;
         from.top = window.scrollY;
         if (!history?.kind || history.path !== path) return;
+        // Browser and in-app back both traverse the previous entry. If it
+        // represents the renamed room, replace that entry with its saved link.
+        const edited = from.kind === "editor" ? from.editedRoom : undefined;
+        if (edited && history.kind === "detail" && history.roomKey === edited.id &&
+            path !== edited.path) {
+            history.path = edited.path;
+            this.request = { path: edited.path, from, history, direction: "pop" };
+            this.props.replace(edited.path + window.location.search, { scroll: false });
+            return;
+        }
         const center = history.kind === "list" && from.previous === history && !!from.selectedRoom?.roomId;
         this.request = {
             path, from, history, center,
@@ -214,7 +231,16 @@ export default class RoomNavigation extends Component<Props> {
     };
 
     editorBack = () => {
-        // Both browser traversal and the in-app back button share one path.
+        // A directly opened editor may not have a tracked previous entry.
+        // After a rename, return to its saved detail rather than an old alias.
+        const from = this.current;
+        if (from?.kind === "editor" && !from.previous && from.editedRoom) {
+            const path = from.editedRoom.path;
+            this.cancel();
+            this.request = { path, from, direction: "pop" };
+            this.props.replace(path, { scroll: false });
+            return;
+        }
         this.props.back();
     };
 
@@ -252,6 +278,11 @@ export default class RoomNavigation extends Component<Props> {
         const request = commit?.request;
         const matches = request?.path === this.path();
         this.recordEntry(matches ? request : undefined);
+        // Route-handler revalidation expires server data, not the browser's
+        // Router Cache. Refresh the list after leaving the old editor URL.
+        if (commit?.request.from.editedRoom && this.current?.kind === "list") {
+            this.props.refresh();
+        }
         if (!commit) return;
 
         if (matches && this.current?.kind === "list" && request?.selection) {

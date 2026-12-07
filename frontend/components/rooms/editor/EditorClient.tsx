@@ -32,7 +32,8 @@ import {
     type EditorSnapshot,
 } from "@/lib/room/editor-rebase";
 import { validRoomUpdate } from "@/lib/room/partial-update";
-import { updateRoomFromId } from "@/lib/room/update";
+import { updateRoomFromId, type RoomUpdateResult } from "@/lib/room/update";
+import { useRoomNavigation } from "@/components/layout/RoomNavigation";
 import { parseImportedWords, exportAnswerPairs } from "@/lib/room/importWords";
 import type { LegacyWord, Room, RoomVisibility, TypedRecallItem } from "@/type";
 import {
@@ -104,6 +105,7 @@ function SortableItem({
 export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     const router = useRouter();
     const editorBack = useEditorBack();
+    const roomNavigation = useRoomNavigation();
     const navigate = useNavigation("root");
     const [roomExplanation, setRoomExplanation] = useState(
         initialRoom.explanation ?? "",
@@ -126,6 +128,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     );
     const roomId = initialRoom.id;
     const ownerUsername = initialRoom.ownerUsername;
+    const openedLink = initialRoom.link ?? roomId;
     const [items, setItems] = useState<TypedRecallItem[] | null>(
         () => snapshotFromRoom(initialRoom).items,
     );
@@ -474,6 +477,34 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         setShowVisibilitySettings(true);
     };
 
+    // A Server Action that revalidates paths can refresh the currently
+    // mounted editor. Once its URL is stale, that refresh would return 404.
+    // Rename writes (and later writes from that editor) therefore use a
+    // same-origin JSON handler, while sharing the exact same server mutation.
+    const persistRoom = useCallback(async (
+        room: Room,
+        version: number,
+    ): Promise<RoomUpdateResult> => {
+        if (room.link === undefined && syncedSnapshotRef.current.roomLink === openedLink) {
+            return updateRoomFromId(room, version);
+        }
+        const response = await fetch("/api/room-update", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ room, expectedEditVersion: version }),
+            cache: "no-store",
+        });
+        const result: RoomUpdateResult = await response.json();
+        if (result.status === "saved") {
+            roomNavigation?.rememberEditorRoomPath(roomId, getRoomPath({
+                id: roomId,
+                link: room.link ?? syncedSnapshotRef.current.roomLink,
+                ownerUsername,
+            }));
+        }
+        return result;
+    }, [openedLink, ownerUsername, roomId, roomNavigation]);
+
     const handleVisibilityUpdate = async () => {
         if (isUpdatingVisibilitySettings) return;
         setVisibilityError("");
@@ -513,7 +544,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             // Share the queue/version with auto-save to avoid conflicts with ourselves.
             const attempt = saveQueueRef.current.then(() =>
                 isLoadedRef.current
-                    ? updateRoomFromId(request, editVersionRef.current)
+                    ? persistRoom(request, editVersionRef.current)
                     : Promise.resolve({
                           status: "error" as const,
                           message: "最新情報の確認が必要です。",
@@ -613,7 +644,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 if (sameEditorSnapshot(persistedSnapshot, baseline))
                     return true;
 
-                let result = await updateRoomFromId(
+                let result = await persistRoom(
                     updatedRoom,
                     editVersionRef.current,
                 );
@@ -635,7 +666,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     };
                     if (sameEditorSnapshot(persistedSnapshot, baseline))
                         return false;
-                    result = await updateRoomFromId(
+                    result = await persistRoom(
                         updatedRoom,
                         editVersionRef.current,
                     );
@@ -677,7 +708,18 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             () => {},
         );
         return attempt;
-    }, [refreshRoomData]);
+    }, [refreshRoomData, persistRoom]);
+
+    const handleBack = async () => {
+        await saveRoomData();
+        if (syncedSnapshotRef.current.roomLink !== openedLink) {
+            const href = getRoomPath({ id: roomId, link: syncedSnapshotRef.current.roomLink, ownerUsername });
+            roomNavigation?.rememberEditorRoomPath(roomId, href);
+            if (!editorBack) { router.replace(href); return; }
+        }
+        if (editorBack) editorBack();
+        else router.back();
+    };
 
     const handlePlay = async () => {
         await saveRoomData();
@@ -787,9 +829,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         iconName="chevronLeft"
                         padding="small"
                         aria-label="戻る"
-                        onClick={() =>
-                            editorBack ? editorBack() : router.back()
-                        }
+                        onClick={() => void handleBack()}
                     />
                     <Button
                         variant="text"

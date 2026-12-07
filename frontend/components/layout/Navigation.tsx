@@ -279,6 +279,8 @@ export default function Navigation({
                             viewport={viewport}
                             push={router.push}
                             back={router.back}
+                            replace={router.replace}
+                            refresh={router.refresh}
                         >
                             <EditorBackContext.Provider
                                 value={() => roomRoot.current?.editorBack()}
