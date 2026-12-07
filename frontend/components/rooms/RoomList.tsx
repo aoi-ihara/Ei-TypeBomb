@@ -27,7 +27,7 @@ import {
 } from "@/components/rooms/RoomListViewerProvider";
 import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 import type { RoomListSelection } from "@/lib/room/list-return";
-import { createExamSearchScorer } from "@/lib/room/exam-search";
+import { rankKeywordRooms } from "@/lib/room/exam-search";
 
 const EMPTY_SAVED_ROOM_IDS: string[] = [];
 
@@ -250,33 +250,10 @@ function RoomListContent({
             const byId = new Map(roomsInView.map((room) => [room.id, room]));
             return rankedIds.flatMap((id) => byId.get(id) ?? []);
         }
-        const query = (semanticSearch ? fallbackQuery : deferredKeyword)
-            .trim()
-            .toLowerCase();
-
-        const examScore = semanticSearch ? createExamSearchScorer(query) : null;
-        if (examScore) {
-            return roomsInView.map(room => ({ room, ...examScore(room) }))
-                .filter(({ priority, keyword }) => priority > 0 || keyword > 0)
-                .sort((a, b) => b.priority - a.priority || b.keyword - a.keyword)
-                .map(({ room }) => room);
-        }
-
-        return roomsInView.filter((room) => {
-            if (!query) return true;
-
-            const searchableText = [
-                room.link,
-                room.id,
-                room.title,
-                room.explanation,
-            ]
-                .filter(Boolean)
-                .join(" ")
-                .toLowerCase();
-
-            return searchableText.includes(query);
-        });
+        return rankKeywordRooms(
+            semanticSearch ? fallbackQuery : deferredKeyword,
+            roomsInView,
+        );
     }, [
         roomsInView,
         deferredKeyword,
