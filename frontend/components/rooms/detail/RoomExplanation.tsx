@@ -19,12 +19,14 @@ export default function RoomExplanation({
                 data-room-explanation
                 data-cursor="text"
             >
-                {expanded ? explanation : explanation.replace(/(?:\r\n|\r|\n)+/g, " ")}
+                {expanded
+                    ? explanation
+                    : explanation.replace(/(?:\r\n|\r|\n)+/g, " ")}
             </div>
             <Button
                 type="button"
                 variant="text"
-                iconName={expanded ? undefined : "chevronDown"}
+                iconName={expanded ? "chevronUp" : "chevronDown"}
                 aria-controls={explanationId}
                 aria-expanded={expanded}
                 onClick={() => setExpanded((previous) => !previous)}

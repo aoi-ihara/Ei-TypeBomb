@@ -58,6 +58,7 @@ import {
     ChevronRight,
     ChevronDown,
     ChevronLeft,
+    ChevronUp,
 } from "lucide-react";
 
 const icons: Record<string, LucideIcon> = {
@@ -119,6 +120,7 @@ const icons: Record<string, LucideIcon> = {
     chevronRight: ChevronRight,
     chevronDown: ChevronDown,
     chevronLeft: ChevronLeft,
+    chevronUp: ChevronUp,
 };
 
 export type IconName = keyof typeof icons;
