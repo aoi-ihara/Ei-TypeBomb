@@ -7,7 +7,7 @@ const stopWords = new Set([
     "の", "を", "に", "が", "は", "で", "と", "へ", "も", "や",
     "から", "まで", "より", "向け", "ため", "たい", "する", "です", "ます",
     "こと", "もの", "など", "そして", "について",
-    "a", "an", "the", "of", "to", "for", "and",
+    "the", "of", "to", "for", "and",
 ]);
 
 const segmenter = typeof Intl.Segmenter === "function"
@@ -17,16 +17,9 @@ const segmenter = typeof Intl.Segmenter === "function"
 type Token = { text: string; index: number };
 
 function tokenize(text: string): Token[] {
-    // Keep technical names and URL slugs such as C++, C#, node.js and etb-test
-    // intact even when they are followed immediately by Japanese text.
     const tokens: Token[] = [];
-    const chunks = text.matchAll(/[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\+\+|#)?|[^a-z0-9]+/gu);
-    for (const chunk of chunks) {
-        const value = chunk[0];
-        const offset = chunk.index ?? 0;
-        if (/^[a-z0-9]/u.test(value)) {
-            tokens.push({ text: value, index: offset });
-        } else if (segmenter) {
+    const appendWords = (value: string, offset: number) => {
+        if (segmenter) {
             for (const part of segmenter.segment(value)) {
                 if (part.isWordLike) {
                     tokens.push({ text: part.segment, index: offset + part.index });
@@ -34,11 +27,24 @@ function tokenize(text: string): Token[] {
             }
         } else {
             // Older browsers still get a local, script-aware lexical fallback.
-            for (const part of value.matchAll(/\p{Script=Han}+|\p{Script=Hiragana}+|\p{Script=Katakana}+|[\p{L}\p{N}]+/gu)) {
+            for (const part of value.matchAll(/\p{Script=Han}+|\p{Script=Hiragana}+|\p{Script=Katakana}+|[\p{L}\p{N}\p{M}]+/gu)) {
                 tokens.push({ text: part[0], index: offset + (part.index ?? 0) });
             }
         }
+    };
+
+    // Segment ordinary text in its original context (including non-ASCII words),
+    // but keep technical names and URL slugs such as C++, C#, node.js and
+    // etb-test intact even when they are followed immediately by Japanese text.
+    const technical = /[a-z0-9]+(?:[._-][a-z0-9]+)+(?:\+\+|#)?|[a-z0-9]+(?:\+\+|#)/gu;
+    let offset = 0;
+    for (const match of text.matchAll(technical)) {
+        const index = match.index ?? 0;
+        appendWords(text.slice(offset, index), offset);
+        tokens.push({ text: match[0], index });
+        offset = index + match[0].length;
     }
+    appendWords(text.slice(offset), offset);
     return tokens;
 }
 
