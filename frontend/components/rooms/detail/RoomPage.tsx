@@ -9,6 +9,7 @@ import { getAnswerModeOptions } from "@/lib/answer-mode";
 import { getProfilePath, getRoomPath, withRoomQuery } from "@/lib/room/urls";
 import Shell from "@/components/layout/Shell";
 import RoomPasswordGate from "./RoomPasswordGate";
+import RoomExplanation from "./RoomExplanation";
 import type { RoomRequest } from "@/lib/room/user-route";
 import Button from "@/components/ui/Button";
 
@@ -53,17 +54,10 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
             <section className="w-full flex-col flex gap-4">
                 <div className="flex w-full p-4 flex-col gap-4 rounded-lg bg-(--color-background-secondary)">
                     {room.explanation && (
-                        <>
-                            <div
-                                className="line-clamp-3 wrap-anywhere"
-                                data-cursor="text"
-                            >
-                                {room.explanation}
-                            </div>
-                            <Button iconName="chevronDown" variant="text">
-                                もっと見る
-                            </Button>
-                        </>
+                        <RoomExplanation
+                            key={result.id}
+                            explanation={room.explanation}
+                        />
                     )}
                     <div className="flex items-end gap-2">
                         <Icon name="usersRound" />
