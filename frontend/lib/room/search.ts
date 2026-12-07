@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normalizeSearchText } from "./exam-search";
+export { createKeywordScorer } from "./keyword-search";
 
 export const roomTagMasterSchema = z.array(
     z.object({
@@ -97,16 +97,6 @@ export function matchScore(query: RoomTagScores, room: RoomTagScores, weights: R
         score += (weights[category] ?? 1) * Math.log(overlap + 0.01);
     }
     return score;
-}
-
-export function createKeywordScorer(query: string) {
-    const terms = [...new Set(normalizeSearchText(query).split(/\s+/).filter(Boolean))];
-    return (fields: (string | null)[]) => {
-        if (!terms.length) return 0;
-        const text = fields.map(field => normalizeSearchText(field ?? ""));
-        const matches = terms.filter(term => text.some(field => field.includes(term)));
-        return matches.length / terms.length;
-    };
 }
 
 export function rankRoomMatches(rooms: { id: string; semantic: number; keyword: number; priority?: number }[]) {
