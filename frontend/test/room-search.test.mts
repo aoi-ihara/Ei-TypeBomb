@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createKeywordScorer, createSearchRequest, rankRoomMatches, matchScore, parseRoomTagScores } from "../lib/room/search";
-import { createExamSearchScorer } from "../lib/room/exam-search";
+import { createExamSearchScorer, createRoomKeywordScorer, rankKeywordRooms } from "../lib/room/exam-search";
+import { splitSearchKeywords } from "../lib/room/keyword-search";
 
 test("search maps Jev answers by question ID and rounds onto the room scale", () => {
     const { request, entries } = createSearchRequest("化学", [{
@@ -33,8 +34,9 @@ test("a category weight can reverse which room ranks first", () => {
 
 test("keyword coverage normalizes width and case and counts distinct terms", () => {
     const score = createKeywordScorer("ＥＴＢ 世界史 ETB");
-    assert.equal(score(["etb", null]), 0.5);
-    assert.equal(score(["etb", "日本の世界史教材"]), 1);
+    assert.deepEqual(splitSearchKeywords("ＥＴＢ 世界史 ETB"), ["etb", "世界史"]);
+    assert.equal(score(["etb", null]), 0.425);
+    assert.equal(score(["etb", "日本の世界史教材"]), 0.85);
 });
 
 test("hybrid ranking combines normalized Jev and keyword scores across all rooms", () => {
@@ -73,4 +75,52 @@ test("same exam and grade rank first across aliases and full-width digits", () =
     const scores = candidates.map(room => ({ ...room, ...score(room) }));
     assert.deepEqual(rankRoomMatches(scores), ["exact", "unspecified", "other-exam", "wrong-grade"]);
     assert.deepEqual(scores.map(({ priority }) => priority), [0, 0, 1, 2]);
+});
+
+test("Japanese queries are segmented without whitespace and stop words are removed", () => {
+    assert.deepEqual(splitSearchKeywords("高校英語単語"), ["高校", "英語", "単語"]);
+    assert.deepEqual(splitSearchKeywords("高校生向けの英単語"), ["高校生", "英単語"]);
+    assert.deepEqual(splitSearchKeywords("Ｃ＋＋入門"), ["c++", "入門"]);
+    assert.deepEqual(splitSearchKeywords("の"), ["の"]);
+});
+
+test("lexical ranking rewards title and contiguous compounds over scattered matches", () => {
+    const score = createRoomKeywordScorer("高校英語単語");
+    const exact = score({ title: "高校英語単語" }).keyword;
+    const scattered = score({ title: "高校の単語と英語" }).keyword;
+    const explanation = score({ title: "教材", explanation: "高校英語単語" }).keyword;
+    const partial = score({ title: "高校数学" }).keyword;
+    assert.equal(exact, 1);
+    assert.ok(exact > scattered && scattered > explanation && explanation > partial);
+    assert.equal(score({ title: "無関係" }).keyword, 0);
+    const id = createRoomKeywordScorer("abc-123");
+    assert.equal(id({ id: "abc-123" }).keyword, 0.1);
+    assert.equal(id({ link: "abc-123" }).keyword, 0.3);
+    assert.equal(id({ title: "ABC-123" }).keyword, 1);
+    assert.equal(createRoomKeywordScorer("C++")({ title: "CSS" }).keyword, 0);
+});
+
+test("fallback uses the hybrid lexical scorer, excludes zero matches and keeps stable ties", () => {
+    const rooms = [
+        { id: "math", title: "数学" },
+        { id: "desc", title: "教材", explanation: "高校英語単語" },
+        { id: "first", title: "高校英語単語" },
+        { id: "second", title: "高校英語単語" },
+    ];
+    assert.deepEqual(rankKeywordRooms("高校英語単語", rooms).map(room => room.id), ["first", "second", "desc"]);
+    assert.deepEqual(rankKeywordRooms("  ", rooms), rooms);
+    const score = createRoomKeywordScorer("高校英語単語");
+    assert.deepEqual(rankRoomMatches(rooms.filter(room => score(room).keyword > 0)
+        .map(room => ({ id: room.id, semantic: 0, ...score(room) }))),
+        rankKeywordRooms("高校英語単語", rooms).map(room => room.id));
+});
+
+test("fallback preserves exam and grade priorities with unspaced remainder", () => {
+    const rooms = [
+        { id: "wrong", title: "英検2級 英単語" },
+        { id: "general", title: "英検 英単語" },
+        { id: "exact", title: "英検準1級 英単語" },
+        { id: "other", title: "数学" },
+    ];
+    assert.deepEqual(rankKeywordRooms("英検準１級の英単語", rooms).map(room => room.id), ["exact", "general", "wrong"]);
 });

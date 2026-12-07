@@ -4,12 +4,11 @@ import { createHmac, randomUUID } from "node:crypto";
 import { getUser } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/db/server";
 import { getRoomSearchPrompts } from "@/lib/room/search-prompts";
-import { createExamSearchScorer } from "@/lib/room/exam-search";
+import { createRoomKeywordScorer } from "@/lib/room/exam-search";
 import {
     createSearchRequest,
     parseRoomTagScores,
     matchScore,
-    createKeywordScorer,
     rankRoomMatches,
     roomTagScoresSchema,
     roomTagMasterSchema,
@@ -261,8 +260,7 @@ export async function POST(request: Request) {
         const tags = parseRoomTagScores(await response.json(), entries);
         stage = "ROOM_FETCH_FAILED";
         const weights = Object.fromEntries(master.data.map(({ category, weight }) => [category, weight]));
-        const keywordScore = createKeywordScorer(input.query);
-        const examScore = createExamSearchScorer(input.query);
+        const keywordScore = createRoomKeywordScorer(input.query);
         const matches: Parameters<typeof rankRoomMatches>[0] = [];
         const pageSize = 500;
         for (let offset = 0; ; offset += pageSize) {
@@ -272,9 +270,7 @@ export async function POST(request: Request) {
             if (error) throw error;
             for (const room of data) {
                 const scores = roomTagScoresSchema.safeParse(room.tags);
-                const keywordMatch = examScore?.(room) ?? {
-                    keyword: keywordScore([room.id, room.link, room.title, room.explanation]),
-                };
+                const keywordMatch = keywordScore(room);
                 matches.push({
                     id: room.id,
                     semantic: matchScore(tags, scores.success ? scores.data : {}, weights),
