@@ -33,6 +33,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
     collections = { publicRooms: [], myRooms: [], savedRoomIds: [], savedRooms: [] },
     searchResult = { ids: [] } } = {}) {
     const calls = [], writes = [], telemetry = [], searches = [];
+    const snapshots = new Map();
     let filters = {}, writing = false;
     const db = {
         async rpc(name, args) {
@@ -155,6 +156,20 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         } },
         "@/lib/room/list-view": listView,
         "@/lib/room/list-search": listSearch,
+        "@/lib/room/mcp-search-pages": {
+            saveSearchPage: async (id, view, query, ids) => {
+                const token = "test-token";
+                snapshots.set(JSON.stringify([id, view, query, token]), ids);
+                return token;
+            },
+            readSearchPage: async (id, view, query, token) => snapshots.get(JSON.stringify([id, view, query, token])) ?? null,
+        },
+        "@/lib/room/list-queries": { getSavedRoomsForUser: async (id, ids) => {
+            assert.equal(id, user);
+            const rooms = new Map([...collections.publicRooms, ...collections.savedRooms, ...collections.myRooms]
+                .map(room => [room.id, room]));
+            return ids.flatMap(key => rooms.has(key) ? [rooms.get(key)] : []);
+        } },
         "@/lib/room/search-server": {
             MAX_ROOM_SEARCH_BODY_BYTES: 1024,
             searchPublicRooms: async (query, identity) => {
@@ -497,6 +512,17 @@ test("MCP list search forwards only the authenticated identity to the shared AI 
     assert.equal(result.structuredContent.total, 2);
     assert.equal(result.structuredContent.next_offset, 1);
     assert.equal(result.structuredContent.rooms[0].id, "two");
+    const token = result.structuredContent.search_token;
+    assert.ok(token);
+    const second = (await h.mcp({ view: "recommended", query: "English", limit: 1, offset: 1, search_token: token }, "list_rooms")).result;
+    assert.equal(second.structuredContent.rooms[0].id, "one");
+    assert.equal(h.searches.length, 1);
+    assert.equal((await h.mcp({ view: "recommended", query: "other", offset: 1, search_token: token }, "list_rooms")).result.isError, true);
+    assert.equal((await h.mcp({ view: "recommended", query: "English", offset: 1 }, "list_rooms")).result.isError, true);
+    publicRooms[0].visibility = "private";
+    const removed = (await h.mcp({ view: "recommended", query: "English", limit: 1, offset: 1, search_token: token }, "list_rooms")).result;
+    assert.equal(removed.structuredContent.rooms.length, 0);
+    assert.equal(h.searches.length, 1);
 
     const guest = editor({ user: null, collections });
     assert.equal((await guest.mcp({ view: "recommended", query: "English" }, "list_rooms")).unauthorized, true);

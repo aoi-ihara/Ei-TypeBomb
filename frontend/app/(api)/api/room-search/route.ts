@@ -22,9 +22,25 @@ export async function POST(request: Request) {
     }
     let input: unknown;
     try {
-        const body = await request.text();
-        if (Buffer.byteLength(body, "utf8") > MAX_ROOM_SEARCH_BODY_BYTES) {
-            return fail("解析するデータが大きすぎます。", 413);
+        const reader = request.body?.getReader();
+        if (!reader) return fail("入力データが不正です。", 400);
+        const decoder = new TextDecoder("utf-8", { fatal: true });
+        let size = 0;
+        let body = "";
+        try {
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                size += value.byteLength;
+                if (size > MAX_ROOM_SEARCH_BODY_BYTES) {
+                    void reader.cancel().catch(() => {});
+                    return fail("解析するデータが大きすぎます。", 413);
+                }
+                body += decoder.decode(value, { stream: true });
+            }
+            body += decoder.decode();
+        } finally {
+            reader.releaseLock();
         }
         input = JSON.parse(body);
     } catch {

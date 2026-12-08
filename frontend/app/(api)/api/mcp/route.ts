@@ -43,6 +43,8 @@ import { getRoomCollectionsForUser } from "@/lib/room/list-data";
 import { selectRoomsForView } from "@/lib/room/list-view";
 import { parseRankedRoomIds, searchRoomsForView } from "@/lib/room/list-search";
 import { MAX_ROOM_SEARCH_BODY_BYTES, searchPublicRooms } from "@/lib/room/search-server";
+import { readSearchPage, saveSearchPage } from "@/lib/room/mcp-search-pages";
+import { getSavedRoomsForUser } from "@/lib/room/list-queries";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -248,6 +250,10 @@ const tools = [
                 query: {
                     type: "string",
                     description: "検索ワード。公開教材を探す場合はviewをrecommendedに指定。Web版と同じ検索・利用回数制限を使用。空欄は一覧取得。",
+                },
+                search_token: {
+                    type: "string",
+                    description: "検索の続きでは前回返されたsearch_tokenを同じquery・view・next_offsetとともに指定。5分間有効。",
                 },
                 limit: {
                     type: "integer",
@@ -496,6 +502,18 @@ async function callTool(
             return toolError("offsetは0以上の整数を指定してください。");
         }
 
+        const token = args.search_token;
+        if (token !== undefined && (typeof token !== "string" || !query)) {
+            return toolError("search_tokenには検索ワードと有効なトークンを指定してください。");
+        }
+        if (query && offset > 0 && token === undefined) {
+            return toolError("検索の続きには前回のsearch_tokenが必要です。");
+        }
+        const previousIds = typeof token === "string" ? await readSearchPage(userId, view, query, token) : null;
+        if (typeof token === "string" && previousIds === null) {
+            return toolError("検索結果の有効期限が切れたか無効です。offsetを0にして検索し直してください。", "SEARCH_EXPIRED");
+        }
+
         const { publicRooms, myRooms, savedRoomIds, savedRooms } =
             await getRoomCollectionsForUser(userId, { strict: true, view });
         const roomsInView = selectRoomsForView({
@@ -506,7 +524,7 @@ async function callTool(
             savedRooms,
             currentUserId: userId,
         });
-        const selected = await searchRoomsForView(view, roomsInView, query, async (searchQuery) => {
+        const selected = previousIds !== null ? [] : await searchRoomsForView(view, roomsInView, query, async (searchQuery) => {
             try {
                 // principal.userId is derived from the verified MCP OAuth token.
                 // The same reservation RPC and cooldown as the web route apply.
@@ -518,14 +536,33 @@ async function callTool(
         });
         const ownIds = new Set(myRooms.map((room) => room.id));
         const savedIds = new Set(savedRoomIds);
+        const ids = previousIds ?? selected.map(room => room.id);
+        const nextOffset = offset + limit < ids.length ? offset + limit : null;
+        let searchToken = typeof token === "string" ? token : null;
+        if (query && nextOffset !== null && !searchToken) {
+            searchToken = await saveSearchPage(userId, view, query, ids);
+        }
+        let page = selected.slice(offset, offset + limit);
+        if (query) {
+            // Slice the immutable ranking first, then recheck current access.
+            // Removed rooms leave holes rather than shifting subsequent offsets.
+            const pageIds = ids.slice(offset, offset + limit);
+            const fresh = await getSavedRoomsForUser(userId, pageIds);
+            if (fresh === null) return toolError("ルームの取得に失敗しました。", "DATABASE_ERROR", true);
+            const visible = new Map(fresh.filter(room => view === "recommended"
+                ? room.visibility === "public"
+                : view === "mine" ? room.userId === userId : savedIds.has(room.id))
+                .map(room => [room.id, room]));
+            page = pageIds.flatMap(id => visible.get(id) ?? []);
+        }
         return toolResult({
             view,
-            total: selected.length,
+            total: ids.length,
             offset,
             limit,
-            next_offset:
-                offset + limit < selected.length ? offset + limit : null,
-            rooms: selected.slice(offset, offset + limit).map((room) => ({
+            next_offset: nextOffset,
+            ...(query ? { search_token: searchToken } : {}),
+            rooms: page.map((room) => ({
                 id: room.id,
                 link: room.link ?? room.id,
                 title: room.title ?? null,

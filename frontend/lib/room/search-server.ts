@@ -243,10 +243,11 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
         const keywordScore = createRoomKeywordScorer(query);
         const matches: Parameters<typeof rankRoomMatches>[0] = [];
         const pageSize = 500;
-        for (let offset = 0; ; offset += pageSize) {
-            const { data, error } = await supabase.from("rooms")
-                .select("id,tags,title,link,explanation").eq("visibility", "public").order("id")
-                .range(offset, offset + pageSize - 1);
+        let lastId: string | null = null;
+        for (;;) {
+            const page = supabase.from("rooms")
+                .select("id,tags,title,link,explanation").eq("visibility", "public").order("id").limit(pageSize);
+            const { data, error } = await (lastId === null ? page : page.gt("id", lastId));
             if (error) throw error;
             for (const room of data) {
                 const scores = roomTagScoresSchema.safeParse(room.tags);
@@ -258,6 +259,7 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
                 });
             }
             if (data.length < pageSize) break;
+            lastId = data[data.length - 1].id;
         }
         return NextResponse.json({ ids: rankRoomMatches(matches) }, { headers });
     } catch (cause) {
