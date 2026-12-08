@@ -1,3 +1,5 @@
+begin;
+
 -- Beta and Production already have this table from the initial rollout.
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated, service_role, authenticator;
@@ -291,3 +293,5 @@ select r.id, r.title, r.user_id, r.explanation, r.max_players, r.bomb_count,
 from public.rooms r;
 revoke all on table public.playable_rooms from public, anon, authenticated, service_role, authenticator, etb_server;
 grant select on table public.playable_rooms to authenticated;
+
+commit;

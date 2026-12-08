@@ -89,17 +89,19 @@ export const createChoiceOptions = (
     );
     const count = Math.max(0, optionCount - 1);
     const similar = getSimilarAnswers(item, items, config);
-    // Preserve the original random sequence when no candidate qualifies.
-    const selectedDistractors = similar.size
-        ? shuffle(distractors.filter(answer => similar.has(answer)), random).slice(0, count)
-        : shuffle(distractors, random).slice(0, count);
-    if (similar.size && selectedDistractors.length < count) {
+    // Preserve the original correct-answer index, even for older online clients
+    // and rollback servers that do not know about distractorConfig.
+    const legacyOptions = shuffle([correct, ...shuffle(distractors, random).slice(0, count)], random);
+    if (!similar.size) return legacyOptions;
+    const selectedDistractors = shuffle(distractors.filter(answer => similar.has(answer)), random).slice(0, count);
+    if (selectedDistractors.length < count) {
         const selected = new Set(selectedDistractors);
         selectedDistractors.push(...shuffle(
             distractors.filter(answer => !selected.has(answer)), random,
         ).slice(0, count - selectedDistractors.length));
     }
-    return shuffle([correct, ...selectedDistractors], random);
+    let next = 0;
+    return legacyOptions.map(answer => answer === correct ? correct : selectedDistractors[next++]);
 };
 
 // Stable choice order for the holder, observers and a replacement game server.

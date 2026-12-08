@@ -76,7 +76,7 @@ export function thresholdFromFlagResponse(response: unknown): number {
         ? response.featureFlagPayloads[DISTRACTOR_FLAG] : undefined);
 }
 
-async function fetchThreshold(roomId: string, env: FlagEnvironment): Promise<number> {
+async function fetchThreshold(roomId: string, env: FlagEnvironment, signal: AbortSignal): Promise<number> {
     const token = env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || env.NEXT_PUBLIC_POSTHOG_KEY;
     if (!token) return DEFAULT_MINIMUM_MATCH_SCORE;
     try {
@@ -89,7 +89,7 @@ async function fetchThreshold(roomId: string, env: FlagEnvironment): Promise<num
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ token, distinct_id: "etb-distractor-room:" + roomKey }),
-            signal: AbortSignal.timeout(2000),
+            signal,
             cache: "no-store",
         });
         return response.ok ? thresholdFromFlagResponse(await response.json()) : DEFAULT_MINIMUM_MATCH_SCORE;
@@ -168,20 +168,22 @@ export function getSimilarAnswers(
 export async function loadRoomDistractorConfig(
     roomId: string,
     items: readonly Item[],
-    readPage: (offset: number) => Promise<readonly DistractorTagRow[]>,
+    readPage: (offset: number, signal: AbortSignal) => Promise<readonly DistractorTagRow[]>,
     env: FlagEnvironment,
 ): Promise<DistractorConfig | undefined> {
     try {
         if (items.length < 2) return;
+        const deadline = AbortSignal.timeout(3000);
         const rows: DistractorTagRow[] = [];
         for (let offset = 0; ; offset += DISTRACTOR_PAGE_SIZE) {
-            const page = await readPage(offset);
+            if (deadline.aborted) return;
+            const page = await readPage(offset, deadline);
             rows.push(...page);
             if (page.length < DISTRACTOR_PAGE_SIZE) break;
         }
         const config = buildDistractorConfig(items, rows);
-        if (!config) return;
-        return { ...config, minimumScore: await fetchThreshold(roomId, env) };
+        if (!config || deadline.aborted) return;
+        return { ...config, minimumScore: await fetchThreshold(roomId, env, deadline) };
     } catch {
         // Missing migrations, RLS denial, network failures and untagged rooms
         // all fall back to the original random choice generation.

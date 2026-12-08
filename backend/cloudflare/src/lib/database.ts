@@ -38,7 +38,7 @@ export async function loadRoom(
     const rows: unknown = await response.json();
     if (!Array.isArray(rows) || rows.length === 0) return null;
     const room = roomFromRow(rows[0] as RoomRow);
-    const distractorConfig = await loadRoomDistractorConfig(id, room.items, async offset => {
+    const distractorConfig = room.disabledFormats?.includes("multiple_choice") ? undefined : await loadRoomDistractorConfig(id, room.items, async (offset, signal) => {
         const tagsUrl = new URL("/rest/v1/items", url.origin);
         tagsUrl.searchParams.set("room_id", "eq." + id);
         tagsUrl.searchParams.set("select", DISTRACTOR_TAG_COLUMNS);
@@ -51,7 +51,7 @@ export async function loadRoom(
                 Authorization: `Bearer ${jwtToken}`,
                 Accept: "application/json",
             },
-            signal: AbortSignal.timeout(3000),
+            signal,
         });
         if (!tagsResponse.ok) throw new Error("Item tag lookup failed");
         return await tagsResponse.json() as DistractorTagRow[];

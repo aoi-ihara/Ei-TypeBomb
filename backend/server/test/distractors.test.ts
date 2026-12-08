@@ -55,3 +55,14 @@ test("flag payload supports raw score and legacy loss budget; malformed data fal
     assert.equal(thresholdFromFlagResponse({ flags: { [key]: { enabled: false } } }), DEFAULT_MINIMUM_MATCH_SCORE);
     assert.equal(thresholdFromFlagResponse({ featureFlags: { [key]: "control" }, featureFlagPayloads: { [key]: '{"minimumScore":-4}' } }), -4);
 });
+
+test("older clients and rollback servers retain the same correct option index", () => {
+    const config = buildDistractorConfig(items, rows, -1);
+    for (let turn = 0; turn < 100; turn++) {
+        const legacy = onlineChoiceOptions(items[0], items, "game", "bomb", turn);
+        const updated = onlineChoiceOptions(items[0], items, "game", "bomb", turn, config);
+        assert.equal(updated.indexOf("correct"), legacy.indexOf("correct"));
+        assert.equal(updated.length, legacy.length);
+        assert.equal(new Set(updated).size, updated.length);
+    }
+});

@@ -66,9 +66,9 @@ export const getRoomFromId = async (id: string, jwtToken: string) => {
         logEvent("SERVER", `ルーム取得成功: ${data.id}`);
 
         const room = roomFromRow(data as RoomRow);
-        const distractorConfig = await loadRoomDistractorConfig(id, room.items, async offset => {
+        const distractorConfig = room.disabledFormats?.includes("multiple_choice") ? undefined : await loadRoomDistractorConfig(id, room.items, async (offset, signal) => {
             const { data, error } = await supabase.from("items").select(DISTRACTOR_TAG_COLUMNS)
-                .eq("room_id", id).order("id").range(offset, offset + DISTRACTOR_PAGE_SIZE - 1);
+                .eq("room_id", id).order("id").range(offset, offset + DISTRACTOR_PAGE_SIZE - 1).abortSignal(signal);
             if (error) throw error;
             return (data ?? []) as unknown as DistractorTagRow[];
         }, process.env);

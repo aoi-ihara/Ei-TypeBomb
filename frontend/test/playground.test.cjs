@@ -1198,7 +1198,10 @@ function getCallback(name, globals) {
     const printed = ts
         .createPrinter()
         .printNode(ts.EmitHint.Expression, callback, ast);
-    return evaluate("export const callback = " + printed, globals).callback;
+    return evaluate("export const callback = " + printed, {
+        visibility: "public", requestedAnswerMode: "selection",
+        gameFormat: mode => mode, posthog: { capture: () => {} }, ...globals,
+    }).callback;
 }
 
 test("solo answer speech plays after success, including after a full hint", () => {
@@ -1436,7 +1439,11 @@ function clientCallbacks(names, globals) {
                     ";",
             )
             .join("\n"),
-        { LEARNING_DIAGNOSTICS_ENABLED: false, ...globals },
+        {
+            LEARNING_DIAGNOSTICS_ENABLED: false, visibility: "public",
+            requestedAnswerMode: "selection", gameFormat: mode => mode,
+            posthog: { capture: () => {} }, ...globals,
+        },
     );
 }
 test("actual solo Client callbacks cover all words and keep practicing without a budget reset", () => {
@@ -1664,12 +1671,14 @@ test("actual input callbacks retain a wrong character through Backspace correcti
             .join("\n") +
         "\nexport const key = " +
         print(found.key) +
-        "; export const type = char => { const next=[...input]; next[currentSelection]=char; setInput(next); moveToNext(next); };";
+        "; export const type = char => { const next=[...input]; next[currentSelection]=char; setInput(next); moveToNext(next, currentSelection, 1, \"\"); };";
     const ref = (current) => ({ current }),
         noop = () => {},
         observations = [];
     const actual = evaluate(code, {
         english: "apple",
+        surface: "apple",
+        imeActive: ref(false),
         completedRef: ref(false),
         answerRevealed: false,
         manualHints: true,
@@ -1707,7 +1716,7 @@ test("actual input callbacks retain a wrong character through Backspace correcti
         console: { log: noop },
     });
     for (const char of "apx") actual.type(char);
-    actual.key({ key: "Backspace", preventDefault: noop });
+    actual.key({ key: "Backspace", nativeEvent: { isComposing: false }, preventDefault: noop });
     for (const char of "ple") actual.type(char);
     assert.equal(observations.length, 1);
     assert.equal(observations[0].success, true);
@@ -1815,9 +1824,9 @@ test("manual hint shortcut is handled by the text input change path", () => {
         path.join(root, "components/recall/TypingView.tsx"),
         "utf8",
     );
-    assert.match(source, /if \(char === " "\)/);
-    assert.match(source, /if \(lastKeyWasSpaceRef\.current\)/);
-    assert.match(source, /requestHint\(\)/);
+    assert.match(source, /if \(key === " " && lastKeyWasSpaceRef\.current\)/);
+    assert.match(source, /requestHint\(cells, cursor, pending\)/);
+    assert.match(source, /consumeInput\(event\.currentTarget\)/);
 });
 
 test("full manual hint reuses the inline overlay and keeps typing enabled", () => {
@@ -1846,12 +1855,13 @@ test("existing mistakes clear when hints appear, while new incorrect keys are ig
     // Playground manual hints and timed online hints both check previously
     // entered mistakes at reveal time.
     assert.match(source, /shouldClearForTimedHint\(/);
-    assert.match(source, /currentSelection,\s*kanaComposing,/);
+    assert.match(source, /currentSelectionRef\.current,\s*kanaComposingRef\.current,/);
+    assert.match(source, /english\.length,\s*cursor,\s*pending,/);
     assert.doesNotMatch(source, /const hasIncorrectInput = isKanaAnswer/);
     assert.match(source, /onChangeInput\("", true\)/);
 
     // After a hint is displayed, wrong keys are ignored before input changes.
-    assert.match(source, /const activeHintLength = manualHints/);
+    assert.match(source, /const hint = manualHints/);
     assert.match(source, /shouldIgnoreIncorrectHintKey\(/);
     assert.doesNotMatch(source, /const incorrectAfterReveal =/);
     assert.doesNotMatch(source, /const typedInsideHint =/);
@@ -2283,8 +2293,8 @@ test("solo slides clip at the game edges independently of the centered content w
     assert.match(slide, /mx-auto flex h-full min-w-0 w-full flex-col/);
     assert.match(slide, /left: "50%"/);
     assert.match(slide, /marginLeft: `\$\{-width \/ 2\}px`/);
-    assert.match(slide, /slideFrames\("push-in", customDistance \?\? live\.offsetWidth, offset\)/);
-    assert.match(slide, /slideFrames\("under-out", customDistance \?\? width, offset\)/);
+    assert.match(slide, /slideFrames\(pop \? "under-in" : "push-in", customDistance \?\? live\.offsetWidth, offset\)/);
+    assert.match(slide, /slideFrames\(pop \? "pop-out" : "under-out", customDistance \?\? width, offset\)/);
 });
 
 test("question slide distance uses the widest visible question element and both gutters", () => {

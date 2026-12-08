@@ -6,4 +6,4 @@ PostHog: `etb-distractor-selection`. Recommended JSON payload: `{"minimumScore":
 
 Only the authorized room's items are read. Stale or missing tags are ignored, and rooms of every visibility use the same fallback. Item IDs are mapped using source_item_id (or the database ID). No changes to tag creation or its visibility restrictions.
 
-Deploy frontend, Node and Workers together: older frontend versions do not understand the new snapshot configuration. Existing snapshots without a config keep the original random order. No database migration is needed in the current hosted projects; local projects without item tag columns fall back to random.
+Deploy frontend, Node and Workers together for consistent distractors. The seeded correct-answer index remains compatible with older clients or rollback servers even if their distractors differ. Existing snapshots without a config keep the original random order. Room enrichment skips rooms with multiple choice disabled and shares a three-second deadline across tag and flag requests. No database migration is needed in the current hosted projects; local projects without item tag columns fall back to random.
