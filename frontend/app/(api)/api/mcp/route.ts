@@ -76,7 +76,7 @@ async function flushAnalytics() {
 
 const MAX_BODY_BYTES = 32 * 1024;
 const ROOM_FIELDS =
-    "id, link, title, explanation, max_players, bomb_count, disabled_formats, game_duration, visibility, password, created_at, updated_at, edit_version";
+    "id, link, title, explanation, max_players, bomb_count, disabled_formats, game_duration, visibility, created_at, updated_at, edit_version";
 const ROOM_READ_FIELDS = `${ROOM_FIELDS}, ${ROOM_ITEMS_SELECT}`;
 
 type JsonRpcId = string | number;
@@ -439,8 +439,9 @@ function validateRoomPatch(input: JsonRecord): {
 }
 
 function presentRoom(room: JsonRecord): JsonRecord {
-    const { password, ...safeRoom } = room;
-    return { ...safeRoom, has_password: Boolean(password) };
+    const safeRoom = { ...room };
+    delete safeRoom.password;
+    return { ...safeRoom, has_password: room.visibility === "private" };
 }
 
 function getOwnedRoomUrl(room: JsonRecord, ownerUsername?: string) {
