@@ -71,6 +71,16 @@ export class DistributedRoom {
                       events: {},
                   }
                 : undefined;
+            // Reserve room for sessions, live game state and the final outcome.
+            // Apply this once so the choice configuration stays stable after opening.
+            if (
+                value?.game.room.distractorConfig &&
+                new TextEncoder().encode(JSON.stringify(value)).byteLength >
+                    MAX_SNAPSHOT_BYTES - 64 * 1024
+            ) {
+                const { distractorConfig, ...room } = value.game.room;
+                value.game.room = room;
+            }
             const result = await this.control.call("open", {
                 roomId: this.roomId,
                 initial: value,

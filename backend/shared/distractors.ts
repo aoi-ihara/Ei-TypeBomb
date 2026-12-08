@@ -1,5 +1,5 @@
 import type { Item } from "./types";
-import { activeCategoryCount, hasActiveTagScores, MATCH_SCORE_EPSILON, matchScore, type TagScores } from "./tag-similarity";
+import { activeCategoryCount, hasActiveTagScores, unitWeightSimilarity, type TagScores } from "./tag-similarity";
 
 export const DISTRACTOR_FLAG = "etb-distractor-selection";
 export const DEFAULT_SIMILARITY_STRENGTH = 5;
@@ -170,10 +170,7 @@ export function sampleWeightedDistractors(
         let similarity = 0;
         if (tags && hasActiveTagScores(tags)) {
             hasTaggedCandidate = true;
-            // Each active query category has unit weight. Invert the mean log
-            // overlap and remove epsilon so zero overlap is 0 and full overlap is 1.
-            const meanLogOverlap = matchScore(query, tags) / categoryCount;
-            similarity = Math.min(1, Math.max(0, Math.exp(meanLogOverlap) - MATCH_SCORE_EPSILON));
+            similarity = unitWeightSimilarity(query, tags, categoryCount);
         }
         // One draw per displayed answer, using its best matching item.
         scores.set(candidate.answer, Math.max(scores.get(candidate.answer) ?? 0, similarity));

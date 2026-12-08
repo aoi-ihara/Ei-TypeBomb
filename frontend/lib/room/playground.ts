@@ -27,17 +27,6 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
         return null;
     }
 
-    const distractorConfig = data.disabled_formats?.includes("multiple_choice") ? undefined : await loadRoomDistractorConfig(roomId, data.items as NonNullable<Room["items"]>, async (offset, signal) => {
-        const { data, error } = await supabase.from("items").select(DISTRACTOR_TAG_COLUMNS)
-            .eq("room_id", roomId).order("id").range(offset, offset + DISTRACTOR_PAGE_SIZE - 1).abortSignal(signal);
-        if (error) throw error;
-        return (data ?? []) as unknown as DistractorTagRow[];
-    }, {
-        NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN,
-        NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY,
-        POSTHOG_HOST: process.env.POSTHOG_HOST,
-        NEXT_PUBLIC_POSTHOG_HOST: process.env.NEXT_PUBLIC_POSTHOG_HOST,
-    });
     return {
         id: data.id,
         title: data.title,
@@ -50,7 +39,22 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
         createdAt: data.created_at,
         updatedAt: data.updated_at,
         items: data.items,
-        distractorConfig,
         link: data.link,
     } as Room;
 };
+
+// Only callers that will render multiple-choice questions need item tags.
+export async function getPlaygroundDistractorConfig(room: Room) {
+    const supabase = await createAdminClient();
+    return await loadRoomDistractorConfig(room.id, room.items ?? [], async (offset, signal) => {
+        const { data, error } = await supabase.from("items").select(DISTRACTOR_TAG_COLUMNS)
+            .eq("room_id", room.id).order("id").range(offset, offset + DISTRACTOR_PAGE_SIZE - 1).abortSignal(signal);
+        if (error) throw error;
+        return (data ?? []) as unknown as DistractorTagRow[];
+    }, {
+        NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN,
+        NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY,
+        POSTHOG_HOST: process.env.POSTHOG_HOST,
+        NEXT_PUBLIC_POSTHOG_HOST: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+    });
+}

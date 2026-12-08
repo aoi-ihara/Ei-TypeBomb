@@ -23,11 +23,14 @@ export const getRoomFromId = async (id: string, jwtToken: string) => {
                 headers: {
                     Authorization: `Bearer ${jwtToken}`,
                 },
-                fetch: (input, init) =>
-                    fetch(input, {
+                fetch: (input, init) => {
+                    const timeout = AbortSignal.timeout(10_000);
+                    const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
+                    return fetch(input, {
                         ...init,
-                        signal: AbortSignal.timeout(10_000),
-                    }),
+                        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+                    });
+                },
             },
             auth: {
                 persistSession: false,

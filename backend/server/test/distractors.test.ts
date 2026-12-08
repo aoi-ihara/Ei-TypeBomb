@@ -157,6 +157,14 @@ test("equal similarities still use noise at the largest finite strength", () => 
         ["partial"]);
 });
 
+test("zero-overlap and untagged answers tie even at the largest finite strength", () => {
+    const candidates = [items[0], items[3], items[4]];
+    const config = buildDistractorConfig(candidates, [rows[0], rows[3], rows[4]], Number.MAX_VALUE);
+    const uniformDraws = [0, 1];
+    assert.deepEqual(sampleWeightedDistractors(items[0], candidates, 1, () => uniformDraws.shift()!, config),
+        ["untagged"]);
+});
+
 test("older clients and rollback servers retain the same correct option index", () => {
     const config = buildDistractorConfig(items, rows);
     for (let turn = 0; turn < 100; turn++) {
