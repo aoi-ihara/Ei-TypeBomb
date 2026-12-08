@@ -41,6 +41,8 @@ import { revalidateRoomContent } from "@/lib/room/revalidate";
 import type { Item, Room, View } from "@/type";
 import { getRoomCollectionsForUser } from "@/lib/room/list-data";
 import { selectRoomsForView } from "@/lib/room/list-view";
+import { parseRankedRoomIds, searchRoomsForView } from "@/lib/room/list-search";
+import { MAX_ROOM_SEARCH_BODY_BYTES, searchPublicRooms } from "@/lib/room/search-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -233,7 +235,7 @@ const tools = [
     {
         name: "list_rooms",
         description:
-            "おすすめ・自分のルーム・保存済みルームを一覧取得します。view省略時は自分のルーム。おすすめは公開ルームのみ、保存済みは公開・限定公開および自分の非公開ルームのみ返します。",
+            "おすすめ・自分のルーム・保存済みルームを一覧取得・検索します。view省略時は自分のルーム。おすすめは公開ルームのみ、保存済みは公開・限定公開および自分の非公開ルームのみ返します。",
         inputSchema: {
             type: "object",
             properties: {
@@ -242,6 +244,10 @@ const tools = [
                     enum: ["recommended", "mine", "saved"],
                     description:
                         "recommended=おすすめ、mine=自分のルーム、saved=保存済み。省略時はmine。",
+                },
+                query: {
+                    type: "string",
+                    description: "検索ワード。公開教材を探す場合はviewをrecommendedに指定。Web版と同じ検索・利用回数制限を使用。空欄は一覧取得。",
                 },
                 limit: {
                     type: "integer",
@@ -465,6 +471,13 @@ async function callTool(
                 "viewはrecommended、mine、savedのいずれかを指定してください。",
             );
         }
+        if (args.query !== undefined && typeof args.query !== "string") {
+            return toolError("queryは文字列を指定してください。");
+        }
+        const query = typeof args.query === "string" ? args.query.trim() : "";
+        if (Buffer.byteLength(JSON.stringify({ query }), "utf8") > MAX_ROOM_SEARCH_BODY_BYTES) {
+            return toolError("検索ワードが長すぎます。");
+        }
         const limit = args.limit ?? 50;
         const offset = args.offset ?? 0;
         if (
@@ -485,13 +498,23 @@ async function callTool(
 
         const { publicRooms, myRooms, savedRoomIds, savedRooms } =
             await getRoomCollectionsForUser(userId, { strict: true, view });
-        const selected = selectRoomsForView({
+        const roomsInView = selectRoomsForView({
             view: view as View,
             publicRooms,
             myRooms,
             savedRoomIds,
             savedRooms,
             currentUserId: userId,
+        });
+        const selected = await searchRoomsForView(view, roomsInView, query, async (searchQuery) => {
+            try {
+                // principal.userId is derived from the verified MCP OAuth token.
+                // The same reservation RPC and cooldown as the web route apply.
+                const response = await searchPublicRooms(searchQuery, { userId, ipHash: null });
+                return response.ok ? parseRankedRoomIds(await response.json()) : null;
+            } catch {
+                return null;
+            }
         });
         const ownIds = new Set(myRooms.map((room) => room.id));
         const savedIds = new Set(savedRoomIds);

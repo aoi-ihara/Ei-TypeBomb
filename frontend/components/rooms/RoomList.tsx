@@ -26,7 +26,7 @@ import {
     type FeedCurrentUser,
 } from "@/components/rooms/RoomListViewerProvider";
 import type { RoomListSelection } from "@/lib/room/list-return";
-import { rankKeywordRooms } from "@/lib/room/exam-search";
+import { applyRoomSearch, parseRankedRoomIds, usesSemanticRoomSearch } from "@/lib/room/list-search";
 import ProfileHeader from "@/components/profile/ProfileHeader";
 
 const EMPTY_SAVED_ROOM_IDS: string[] = [];
@@ -85,7 +85,7 @@ function RoomListContent({
     const [keyword, setKeyword] = useState(
         () => returnSelection?.keyword ?? "",
     );
-    const semanticSearch = view === "recommended" || view === "latest";
+    const semanticSearch = usesSemanticRoomSearch(view);
     const [rankedIds, setRankedIds] = useState<string[] | null>(null);
     const [fallbackQuery, setFallbackQuery] = useState("");
     const [searching, setSearching] = useState(false);
@@ -133,14 +133,12 @@ function RoomListContent({
                 setRankedIds(null);
                 setFallbackQuery(query);
             } else {
-                if (
-                    !Array.isArray(result?.ids) ||
-                    !result.ids.every((id: unknown) => typeof id === "string")
-                ) {
+                const ids = parseRankedRoomIds(result);
+                if (ids === null) {
                     throw new Error("ルームのAI検索の応答形式が不正です。");
                 }
                 setFallbackQuery("");
-                setRankedIds(result.ids);
+                setRankedIds(ids);
             }
         } catch (error) {
             if (!controller.signal.aborted) {
@@ -260,12 +258,12 @@ function RoomListContent({
     const filteredRooms = useMemo(() => {
         if (semanticSearch && !fallbackQuery) {
             if (!rankedIds) return roomsInView;
-            const byId = new Map(roomsInView.map((room) => [room.id, room]));
-            return rankedIds.flatMap((id) => byId.get(id) ?? []);
+            return applyRoomSearch(roomsInView, "", rankedIds);
         }
-        return rankKeywordRooms(
-            semanticSearch ? fallbackQuery : deferredKeyword,
+        return applyRoomSearch(
             roomsInView,
+            semanticSearch ? fallbackQuery : deferredKeyword,
+            null,
         );
     }, [
         roomsInView,

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Room } from "../type/index";
+import { applyRoomSearch, parseRankedRoomIds, searchRoomsForView } from "../lib/room/list-search";
 import { getEditableRoomIds, selectRoomsForView } from "../lib/room/list-view";
 import { getRoomListNavigationItems } from "../lib/room/list-navigation";
 import { roomListRenderCount } from "../lib/room/list-return";
@@ -190,4 +191,39 @@ test("room grid renders the selected page and one page of scroll runway", () => 
     assert.equal(roomListRenderCount(ids, "24", 24), 72);
     assert.equal(roomListRenderCount(ids, "79", 24), 120);
     assert.equal(roomListRenderCount(ids, "missing", 24), 24);
+});
+
+test("MCP public search applies the same ranked IDs as the web before pagination", async () => {
+    const rooms = select("recommended");
+    let calls = 0;
+    const ids = ["private-mine", "public-mine", "public-other", "unlisted-other"];
+    const result = await searchRoomsForView("recommended", rooms, "  public  ", async (query) => {
+        calls++;
+        assert.equal(query, "public");
+        return ids;
+    });
+    assert.equal(calls, 1);
+    assert.deepEqual(result, applyRoomSearch(rooms, "", ids));
+    assert.deepEqual(result.map(room => room.id), ["public-mine", "public-other"]);
+    assert.equal(result.slice(1, 2)[0].id, "public-other");
+});
+
+test("MCP falls back to the web keyword search when AI search is unavailable", async () => {
+    const rooms = select("recommended");
+    assert.deepEqual(await searchRoomsForView("recommended", rooms, "other", async () => null),
+        applyRoomSearch(rooms, "other", null));
+    assert.deepEqual(parseRankedRoomIds({ ids: [] }), []);
+    assert.equal(parseRankedRoomIds({ mode: "keyword" }), null);
+    assert.equal(parseRankedRoomIds({ ids: [123] }), null);
+});
+
+test("blank, owned, and saved searches do not invoke AI or consume its quota", async () => {
+    const unexpectedSearch = async () => { throw new Error("unexpected AI search"); };
+    const rooms = select("recommended");
+    assert.deepEqual(await searchRoomsForView("recommended", rooms, "  ", unexpectedSearch), rooms);
+    for (const view of ["mine", "saved"] as const) {
+        const visible = select(view);
+        assert.deepEqual(await searchRoomsForView(view, visible, "private", unexpectedSearch),
+            applyRoomSearch(visible, "private", null));
+    }
 });
