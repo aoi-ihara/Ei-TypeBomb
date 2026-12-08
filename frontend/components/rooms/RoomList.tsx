@@ -363,7 +363,7 @@ function RoomListContent({
                         <textarea
                             className="outline-none resize-none field-sizing-content"
                             value={profile.bio}
-                            placeholder="説明"
+                            placeholder="自己紹介"
                             data-cursor="text"
                         />
                     )}
