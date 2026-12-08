@@ -29,7 +29,11 @@ export default async function ProfilePage({
     const profile = await getPublicProfile(route.username);
     if (!profile) notFound();
     const viewerId = await getUser();
-    const rooms = await getRoomsForProfile(profile.user_id, profile.username, viewerId);
+    const rooms = await getRoomsForProfile(
+        profile.user_id,
+        profile.username,
+        viewerId,
+    );
 
     return (
         <RoomList

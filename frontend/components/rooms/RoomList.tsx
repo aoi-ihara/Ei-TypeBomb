@@ -28,6 +28,7 @@ import {
 import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 import type { RoomListSelection } from "@/lib/room/list-return";
 import { rankKeywordRooms } from "@/lib/room/exam-search";
+import Collapsible from "../ui/Collapsible";
 
 const EMPTY_SAVED_ROOM_IDS: string[] = [];
 
@@ -90,6 +91,7 @@ function RoomListContent({
     const [fallbackQuery, setFallbackQuery] = useState("");
     const [searching, setSearching] = useState(false);
     const activeSearch = useRef<AbortController | null>(null);
+    const [showApplyButton, setShowApplyButton] = useState(false);
     useEffect(() => () => activeSearch.current?.abort(), []);
 
     const search = async () => {
@@ -332,8 +334,19 @@ function RoomListContent({
     return (
         <Shell size="xlarge" title={profile?.displayName ?? viewTitle}>
             {profile && (
-                <div className="flex w-full flex-col gap-4">
-                    <p className="font-mono text-xl">@{profile.username}</p>
+                <div className="flex w-full flex-col">
+                    <p className="font-mono text-xl mb-4">
+                        @{profile.username}
+                    </p>
+                    <Collapsible
+                        open={showApplyButton}
+                        className={`flex z-2 ${showApplyButton ? "mb-4" : "scale-y-0 py-0 opacity-0 blur-md pointer-events-none"} flex-col gap-4 origin-top ease-etb transition-all duration-(--duration-etb)`}
+                        childrenClassName="flex flex-col gap-4 items-center"
+                    >
+                        <Button className="w-full" iconName="check">
+                            変更を適応
+                        </Button>
+                    </Collapsible>
                     {profile.bio && (
                         <p className="whitespace-pre-wrap wrap-anywhere">
                             {profile.bio}
