@@ -71,6 +71,40 @@ const shuffle = <T,>(values: T[], random: () => number): T[] => {
     return result;
 };
 
+// Classify the written answer, independent of room language and tag availability.
+function answerKind(answer: string) {
+    const value = answer.normalize("NFKC").trim();
+    if (/^[+−-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?%?$/.test(value))
+        return "number";
+    const letters = value.replace(/[^\p{L}]/gu, "");
+    if (!letters) return;
+    if (/^\p{Script=Latin}+$/u.test(letters)) return "latin";
+    if (/^\p{Script=Han}+$/u.test(letters)) return "han";
+    if (/^[\p{Script=Hangul}\p{Script=Han}]+$/u.test(letters)) return "hangul";
+    if (/^[\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script=Han}]+$/u.test(letters))
+        return "kana";
+}
+
+function selectDistractors(
+    item: Item, items: readonly Item[], shuffled: string[], count: number,
+    random: () => number, config?: DistractorConfig,
+): string[] | undefined {
+    if (!count || shuffled.length <= count) return;
+    const kind = answerKind(item.answer);
+    const matches = kind ? shuffled.filter(answer => answerKind(answer) === kind) : [];
+    if (!matches.length || matches.length === shuffled.length)
+        return sampleWeightedDistractors(item, items, count, random, config);
+
+    const pool = new Set(matches);
+    if (matches.length < count) {
+        const fillers = shuffled.filter(answer => !pool.has(answer)).slice(0, count - matches.length);
+        return [...matches, ...fillers];
+    }
+    if (matches.length === count) return matches;
+    const candidates = items.filter(candidate => pool.has(candidate.answer));
+    return sampleWeightedDistractors(item, candidates, count, random, config) ?? matches.slice(0, count);
+}
+
 export const createChoiceOptions = (
     item: Item,
     items: readonly Item[],
@@ -90,10 +124,11 @@ export const createChoiceOptions = (
     const count = Math.min(3, Math.max(0, optionCount - 1));
     // Keep the legacy RNG sequence for the correct-answer index. Weighted
     // selection consumes randomness only after the original choices are set.
-    const legacyOptions = shuffle([correct, ...shuffle(distractors, random).slice(0, count)], random);
-    const weighted = sampleWeightedDistractors(item, items, count, random, config);
-    if (!weighted) return legacyOptions;
-    const selectedDistractors = shuffle(weighted, random);
+    const shuffled = shuffle(distractors, random);
+    const legacyOptions = shuffle([correct, ...shuffled.slice(0, count)], random);
+    const selected = selectDistractors(item, items, shuffled, count, random, config);
+    if (!selected) return legacyOptions;
+    const selectedDistractors = shuffle(selected, random);
     let next = 0;
     return legacyOptions.map(answer => answer === correct ? correct : selectedDistractors[next++]);
 };
