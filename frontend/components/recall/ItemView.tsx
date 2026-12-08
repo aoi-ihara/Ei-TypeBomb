@@ -17,6 +17,7 @@ type Props = {
     hasDuplicatePrompt?: boolean;
     onSuccess: (answer: StudyAnswer) => void;
     choiceOptions?: string[];
+    distractorConfig?: import("../../../backend/shared/distractors").DistractorConfig;
     onChangeInput: (
         input: string,
         failed?: boolean,
@@ -79,6 +80,7 @@ export default function ItemView(props: Readonly<Props>) {
                         }
                         onSuccess={(option) => props.onSuccess({ format: "multiple_choice", option })}
                         choiceOptions={props.choiceOptions}
+                        distractorConfig={props.distractorConfig}
                         isPaused={props.isPaused}
                         allowHint={props.allowSelectionHint}
                     />

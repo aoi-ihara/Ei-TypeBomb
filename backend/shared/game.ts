@@ -389,7 +389,7 @@ export function applyGameEvent(
                 )
                     return ignored();
                 if (submission.format === "multiple_choice") {
-                    const options = onlineChoiceOptions(item, room.items, submission.gameId, bomb.id, bomb.turn);
+                    const options = onlineChoiceOptions(item, room.items, submission.gameId, bomb.id, bomb.turn, room.distractorConfig);
                     if (options[submission.option] !== item.answer) return ignored();
                 }
             } else if (room.disabledFormats?.length) {

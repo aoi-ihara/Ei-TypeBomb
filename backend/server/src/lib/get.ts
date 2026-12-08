@@ -1,3 +1,4 @@
+import { DISTRACTOR_PAGE_SIZE, DISTRACTOR_TAG_COLUMNS, loadRoomDistractorConfig, type DistractorTagRow } from "../../../shared/distractors";
 import { createClient } from "@supabase/supabase-js";
 import {
     ROOM_SELECT_COLUMNS,
@@ -64,7 +65,14 @@ export const getRoomFromId = async (id: string, jwtToken: string) => {
 
         logEvent("SERVER", `ルーム取得成功: ${data.id}`);
 
-        return roomFromRow(data as RoomRow);
+        const room = roomFromRow(data as RoomRow);
+        const distractorConfig = await loadRoomDistractorConfig(id, room.items, async offset => {
+            const { data, error } = await supabase.from("items").select(DISTRACTOR_TAG_COLUMNS)
+                .eq("room_id", id).order("id").range(offset, offset + DISTRACTOR_PAGE_SIZE - 1);
+            if (error) throw error;
+            return (data ?? []) as unknown as DistractorTagRow[];
+        }, process.env);
+        return { ...room, distractorConfig };
     } catch (error) {
         logError(
             "SERVER",

@@ -1,5 +1,6 @@
 import { getTypingAnswer } from "./typing-answer.cjs";
 import type { Item } from "./types";
+import { getSimilarAnswers, type DistractorConfig } from "./distractors";
 
 export const DISABLABLE_FORMATS = ["typing", "multiple_choice"] as const;
 export type DisablableFormat = (typeof DISABLABLE_FORMATS)[number];
@@ -75,6 +76,7 @@ export const createChoiceOptions = (
     items: readonly Item[],
     random: () => number = Math.random,
     optionCount = 4,
+    config?: DistractorConfig,
 ): string[] => {
     const correct = item.answer;
     const distractors = Array.from(
@@ -85,10 +87,18 @@ export const createChoiceOptions = (
                 .filter((answer) => answer.trim() && answer !== correct),
         ),
     );
-    const selectedDistractors = shuffle(distractors, random).slice(
-        0,
-        Math.max(0, optionCount - 1),
-    );
+    const count = Math.max(0, optionCount - 1);
+    const similar = getSimilarAnswers(item, items, config);
+    // Preserve the original random sequence when no candidate qualifies.
+    const selectedDistractors = similar.size
+        ? shuffle(distractors.filter(answer => similar.has(answer)), random).slice(0, count)
+        : shuffle(distractors, random).slice(0, count);
+    if (similar.size && selectedDistractors.length < count) {
+        const selected = new Set(selectedDistractors);
+        selectedDistractors.push(...shuffle(
+            distractors.filter(answer => !selected.has(answer)), random,
+        ).slice(0, count - selectedDistractors.length));
+    }
     return shuffle([correct, ...selectedDistractors], random);
 };
 
@@ -99,6 +109,7 @@ export function onlineChoiceOptions(
     gameId: string,
     bombId: string,
     turn: number,
+    config?: DistractorConfig,
 ): string[] {
     let seed = 2166136261;
     for (const char of JSON.stringify([gameId, bombId, turn])) {
@@ -107,5 +118,5 @@ export function onlineChoiceOptions(
     return createChoiceOptions(item, items, () => {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         return seed / 4294967296;
-    });
+    }, 4, config);
 }

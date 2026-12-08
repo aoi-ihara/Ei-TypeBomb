@@ -1,3 +1,4 @@
+import { DISTRACTOR_PAGE_SIZE, DISTRACTOR_TAG_COLUMNS, loadRoomDistractorConfig, type DistractorTagRow } from "../../../backend/shared/distractors";
 import { orderedDisabledFormats } from "../../../backend/shared/study-formats";
 import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import "server-only";
@@ -26,6 +27,12 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
         return null;
     }
 
+    const distractorConfig = await loadRoomDistractorConfig(roomId, data.items as NonNullable<Room["items"]>, async offset => {
+        const { data, error } = await supabase.from("items").select(DISTRACTOR_TAG_COLUMNS)
+            .eq("room_id", roomId).order("id").range(offset, offset + DISTRACTOR_PAGE_SIZE - 1);
+        if (error) throw error;
+        return (data ?? []) as unknown as DistractorTagRow[];
+    }, process.env);
     return {
         id: data.id,
         title: data.title,
@@ -38,6 +45,7 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
         createdAt: data.created_at,
         updatedAt: data.updated_at,
         items: data.items,
+        distractorConfig,
         link: data.link,
     } as Room;
 };

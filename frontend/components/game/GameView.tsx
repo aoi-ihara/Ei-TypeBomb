@@ -235,6 +235,7 @@ export default function GameView({
                     items={getRoomItems(room)}
                     answerMode={answerMode}
                     choiceOptions={choiceOptions}
+                    distractorConfig={room?.distractorConfig}
                     allowSelectionHint={soloMode}
                     onSelectionAnswer={(
                         correct,
