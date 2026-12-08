@@ -49,7 +49,7 @@ for (const transport of ["node", "worker"])
                 ],
             };
             const broker = createServer((req, res) => {
-                if (!req.url.startsWith("/rest/v1/rooms")) {
+                if (!req.url.startsWith("/rest/v1/playable_rooms")) {
                     res.writeHead(500).end();
                     return;
                 }

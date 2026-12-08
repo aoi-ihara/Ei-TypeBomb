@@ -93,3 +93,13 @@ bash supabase/deploy.sh
 - **履歴やデータを損傷**。自動適用を止める。バックアップを隔離したローカル DB で復元検証し、必要な履歴行やデータのみをレビュー済みの手順で復旧する。Storage ファイル、Auth 設定、資格情報は事前に保存した各環境のものを使用する。再開前にスキーマ、履歴、アプリ動作を再確認する。
 
 [Supabase CLI v3 への移行](https://supabase.com/docs/guides/local-development/cli/migrating-to-v3) ・ [Supabase の DB マイグレーション](https://supabase.com/docs/guides/deployment/database-migrations) ・ [Vercel の Git 自動デプロイ設定](https://vercel.com/docs/project-configuration/git-configuration)
+
+## ルームのパスワード切り替え
+
+Beta で検証してから Production に進む。両環境で手動適用済みの `create_private_room_security` は、既存の手順に従ってマイグレーション履歴を照合する。
+
+1. 既存の非公開ルームは、所有者が新しいパスワードを設定するまで、パスワードで参加できなくなる。適用前に所有者へ案内する。旧版は以前の認証情報を参照するため、DB とアプリの切り替えを同じ作業枠で行い、旧版へのアクセスを止めた状態で進める。
+2. `migrate_room_security` は既存ルームのIDを使って未作成の認証行を初期化する。すでに存在する認証行は保持する。移行後のパスワード設定・変更・解除は `private.room_security` に保存される。
+3. DB 適用後に Vercel と Node（Mac mini・Render）、Cloudflare Worker を更新する。所有者が非公開ルームを編集し、新しいパスワードを保存できることを確認する。新しいパスワードでの参加、公開設定変更時のパスワード解除、公開ルームへの参加を確認してからトラフィックを戻す。
+
+旧カラムの値・定義・権限は保持する。旧カラムのコピーや読み取り権限の修正はこの移行の対象外。`auth_version` は保存 RPC からのパスワードまたは公開設定の変更で進む。JWT の有効性判定への組み込みは別途行う。

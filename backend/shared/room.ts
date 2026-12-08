@@ -13,10 +13,9 @@ export const ROOM_SELECT_COLUMNS = `
     bomb_count,
     game_duration,
     disabled_formats,
-    password,
     created_at,
     updated_at,
-    ${ROOM_ITEMS_SELECT}
+    items
 `;
 
 /** Database columns shared by the Node and Cloudflare room loaders. */
@@ -29,7 +28,6 @@ export type RoomRow = {
     bomb_count?: number | null;
     game_duration: number | null;
     disabled_formats?: DisablableFormat[];
-    password?: string | null;
     created_at: string | null;
     updated_at: string | null;
     items: Room["items"] | null;
@@ -45,7 +43,6 @@ export function roomFromRow(data: RoomRow): Room {
         bombCount: data.bomb_count ?? null,
         gameDuration: data.game_duration ?? 20,
         disabledFormats: orderedDisabledFormats(data.disabled_formats),
-        password: data.password,
         createdAt: data.created_at ?? undefined,
         updatedAt: data.updated_at ?? undefined,
         items: data.items ?? [],

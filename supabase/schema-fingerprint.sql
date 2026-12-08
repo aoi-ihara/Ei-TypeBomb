@@ -5,7 +5,7 @@ app_schemas as (
     select oid, nspname, nspowner, nspacl
     from pg_namespace
     where nspname in ('public', 'etb_mcp_oauth', 'etb_private',
-                      'etb_room_tag_jobs', 'homepage', 'room_item_internal')
+                      'etb_room_tag_jobs', 'homepage', 'room_item_internal', 'private')
 ),
 app_relations as (
     select c.*, n.nspname, format('%I.%I', n.nspname, c.relname) as qualified_name

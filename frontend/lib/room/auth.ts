@@ -108,19 +108,16 @@ export const signInToRoom = async (
 
         const supabase = await createAdminClient();
         const { data, error } = await supabase
-            .from("rooms")
-            .select("password")
-            .eq("id", room.id)
-            .maybeSingle();
+            .rpc("read_room_password_hash", { p_room_id: room.id });
 
         if (error) {
             console.error(error);
             return "ルーム情報を取得できませんでした。しばらくしてから再度お試しください。";
         }
-        if (!data?.password)
+        if (typeof data !== "string" || !data)
             return "ルームのパスワードを確認できませんでした。";
 
-        const isValid = await argon2.verify(data.password, room.password);
+        const isValid = await argon2.verify(data, room.password);
         if (!isValid) return "パスワードが正しくありません。";
 
         await setAuthCookie(room.id);

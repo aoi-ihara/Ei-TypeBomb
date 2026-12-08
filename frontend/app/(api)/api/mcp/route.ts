@@ -75,9 +75,11 @@ async function flushAnalytics() {
 }
 
 const MAX_BODY_BYTES = 32 * 1024;
-const ROOM_FIELDS =
-    "id, link, title, explanation, max_players, bomb_count, disabled_formats, game_duration, visibility, password, created_at, updated_at, edit_version";
-const ROOM_READ_FIELDS = `${ROOM_FIELDS}, ${ROOM_ITEMS_SELECT}`;
+const ROOM_FIELDS = [
+    "id", "link", "title", "explanation", "max_players", "bomb_count",
+    "disabled_formats", "game_duration", "visibility", "created_at", "updated_at", "edit_version",
+] as const;
+const ROOM_READ_FIELDS = `${ROOM_FIELDS.join(", ")}, ${ROOM_ITEMS_SELECT}`;
 
 type JsonRpcId = string | number;
 type JsonRecord = Record<string, unknown>;
@@ -438,9 +440,9 @@ function validateRoomPatch(input: JsonRecord): {
     return { patch, error: null };
 }
 
-function presentRoom(room: JsonRecord): JsonRecord {
-    const { password, ...safeRoom } = room;
-    return { ...safeRoom, has_password: Boolean(password) };
+function presentWrittenRoom(room: JsonRecord): JsonRecord {
+    const fields = [...ROOM_FIELDS, "items", "has_password"];
+    return Object.fromEntries(fields.map((field) => [field, room[field]]));
 }
 
 function getOwnedRoomUrl(room: JsonRecord, ownerUsername?: string) {
@@ -575,7 +577,7 @@ async function callTool(
         ]);
         revalidateRoomContent();
         return toolResult({
-            room: presentRoom(data as unknown as JsonRecord),
+            room: presentWrittenRoom(data as unknown as JsonRecord),
             url: getOwnedRoomUrl(data, profile.username),
         });
     }
@@ -642,7 +644,16 @@ async function callTool(
                 "ルームが見つからないか、アクセス権限がありません。",
                 "ROOM_NOT_FOUND",
             );
-        return toolResult({ room: presentRoom(room), url: getOwnedRoomUrl(room, profile?.username) });
+        const { data: hasPassword, error: passwordError } = await supabase
+            .rpc("room_has_password", { p_room_id: room.id });
+        if (passwordError) {
+            console.error("MCP room password status lookup failed", passwordError.code);
+            return toolError("ルームを取得できませんでした。", "DATABASE_ERROR", true);
+        }
+        return toolResult({
+            room: { ...room, has_password: hasPassword === true },
+            url: getOwnedRoomUrl(room, profile?.username),
+        });
     }
 
     if (name === "update_room") {
@@ -720,7 +731,7 @@ async function callTool(
                 : invalidateRoomDataCache(roomId, prepared.previousLink, data.link),
         ]);
         revalidateRoomContent();
-        return toolResult({ room: presentRoom(data), url: getOwnedRoomUrl(data, (await getOwnerProfile().catch(() => null))?.username) });
+        return toolResult({ room: presentWrittenRoom(data), url: getOwnedRoomUrl(data, (await getOwnerProfile().catch(() => null))?.username) });
     }
 
     return toolError(`未対応のToolです: ${name}`);
