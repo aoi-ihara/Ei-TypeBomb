@@ -1,12 +1,7 @@
 begin;
 
 insert into auth.users (id) values ('a11a0000-0000-4000-8000-000000000021');
-insert into public.rooms (id, user_id, title, visibility, password)
-values (
-    'a11a0000-0000-4000-8000-000000000022',
-    'a11a0000-0000-4000-8000-000000000021',
-    'Password migration fixture', 'private', 'fixture-hash-1'
-);
+
 
 set local role service_role;
 do $$
@@ -14,7 +9,12 @@ declare
     room_id constant uuid := 'a11a0000-0000-4000-8000-000000000022';
     owner_id constant uuid := 'a11a0000-0000-4000-8000-000000000021';
 begin
-    if public.read_room_password_hash(room_id) is distinct from 'fixture-hash-1'
+    if public.write_room(room_id, owner_id, null,
+        '{"visibility":"private","password":"fixture-hash-1"}') ? 'password' then
+        raise exception 'The write RPC returned a secret';
+    end if;
+    if not public.room_has_password(room_id)
+       or public.read_room_password_hash(room_id) is distinct from 'fixture-hash-1'
        or has_schema_privilege(current_user, 'private', 'USAGE') then
         raise exception 'Expected access through the service RPC only';
     end if;
@@ -34,6 +34,7 @@ set local role authenticated;
 do $$
 begin
     if has_function_privilege('public.read_room_password_hash(uuid)', 'EXECUTE')
+       or has_function_privilege('public.room_has_password(uuid)', 'EXECUTE')
        or has_schema_privilege('private', 'USAGE')
        or exists (select 1 from public.playable_rooms
            where id = 'a11a0000-0000-4000-8000-000000000022') then
@@ -54,6 +55,7 @@ end;
 $$;
 
 reset role;
+set constraints all immediate;
 do $$
 <<room_security>>
 declare
@@ -71,6 +73,12 @@ begin
     ) then
         raise exception 'Opening the room should clear its password and advance auth_version';
     end if;
+    begin
+        update public.rooms r set visibility = 'private' where r.id = room_id;
+        raise exception 'A direct visibility change bypassed the private-table check';
+    exception when check_violation then
+        null;
+    end;
     delete from public.rooms r where r.id = room_id;
     if exists (select 1 from private.room_security s where s.room_id = room_security.room_id) then
         raise exception 'Deleting the room did not remove its security row';

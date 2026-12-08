@@ -30,6 +30,10 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
     let filters = {}, writing = false;
     const db = {
         async rpc(name, args) {
+            if (name === "room_has_password") {
+                assert.equal(args.p_room_id, "room");
+                return { data: false };
+            }
             assert.equal(name, "write_room");
             assert.equal(args.p_user_id, "owner");
             if (args.p_expected_version !== null) assert.equal(args.p_expected_version, 3);
@@ -303,6 +307,7 @@ test("MCP get_room accepts canonical room URLs without changing ownership filter
         const response = await h.mcp({ room_identifier: identifier }, "get_room");
         assert.equal(response.result.isError, undefined);
         assert.equal(response.result.structuredContent.room.link, "custom-room");
+        assert.equal(response.result.structuredContent.room.has_password, false);
         assert.equal(response.result.structuredContent.url, "https://ei-typebomb.com/@owner.profile/custom-room");
         assert.equal(h.telemetry[0].isError, false);
     }

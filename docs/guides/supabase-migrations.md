@@ -94,12 +94,12 @@ bash supabase/deploy.sh
 
 [Supabase CLI v3 への移行](https://supabase.com/docs/guides/local-development/cli/migrating-to-v3) ・ [Supabase の DB マイグレーション](https://supabase.com/docs/guides/deployment/database-migrations) ・ [Vercel の Git 自動デプロイ設定](https://vercel.com/docs/project-configuration/git-configuration)
 
-## ルームのパスワード移行
+## ルームのパスワード切り替え
 
-Beta で次の順序を検証してから Production に進む。
+Beta で検証してから Production に進む。両環境で手動適用済みの `create_private_room_security` は、既存の手順に従ってマイグレーション履歴を照合する。
 
-1. `create_private_room_security` は Beta と Production でそれぞれ別のバージョンとして手動適用済み。デプロイ前に既存の履歴照合手順でその履歴を確認する。`migrate_room_security` は新規 DB でもスキーマとテーブルを作成でき、既存 DB では作成済みのテーブルに全ルームの認証情報をコピーする。バックフィル中の書き込みは短時間待機し、以降の保存ではトリガーが両方のテーブルを同期する。
-2. DB 適用後に Vercel と Node（Mac mini・Render）、Cloudflare Worker を更新する。既存の非公開ルームでパスワード照合とオンライン参加を確認し、新規ルームの作成、パスワードの変更と解除も確認する。
-3. すべてのゲームサーバーが `playable_rooms` で正常に読み取れることを確認してから、`supabase/operations/restrict_legacy_room_password.sql` を管理接続で実行する。ここで旧カラムの一般ロールに対する読み取り権限を取り除く。適用後にオンライン参加を再確認する。この段階以降に旧ゲームサーバーへ戻す場合は、旧版が必要とする DB 権限にもロールバックが必要になる。
+1. 既存の非公開ルームは、所有者が新しいパスワードを設定するまで、パスワードで参加できなくなる。適用前に所有者へ案内する。旧版は以前の認証情報を参照するため、DB とアプリの切り替えを同じ作業枠で行い、旧版へのアクセスを止めた状態で進める。
+2. `migrate_room_security` は既存ルームのIDを使って未作成の認証行を初期化する。すでに存在する認証行は保持する。移行後のパスワード設定・変更・解除は `private.room_security` に保存される。
+3. DB 適用後に Vercel と Node（Mac mini・Render）、Cloudflare Worker を更新する。所有者が非公開ルームを編集し、新しいパスワードを保存できることを確認する。新しいパスワードでの参加、公開設定変更時のパスワード解除、公開ルームへの参加を確認してからトラフィックを戻す。
 
-旧カラムは旧版との互換性のため当面保持する。`auth_version` はパスワードまたは公開設定の変更時に進む。JWT の有効性判定への組み込みは別途行う。
+旧カラムの値・定義・権限は保持する。旧カラムのコピーや読み取り権限の修正はこの移行の対象外。`auth_version` は保存 RPC からのパスワードまたは公開設定の変更で進む。JWT の有効性判定への組み込みは別途行う。
