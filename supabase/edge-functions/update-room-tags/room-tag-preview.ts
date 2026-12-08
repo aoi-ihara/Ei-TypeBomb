@@ -17,6 +17,7 @@ export type RoomTagContent = z.infer<typeof roomTagContentSchema>;
 export const roomTagMasterSchema = z.array(
     z.object({
         category: z.string().trim().min(1),
+        question_template: z.string().includes("{{tag}}"),
         tags: z.array(z.string().trim().min(1)),
     }),
 );
@@ -59,8 +60,12 @@ export function createRoomTagRequest(
     // Opaque request-local IDs avoid collisions between category/tag names.
     // Preserve the master names for reconstruction of the nested JSON result.
     const entries = master
-        .flatMap(({ category, tags }) =>
-            [...new Set(tags)].map((tag) => ({ category, tag })),
+        .flatMap(({ category, tags, question_template }) =>
+            [...new Set(tags)].map((tag) => ({
+                category,
+                tag,
+                question: question_template.replaceAll("{{tag}}", () => tag),
+            })),
         )
         .map((entry, index) => ({ ...entry, id: `q${index}` }));
 
@@ -80,11 +85,11 @@ export function createRoomTagRequest(
                 .join(","),
         },
         questions: Object.fromEntries(
-            entries.map(({ id, category, tag }) => [
+            entries.map(({ id, question }) => [
                 id,
                 {
                     type: "noul" as const,
-                    instructions: `Does ${escapeItem(category)}/${escapeItem(tag)} apply?`,
+                    instructions: question,
                 },
             ]),
         ),

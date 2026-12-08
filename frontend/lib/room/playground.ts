@@ -1,4 +1,4 @@
-import { DISTRACTOR_PAGE_SIZE, DISTRACTOR_TAG_COLUMNS, loadRoomDistractorConfig, type DistractorTagRow } from "../../../backend/shared/distractors";
+import { DISTRACTOR_PAGE_SIZE, DISTRACTOR_TAG_COLUMNS, DISTRACTOR_TAG_VIEW, loadRoomDistractorConfig, type DistractorTagRow } from "../../../backend/shared/distractors";
 import { orderedDisabledFormats } from "../../../backend/shared/study-formats";
 import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import "server-only";
@@ -47,7 +47,7 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
 export async function getPlaygroundDistractorConfig(room: Room) {
     const supabase = await createAdminClient();
     return await loadRoomDistractorConfig(room.id, room.items ?? [], async (offset, signal) => {
-        const { data, error } = await supabase.from("items").select(DISTRACTOR_TAG_COLUMNS)
+        const { data, error } = await supabase.from(DISTRACTOR_TAG_VIEW).select(DISTRACTOR_TAG_COLUMNS)
             .eq("room_id", room.id).order("id").range(offset, offset + DISTRACTOR_PAGE_SIZE - 1).abortSignal(signal);
         if (error) throw error;
         return (data ?? []) as unknown as DistractorTagRow[];

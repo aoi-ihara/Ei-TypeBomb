@@ -113,30 +113,6 @@ begin
       from etb_item_similarity.master() m
     $function$;
 
-    CREATE OR REPLACE FUNCTION public.claim_item_tag_batch(p_claim_id uuid)
-     RETURNS uuid[]
-     LANGUAGE sql
-     SET search_path TO ''
-    AS $function$
-      with config as materialized (
-        select m, etb_item_similarity.signature(m) as signature, c.legacy_tag_signature
-        from etb_item_similarity.master() m cross join etb_item_similarity.config c
-        where etb_item_similarity.valid_master(m)
-      ), candidates as (
-        select i.id from public.items i join public.rooms r on r.id=i.room_id cross join config c
-        where r.visibility='public'
-          and (i.tags_version is distinct from i.edit_version
-            or coalesce(i.tags_master_signature,c.legacy_tag_signature) <> c.signature
-            or etb_item_similarity.valid_tags(i.tags_json,c.m) is not true)
-          and (i.tags_claim_until is null or i.tags_claim_until <= now())
-        order by i.id limit 64 for update of i skip locked
-      ), claimed as (
-        update public.items i set tags_claim_id=p_claim_id,tags_claim_until=now()+interval '3 minutes'
-        from candidates c where i.id=c.id returning i.id
-      )
-      select coalesce(array_agg(id order by id),array[]::uuid[]) from claimed
-    $function$;
-
     CREATE OR REPLACE FUNCTION public.read_item_tag_batch(p_claim_id uuid, p_ids uuid[])
      RETURNS TABLE(id uuid, room_id uuid, question text, answer text, edit_version text)
      LANGUAGE sql
@@ -226,7 +202,6 @@ begin
 
     revoke execute on function
         public.get_item_tag_configuration(),
-        public.claim_item_tag_batch(uuid),
         public.read_item_tag_batch(uuid, uuid[]),
         public.save_configured_item_tag_analysis(uuid, uuid, uuid, bigint, jsonb, text),
         public.save_item_tag_analysis(uuid, uuid, uuid, bigint, jsonb),
@@ -235,7 +210,6 @@ begin
         from public, anon, authenticated, service_role;
     grant execute on function
         public.get_item_tag_configuration(),
-        public.claim_item_tag_batch(uuid),
         public.read_item_tag_batch(uuid, uuid[]),
         public.save_configured_item_tag_analysis(uuid, uuid, uuid, bigint, jsonb, text),
         public.save_item_tag_analysis(uuid, uuid, uuid, bigint, jsonb),

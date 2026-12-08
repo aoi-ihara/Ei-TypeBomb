@@ -3,6 +3,8 @@ import test from "node:test";
 import {
     buildDistractorConfig,
     DEFAULT_SIMILARITY_STRENGTH,
+    DISTRACTOR_PAGE_SIZE,
+    loadRoomDistractorConfig,
     sampleWeightedDistractors,
     similarityStrengthFromFlagResponse,
     similarityStrengthFromPayload,
@@ -16,7 +18,7 @@ const items: Item[] = ["correct", "close", "partial", "far", "untagged", "other"
 }));
 const rows: DistractorTagRow[] = items.map((item, index) => ({
     id: "database-" + index, source_item_id: item.id, question: item.prompt, answer: item.answer,
-    tags_version: 1, edit_version: 1,
+    tags_version: 1, edit_version: 1, tags_master_signature: "current",
     tags_json: [
         { topic: { x: 99 } },
         { topic: { x: 99 } },
@@ -27,6 +29,17 @@ const rows: DistractorTagRow[] = items.map((item, index) => ({
         { topic: { y: 99 } },
     ][index],
 }));
+
+test("a room load never combines tag scores from different master generations", async () => {
+    const firstPage = Array.from({ length: DISTRACTOR_PAGE_SIZE }, (_, index) =>
+        rows[index % rows.length],
+    );
+    const readConfig = (signature: string) => loadRoomDistractorConfig("room", items, async offset =>
+        offset === 0 ? firstPage : [{ ...rows[1], tags_master_signature: signature }],
+    {});
+    assert.ok(await readConfig("current"));
+    assert.equal(await readConfig("new-master"), undefined);
+});
 
 test("zero strength preserves the original random choices, including order", () => {
     const config = buildDistractorConfig(items, rows, 0);

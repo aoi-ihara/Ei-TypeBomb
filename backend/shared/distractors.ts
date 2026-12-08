@@ -15,8 +15,9 @@ export type DistractorConfig = {
     scoresByItemId: Record<string, string>;
 };
 
+export const DISTRACTOR_TAG_VIEW = "current_item_distractor_tags";
 export const DISTRACTOR_TAG_COLUMNS =
-    "id,source_item_id,question,answer,tags_json,tags_version,edit_version";
+    "id,source_item_id,question,answer,tags_json,tags_version,edit_version,tags_master_signature";
 export const DISTRACTOR_PAGE_SIZE = 500;
 
 export type DistractorTagRow = {
@@ -25,6 +26,7 @@ export type DistractorTagRow = {
     question: string;
     answer: string;
     tags_json: unknown;
+    tags_master_signature: string;
     tags_version: number | string | null;
     edit_version: number | string;
 };
@@ -199,10 +201,17 @@ export async function loadRoomDistractorConfig(
         if (items.length < 2) return;
         const deadline = AbortSignal.timeout(3000);
         const rows: DistractorTagRow[] = [];
+        let signature: string | undefined;
         for (let offset = 0; ; offset += DISTRACTOR_PAGE_SIZE) {
             if (deadline.aborted) return;
             const page = await readPage(offset, deadline);
-            rows.push(...page);
+            for (const row of page) {
+                // Each page contains only current scores. If the master changes
+                // mid-read, discard the incomplete snapshot.
+                signature ??= row.tags_master_signature;
+                if (!signature || row.tags_master_signature !== signature) return;
+                rows.push(row);
+            }
             if (page.length < DISTRACTOR_PAGE_SIZE) break;
         }
         const config = buildDistractorConfig(items, rows);

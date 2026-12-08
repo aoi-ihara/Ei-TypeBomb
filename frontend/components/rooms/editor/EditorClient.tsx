@@ -770,10 +770,20 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         const submittedPath = window.location.pathname;
         setLinkSaveError(null);
         setIsApplyingLink(true);
-        const saved = await saveRoomData(roomLink);
+        let saved = await saveRoomData(roomLink);
+        // A rename confirmed by reloading from the database can still leave
+        // rebased edits in the form. Save them before replacing the route.
+        if (
+            saved &&
+            window.location.pathname === submittedPath &&
+            !sameEditorSnapshot(roomDataRef.current, syncedSnapshotRef.current)
+        ) {
+            saved = await saveRoomData(roomLink);
+        }
         if (
             !saved ||
             syncedSnapshotRef.current.roomLink !== roomLink ||
+            !sameEditorSnapshot(roomDataRef.current, syncedSnapshotRef.current) ||
             window.location.pathname !== submittedPath
         ) {
             setIsApplyingLink(false);

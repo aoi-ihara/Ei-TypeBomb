@@ -168,7 +168,10 @@ html:has([data-room-list], [data-room-detail], [data-room-editor]) {
     overflow-anchor: none;
 }
 
-/* Password gates keep the shared layout mounted with standalone chrome. */
+/* Standalone views keep the shared layout mounted. */
+:has(> [data-sidebar-navigation]):has([data-room-browse] [data-room-not-found]:not([inert] *))
+    > [data-sidebar-navigation],
+[data-site-frame]:has([data-room-not-found]:not([inert] *)) [data-navigation-header-actions],
 :has(> [data-sidebar-navigation]):has([data-room-browse] [data-room-password-gate]:not([inert] *))
     > [data-sidebar-navigation],
 [data-site-frame]:has([data-room-password-gate]:not([inert] *)) [data-navigation-header-actions] {
