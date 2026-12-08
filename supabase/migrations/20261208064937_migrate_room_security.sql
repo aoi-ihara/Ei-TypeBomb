@@ -1,3 +1,7 @@
+-- Keep the room lock through the migration even when local bootstrap runs
+-- statements separately. The CLI can still batch the migration with its history.
+do $room_security_migration$
+begin
 -- Beta and Production already have this table from the initial rollout.
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated, service_role, authenticator;
@@ -19,7 +23,8 @@ select id from public.rooms
 on conflict (room_id) do nothing;
 
 alter table public.rooms
-    drop constraint ei_typebomb_rooms_visibility_password_check,
+    drop constraint if exists ei_typebomb_rooms_visibility_password_check,
+    drop constraint if exists rooms_visibility_check,
     add constraint rooms_visibility_check
         check (visibility in ('public', 'unlisted', 'private'));
 
@@ -102,10 +107,12 @@ end;
 $$;
 revoke all on function private.check_room_security() from public, anon, authenticated, service_role, authenticator;
 
+drop trigger if exists check_room_security_on_insert on public.rooms;
 create constraint trigger check_room_security_on_insert
 after insert on public.rooms deferrable initially deferred
 for each row execute function private.check_room_security();
 
+drop trigger if exists check_room_security_on_visibility_change on public.rooms;
 create constraint trigger check_room_security_on_visibility_change
 after update on public.rooms deferrable initially deferred
 for each row when (old.visibility is distinct from new.visibility)
@@ -291,3 +298,5 @@ select r.id, r.title, r.user_id, r.explanation, r.max_players, r.bomb_count,
 from public.rooms r;
 revoke all on table public.playable_rooms from public, anon, authenticated, service_role, authenticator, etb_server;
 grant select on table public.playable_rooms to authenticated;
+end;
+$room_security_migration$;
