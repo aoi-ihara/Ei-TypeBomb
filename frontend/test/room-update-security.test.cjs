@@ -23,10 +23,16 @@ function load(file, dependencies, globals = {}) {
 
 const studyFormats = require("../../backend/shared/study-formats.ts");
 const roomColumns = load("../backend/shared/room.ts", { "./study-formats": studyFormats });
+const keywordSearch = load("lib/room/keyword-search.ts", {}, { Intl });
+const examSearch = load("lib/room/exam-search.ts", { "./keyword-search": keywordSearch });
+const listSearch = load("lib/room/list-search.ts", { "./exam-search": examSearch });
+const listView = load("lib/room/list-view.ts", {});
 
 function editor({ user = "owner", owner = "owner", version = 3, busy = false,
-    race = false, lookupError = false, profile = { username: "owner.profile" } } = {}) {
-    const calls = [], writes = [], telemetry = [];
+    race = false, lookupError = false, profile = { username: "owner.profile" },
+    collections = { publicRooms: [], myRooms: [], savedRoomIds: [], savedRooms: [] },
+    searchResult = { ids: [] } } = {}) {
+    const calls = [], writes = [], telemetry = [], searches = [];
     let filters = {}, writing = false;
     const db = {
         async rpc(name, args) {
@@ -143,9 +149,21 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
             releaseRoomDataCache: async (...args) => calls.push("release-room:" + args.join(",")),
         },
         "@/lib/room/revalidate": { revalidateRoomContent() {} },
-        "@/lib/room/list-data": {}, "@/lib/room/list-view": {},
-    }, { TextEncoder, performance, URL, process: { env: { NEXT_PUBLIC_POSTHOG_KEY: "test" } }, crypto: require("node:crypto") });
-    return { update: action.updateRoomFromId, calls, writes, telemetry,
+        "@/lib/room/list-data": { getRoomCollectionsForUser: async (id) => {
+            assert.equal(id, user);
+            return collections;
+        } },
+        "@/lib/room/list-view": listView,
+        "@/lib/room/list-search": listSearch,
+        "@/lib/room/search-server": {
+            MAX_ROOM_SEARCH_BODY_BYTES: 1024,
+            searchPublicRooms: async (query, identity) => {
+                searches.push({ query, userId: identity.userId, ipHash: identity.ipHash });
+                return { ok: true, json: async () => searchResult };
+            },
+        },
+    }, { TextEncoder, Buffer, performance, URL, process: { env: { NEXT_PUBLIC_POSTHOG_KEY: "test" } }, crypto: require("node:crypto") });
+    return { update: action.updateRoomFromId, calls, writes, telemetry, searches,
         requestMcp: method => route[method](new Request("https://ei-typebomb.com/api/mcp", { method })),
         listTools: () => route.POST({
             headers: new Map([["content-type", "application/json"]]),
@@ -461,4 +479,43 @@ test("MCP refuses to create a room without a profile before hashing or writing",
     assert.equal(h.telemetry[0].properties.$etb_error_code, "PROFILE_REQUIRED");
     assert.ok(!h.calls.includes("hash"));
     assert.equal(h.writes.length, 0);
+});
+
+
+test("MCP list search forwards only the authenticated identity to the shared AI search", async () => {
+    const publicRooms = [
+        { id: "one", title: "English vocabulary", visibility: "public" },
+        { id: "two", title: "English grammar", visibility: "public" },
+        { id: "hidden", title: "English private", visibility: "private" },
+    ];
+    const collections = { publicRooms, myRooms: [], savedRoomIds: [], savedRooms: [] };
+    const h = editor({ collections, searchResult: { ids: ["hidden", "two", "one"] } });
+    const result = (await h.mcp({ view: "recommended", query: " English ", limit: 1,
+        userId: "forged" }, "list_rooms")).result;
+    assert.equal(result.isError, undefined);
+    assert.deepEqual(h.searches, [{ query: "English", userId: "owner", ipHash: null }]);
+    assert.equal(result.structuredContent.total, 2);
+    assert.equal(result.structuredContent.next_offset, 1);
+    assert.equal(result.structuredContent.rooms[0].id, "two");
+
+    const guest = editor({ user: null, collections });
+    assert.equal((await guest.mcp({ view: "recommended", query: "English" }, "list_rooms")).unauthorized, true);
+    assert.equal(guest.searches.length, 0);
+});
+
+test("MCP list search validates queries and skips AI for blank and keyword-only views", async () => {
+    const room = { id: "mine", title: "English vocabulary", visibility: "private", userId: "owner" };
+    const h = editor({ collections: { publicRooms: [], myRooms: [room], savedRoomIds: [], savedRooms: [] } });
+    const schema = (await h.listTools()).result.tools.find(tool => tool.name === "list_rooms").inputSchema;
+    assert.equal(schema.properties.query.type, "string");
+    assert.ok(!schema.required?.includes("query"));
+    for (const query of [123, "x".repeat(1024)]) {
+        assert.equal((await h.mcp({ view: "recommended", query }, "list_rooms")).result.isError, true);
+    }
+    for (const query of ["", "English"]) {
+        const result = (await h.mcp({ view: "mine", query }, "list_rooms")).result;
+        assert.equal(result.isError, undefined);
+        assert.equal(result.structuredContent.rooms[0].id, "mine");
+    }
+    assert.equal(h.searches.length, 0);
 });
