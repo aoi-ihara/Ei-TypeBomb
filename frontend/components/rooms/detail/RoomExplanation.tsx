@@ -34,8 +34,12 @@ function layoutsDiffer(
     // different text rectangles for a clamp even when no line is hidden.
     const before = textRects(preview);
     const after = textRects(expanded);
+    // WebKit rounds text ranges at preserved spaces to whole CSS pixels.
+    const differs = (a: number, b: number) => Math.abs(a - b) > 1;
     return before.length !== after.length || before.some((rect, index) =>
-        rect.x !== after[index].x || rect.y !== after[index].y || rect.width !== after[index].width,
+        differs(rect.x, after[index].x) ||
+        differs(rect.y, after[index].y) ||
+        differs(rect.width, after[index].width),
     );
 }
 
