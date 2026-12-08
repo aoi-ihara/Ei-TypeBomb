@@ -1,15 +1,16 @@
 import type { Item } from "./types";
-import { hasActiveTagScores, matchScore, type TagScores } from "./tag-similarity";
+import { activeCategoryCount, hasActiveTagScores, MATCH_SCORE_EPSILON, matchScore, type TagScores } from "./tag-similarity";
 
 export const DISTRACTOR_FLAG = "etb-distractor-selection";
-export const DEFAULT_MINIMUM_MATCH_SCORE = -5;
+export const DEFAULT_SIMILARITY_STRENGTH = 5;
 
 type Category = { category: string; tags: string[] };
 
 // Store one dictionary and compact scores rather than repeating 64 tag names
 // in every replicated online room snapshot.
 export type DistractorConfig = {
-    minimumScore: number;
+    // Snapshots created before weighted selection omit this field.
+    similarityStrength?: number;
     categories: Category[];
     scoresByItemId: Record<string, string>;
 };
@@ -48,37 +49,37 @@ function parseScores(value: unknown): TagScores | undefined {
     return value as TagScores;
 }
 
-// The search coefficient is a sum of logarithms, not a percentage.
-// Support the earlier positive similarityStrength payload as a loss budget.
-export function minimumMatchScore(payload: unknown): number {
-    if (typeof payload === "string") {
-        try { payload = JSON.parse(payload); } catch { return DEFAULT_MINIMUM_MATCH_SCORE; }
-    }
-    if (!isRecord(payload)) return DEFAULT_MINIMUM_MATCH_SCORE;
-    const score = payload.minimumScore;
-    if (typeof score === "number" && Number.isFinite(score) && score >= -100 && score <= 1) return score;
-    const legacy = payload.similarityStrength;
-    if (typeof legacy === "number" && Number.isFinite(legacy) && legacy >= 0 && legacy <= 100) return -legacy;
-    return DEFAULT_MINIMUM_MATCH_SCORE;
+function validatedStrength(value: unknown): number {
+    return typeof value === "number" && Number.isFinite(value) && value >= 0
+        ? value : DEFAULT_SIMILARITY_STRENGTH;
 }
 
-export function thresholdFromFlagResponse(response: unknown): number {
-    if (!isRecord(response) || response.errorsWhileComputingFlags === true) return DEFAULT_MINIMUM_MATCH_SCORE;
+export function similarityStrengthFromPayload(payload: unknown): number {
+    if (typeof payload === "string") {
+        try { payload = JSON.parse(payload); } catch { return DEFAULT_SIMILARITY_STRENGTH; }
+    }
+    if (!isRecord(payload)) return DEFAULT_SIMILARITY_STRENGTH;
+    return validatedStrength(payload.similarityStrength);
+}
+
+export function similarityStrengthFromFlagResponse(response: unknown): number {
+    if (!isRecord(response) || response.errorsWhileComputingFlags === true) return DEFAULT_SIMILARITY_STRENGTH;
     const detail = isRecord(response.flags) ? response.flags[DISTRACTOR_FLAG] : undefined;
     if (isRecord(detail)) {
-        if (detail.enabled !== true) return DEFAULT_MINIMUM_MATCH_SCORE;
+        if (detail.enabled !== true) return DEFAULT_SIMILARITY_STRENGTH;
         if (isRecord(detail.metadata) && detail.metadata.payload != null)
-            return minimumMatchScore(detail.metadata.payload);
+            return similarityStrengthFromPayload(detail.metadata.payload);
     }
     const legacy = isRecord(response.featureFlags) ? response.featureFlags[DISTRACTOR_FLAG] : undefined;
-    if (legacy === false || legacy === undefined && !isRecord(detail)) return DEFAULT_MINIMUM_MATCH_SCORE;
-    return minimumMatchScore(isRecord(response.featureFlagPayloads)
+    const legacyEnabled = legacy === true || (typeof legacy === "string" && legacy.length > 0);
+    if (legacy === false || (!isRecord(detail) && !legacyEnabled)) return DEFAULT_SIMILARITY_STRENGTH;
+    return similarityStrengthFromPayload(isRecord(response.featureFlagPayloads)
         ? response.featureFlagPayloads[DISTRACTOR_FLAG] : undefined);
 }
 
-async function fetchThreshold(roomId: string, env: FlagEnvironment, signal: AbortSignal): Promise<number> {
+async function fetchSimilarityStrength(roomId: string, env: FlagEnvironment, signal: AbortSignal): Promise<number> {
     const token = env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || env.NEXT_PUBLIC_POSTHOG_KEY;
-    if (!token) return DEFAULT_MINIMUM_MATCH_SCORE;
+    if (!token) return DEFAULT_SIMILARITY_STRENGTH;
     try {
         // Assignment is room-scoped, not player-scoped, so all online players
         // and replacement servers agree. Do not send room content or its raw ID.
@@ -92,14 +93,14 @@ async function fetchThreshold(roomId: string, env: FlagEnvironment, signal: Abor
             signal,
             cache: "no-store",
         });
-        return response.ok ? thresholdFromFlagResponse(await response.json()) : DEFAULT_MINIMUM_MATCH_SCORE;
+        return response.ok ? similarityStrengthFromFlagResponse(await response.json()) : DEFAULT_SIMILARITY_STRENGTH;
     } catch {
-        return DEFAULT_MINIMUM_MATCH_SCORE;
+        return DEFAULT_SIMILARITY_STRENGTH;
     }
 }
 
 export function buildDistractorConfig(
-    items: readonly Item[], rows: readonly DistractorTagRow[], minimumScore = DEFAULT_MINIMUM_MATCH_SCORE,
+    items: readonly Item[], rows: readonly DistractorTagRow[], similarityStrength = DEFAULT_SIMILARITY_STRENGTH,
 ): DistractorConfig | undefined {
     const byId = new Map(items.map(item => [item.id, item]));
     const scores = new Map<string, TagScores>();
@@ -129,7 +130,7 @@ export function buildDistractorConfig(
             (values[category]?.[tag] ?? 0).toString(36).padStart(2, "0"),
         )).join(""),
     ]));
-    return { minimumScore, categories, scoresByItemId };
+    return { similarityStrength: validatedStrength(similarityStrength), categories, scoresByItemId };
 }
 
 function decodeScores(config: DistractorConfig, id: string): TagScores | undefined {
@@ -147,20 +148,46 @@ function decodeScores(config: DistractorConfig, id: string): TagScores | undefin
     return scores;
 }
 
-export function getSimilarAnswers(
-    item: Item, items: readonly Item[], config?: DistractorConfig,
-): Set<string> {
-    const result = new Set<string>();
-    if (!config || !Number.isFinite(config.minimumScore)) return result;
+export function sampleWeightedDistractors(
+    item: Item,
+    items: readonly Item[],
+    count: number,
+    random: () => number,
+    config?: DistractorConfig,
+): string[] | undefined {
+    if (!config || count < 1) return;
+    const strength = validatedStrength(config.similarityStrength);
+    if (strength === 0) return;
     const query = decodeScores(config, item.id);
-    if (!query || !hasActiveTagScores(query)) return result;
+    const categoryCount = query ? activeCategoryCount(query) : 0;
+    if (!query || categoryCount === 0) return;
+
+    const scores = new Map<string, number>();
+    let hasTaggedCandidate = false;
     for (const candidate of items) {
         if (candidate.id === item.id || !candidate.answer.trim() || candidate.answer === item.answer) continue;
         const tags = decodeScores(config, candidate.id);
-        if (tags && hasActiveTagScores(tags) &&
-            matchScore(query, tags) >= config.minimumScore) result.add(candidate.answer);
+        let similarity = 0;
+        if (tags && hasActiveTagScores(tags)) {
+            hasTaggedCandidate = true;
+            // Each active query category has unit weight. Invert the mean log
+            // overlap and remove epsilon so zero overlap is 0 and full overlap is 1.
+            const meanLogOverlap = matchScore(query, tags) / categoryCount;
+            similarity = Math.min(1, Math.max(0, Math.exp(meanLogOverlap) - MATCH_SCORE_EPSILON));
+        }
+        // One draw per displayed answer, using its best matching item.
+        scores.set(candidate.answer, Math.max(scores.get(candidate.answer) ?? 0, similarity));
     }
-    return result;
+    if (!hasTaggedCandidate || scores.size <= count) return;
+
+    const ranked = Array.from(scores, ([answer, similarity]) => {
+        const uniform = Math.min(1 - Number.EPSILON, Math.max(Number.MIN_VALUE, random()));
+        return { answer, similarity, noise: -Math.log(-Math.log(uniform)) };
+    });
+    // Compare strength × similarity + Gumbel noise without rounding away the
+    // noise for equally similar answers at very large strengths.
+    ranked.sort((a, b) => (b.similarity - a.similarity) * strength + (b.noise - a.noise));
+    return ranked.slice(0, count).map(({ answer }) => answer);
 }
 
 // Call only after the ordinary room lookup has authorized access. The caller's
@@ -183,7 +210,7 @@ export async function loadRoomDistractorConfig(
         }
         const config = buildDistractorConfig(items, rows);
         if (!config || deadline.aborted) return;
-        return { ...config, minimumScore: await fetchThreshold(roomId, env, deadline) };
+        return { ...config, similarityStrength: await fetchSimilarityStrength(roomId, env, deadline) };
     } catch {
         // Missing migrations, RLS denial, network failures and untagged rooms
         // all fall back to the original random choice generation.

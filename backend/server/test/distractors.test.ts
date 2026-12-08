@@ -1,63 +1,164 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildDistractorConfig, DEFAULT_MINIMUM_MATCH_SCORE, getSimilarAnswers, minimumMatchScore, thresholdFromFlagResponse, type DistractorTagRow } from "../../shared/distractors";
+import {
+    buildDistractorConfig,
+    DEFAULT_SIMILARITY_STRENGTH,
+    sampleWeightedDistractors,
+    similarityStrengthFromFlagResponse,
+    similarityStrengthFromPayload,
+    type DistractorTagRow,
+} from "../../shared/distractors";
 import { createChoiceOptions, onlineChoiceOptions } from "../../shared/study-formats";
-import { matchScore } from "../../shared/tag-similarity";
 import type { Item } from "../../shared/types";
 
-const items: Item[] = ["correct", "close1", "close2", "close3", "far", "untagged", "close1"].map((answer, index) => ({
+const items: Item[] = ["correct", "close", "partial", "far", "untagged", "other", "close"].map((answer, index) => ({
     id: String(index), type: "typed_recall", prompt: "question " + index, answer,
 }));
 const rows: DistractorTagRow[] = items.map((item, index) => ({
     id: "database-" + index, source_item_id: item.id, question: item.prompt, answer: item.answer,
     tags_version: 1, edit_version: 1,
-    tags_json: index === 5 ? null : { topic: { x: index === 4 ? 0 : 99, y: index === 4 ? 99 : 0 } },
+    tags_json: [
+        { topic: { x: 99 } },
+        { topic: { x: 99 } },
+        { topic: { x: 57 } },
+        { topic: { y: 99 } },
+        null,
+        { topic: { x: 36 } },
+        { topic: { y: 99 } },
+    ][index],
 }));
 
-test("threshold uses the same directional log-overlap as room search", () => {
-    const score = matchScore({ topic: { x: 99, y: 0 } }, { topic: { x: 99, y: 0 } });
-    const config = buildDistractorConfig(items, rows, score);
-    assert.deepEqual([...getSimilarAnswers(items[0], items, config)], ["close1", "close2", "close3"]);
-    assert.deepEqual([...getSimilarAnswers(items[0], items, buildDistractorConfig(items, rows, score + 0.001))], []);
-    const options = createChoiceOptions(items[0], items, () => 0.5, 4, config);
-    assert.deepEqual(new Set(options), new Set(["correct", "close1", "close2", "close3"]));
-});
-
-test("fills fewer than three matches from distinct remaining same-room answers", () => {
-    const config = buildDistractorConfig(items, rows.filter((_, i) => i === 0 || i === 1), -1);
-    const options = createChoiceOptions(items[0], items, () => 0, 4, config);
-    assert.equal(options.length, 4);
-    assert.equal(new Set(options).size, 4);
-    assert.ok(options.includes("correct") && options.includes("close1"));
-    assert.equal(createChoiceOptions(items[0], items.slice(0, 2), () => 0, 4, config).length, 2);
-});
-
-test("missing, stale or inactive tags preserve the original seeded random choices", () => {
-    for (const modified of [rows.slice(1), rows.map(row => ({ ...row, tags_version: 0 })), rows.map(row => ({ ...row, tags_json: { topic: { x: 15 } } }))]) {
-        const config = buildDistractorConfig(items, modified);
-        assert.deepEqual(onlineChoiceOptions(items[0], items, "game", "bomb", 1, config),
-            onlineChoiceOptions(items[0], items, "game", "bomb", 1));
+test("zero strength preserves the original random choices, including order", () => {
+    const config = buildDistractorConfig(items, rows, 0);
+    assert.equal(config?.similarityStrength, 0);
+    // Option order captured from the PR #93 implementation without tags.
+    assert.deepEqual(onlineChoiceOptions(items[0], items, "game", "bomb", 0, config),
+        ["partial", "correct", "close", "untagged"]);
+    for (let turn = 0; turn < 100; turn++) {
+        assert.deepEqual(onlineChoiceOptions(items[0], items, "game", "bomb", turn, config),
+            onlineChoiceOptions(items[0], items, "game", "bomb", turn));
     }
 });
 
-test("online selection is reproducible after serializing the room config", () => {
-    const config = buildDistractorConfig(items, rows, -1);
-    assert.deepEqual(onlineChoiceOptions(items[0], items, "game", "bomb", 7, config),
-        onlineChoiceOptions(items[0], items, "game", "bomb", 7, JSON.parse(JSON.stringify(config))));
+test("more similar answers appear more often and untagged answers remain eligible", () => {
+    const trials = 3000;
+    function omissions(strength: number) {
+        // Use independent, reproducible game seeds for the distinct draws.
+        const config = buildDistractorConfig(items, rows, strength);
+        const counts = { close: 0, partial: 0, untagged: 0 };
+        for (let seed = 0; seed < trials; seed++) {
+            const options = onlineChoiceOptions(items[0], items, "game-" + seed, "bomb", 0, config);
+            for (const answer of Object.keys(counts) as (keyof typeof counts)[]) {
+                if (!options.includes(answer)) counts[answer]++;
+            }
+        }
+        return counts;
+    }
+    const uniform = omissions(0);
+    const weighted = omissions(5);
+    assert.ok(weighted.close < uniform.close / 4);
+    assert.ok(weighted.close < weighted.partial);
+    assert.ok(weighted.partial < weighted.untagged);
+    assert.ok(weighted.untagged < trials);
 });
 
-test("flag payload supports raw score and legacy loss budget; malformed data falls back", () => {
-    assert.equal(minimumMatchScore({ minimumScore: -2 }), -2);
-    assert.equal(minimumMatchScore('{"similarityStrength":3}'), -3);
-    assert.equal(minimumMatchScore({ minimumScore: "3" }), DEFAULT_MINIMUM_MATCH_SCORE);
+test("duplicate categories do not change the scale of the log-overlap", () => {
+    const doubled = rows.map(row => {
+        const tags = row.tags_json as { topic: Record<string, number> } | null;
+        return { ...row, tags_json: tags ? { ...tags, duplicate: tags.topic } : null };
+    });
+    const singleConfig = buildDistractorConfig(items, rows);
+    const doubledConfig = buildDistractorConfig(items, doubled);
+    for (let turn = 0; turn < 100; turn++) {
+        assert.deepEqual(onlineChoiceOptions(items[0], items, "game", "bomb", turn, doubledConfig),
+            onlineChoiceOptions(items[0], items, "game", "bomb", turn, singleConfig));
+    }
+});
+
+test("uses each distinct same-room answer once and handles a limited answer pool", () => {
+    const config = buildDistractorConfig(items, rows);
+    const subset = [items[0], items[1], items[4], items[6],
+        { ...items[2], answer: " " }, { ...items[3], answer: items[0].answer }];
+    assert.deepEqual(new Set(createChoiceOptions(items[0], subset, () => 0, 4, config)),
+        new Set(["correct", "close", "untagged"]));
+    assert.deepEqual(createChoiceOptions(items[0], [items[0]], () => 0, 4, config), ["correct"]);
+    const options = createChoiceOptions(items[0], items, () => 1, 10, config);
+    assert.equal(options.length, 4);
+    assert.equal(new Set(options).size, 4);
+});
+
+test("missing, stale or inactive question/candidate tags preserve the original seeded choices", () => {
+    const configs = [
+        rows.slice(1),
+        rows.slice(0, 1),
+        rows.map(row => ({ ...row, tags_version: 0 })),
+        rows.map(row => ({ ...row, tags_json: { topic: { x: 15 } } })),
+    ].map(tags => buildDistractorConfig(items, tags));
+    for (const config of configs) {
+        for (let turn = 0; turn < 100; turn++) {
+            assert.deepEqual(onlineChoiceOptions(items[0], items, "game", "bomb", turn, config),
+                onlineChoiceOptions(items[0], items, "game", "bomb", turn));
+        }
+    }
+});
+
+test("online selection is reproducible from the seed and serialized snapshot", () => {
+    const config = buildDistractorConfig(items, rows);
+    const restored = JSON.parse(JSON.stringify(config));
+    const allChoices = new Set<string>();
+    for (let turn = 0; turn < 100; turn++) {
+        const choices = onlineChoiceOptions(items[0], items, "game", "bomb", turn, config);
+        assert.deepEqual(onlineChoiceOptions(items[0], items, "game", "bomb", turn, restored), choices);
+        allChoices.add(JSON.stringify(choices));
+    }
+    assert.ok(allChoices.size > 4);
+});
+
+test("validates strengths and treats a threshold-only payload or snapshot as the default", () => {
+    const fallback = DEFAULT_SIMILARITY_STRENGTH;
+    for (const similarityStrength of [-1, NaN, Infinity, -Infinity, "5", null, undefined]) {
+        assert.equal(similarityStrengthFromPayload({ similarityStrength }), fallback);
+    }
+    for (const invalid of [null, [], "{", { minimumScore: -12 }]) {
+        assert.equal(similarityStrengthFromPayload(invalid), fallback);
+    }
+    assert.equal(similarityStrengthFromPayload('{"minimumScore":-12,"similarityStrength":0}'), 0);
+    assert.equal(similarityStrengthFromPayload({ similarityStrength: Number.MAX_VALUE }), Number.MAX_VALUE);
+
+    const config = buildDistractorConfig(items, rows)!;
+    const oldSnapshot = { categories: config.categories, scoresByItemId: config.scoresByItemId, minimumScore: -12 };
+    assert.deepEqual(onlineChoiceOptions(items[0], items, "game", "bomb", 7, oldSnapshot),
+        onlineChoiceOptions(items[0], items, "game", "bomb", 7, config));
+});
+
+test("supports both flag response shapes and defaults on disabled or invalid flags", () => {
     const key = "etb-distractor-selection";
-    assert.equal(thresholdFromFlagResponse({ flags: { [key]: { enabled: true, metadata: { payload: '{"minimumScore":-3}' } } } }), -3);
-    assert.equal(thresholdFromFlagResponse({ flags: { [key]: { enabled: false } } }), DEFAULT_MINIMUM_MATCH_SCORE);
-    assert.equal(thresholdFromFlagResponse({ featureFlags: { [key]: "control" }, featureFlagPayloads: { [key]: '{"minimumScore":-4}' } }), -4);
+    const enabled = { flags: { [key]: { enabled: true, metadata: { payload: '{"similarityStrength":0}' } } } };
+    const legacy = { featureFlags: { [key]: "control" }, featureFlagPayloads: { [key]: '{"similarityStrength":2.5}' } };
+    assert.equal(similarityStrengthFromFlagResponse(enabled), 0);
+    assert.equal(similarityStrengthFromFlagResponse(legacy), 2.5);
+    for (const response of [
+        null, {},
+        { ...enabled, errorsWhileComputingFlags: true },
+        { ...legacy, flags: { [key]: { enabled: false } } },
+        { ...legacy, featureFlags: { [key]: false } },
+        { ...legacy, featureFlags: { [key]: null } },
+        { flags: { [key]: { enabled: true, metadata: { payload: '{"similarityStrength":-5}' } } } },
+    ]) {
+        assert.equal(similarityStrengthFromFlagResponse(response), DEFAULT_SIMILARITY_STRENGTH);
+    }
+});
+
+test("equal similarities still use noise at the largest finite strength", () => {
+    const sameTags = rows.map(row => ({ ...row, tags_json: { topic: { x: 99 } } }));
+    const config = buildDistractorConfig(items, sameTags, Number.MAX_VALUE);
+    const uniformDraws = [0, 1, 0, 0, 0];
+    assert.deepEqual(sampleWeightedDistractors(items[0], items, 1, () => uniformDraws.shift()!, config),
+        ["partial"]);
 });
 
 test("older clients and rollback servers retain the same correct option index", () => {
-    const config = buildDistractorConfig(items, rows, -1);
+    const config = buildDistractorConfig(items, rows);
     for (let turn = 0; turn < 100; turn++) {
         const legacy = onlineChoiceOptions(items[0], items, "game", "bomb", turn);
         const updated = onlineChoiceOptions(items[0], items, "game", "bomb", turn, config);
