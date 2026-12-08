@@ -188,7 +188,12 @@ function RoomListContent({
         profile?.ownerId && profile.ownerId === currentUserId,
     );
     useEffect(() => {
-        if (!isOwnProfile || !profile || !currentUser || currentUser.username === profile.username)
+        if (
+            !isOwnProfile ||
+            !profile ||
+            !currentUser ||
+            currentUser.username === profile.username
+        )
             return;
         reconcile({
             currentUser: { ...currentUser, username: profile.username },
@@ -336,7 +341,10 @@ function RoomListContent({
     return (
         <Shell size="xlarge">
             {profile && (
-                <ProfileHeader profile={profile} ownerId={isOwnProfile ? profile.ownerId : undefined} />
+                <ProfileHeader
+                    profile={profile}
+                    ownerId={isOwnProfile ? profile.ownerId : undefined}
+                />
             )}
             <div className="flex w-full items-center justify-between gap-4">
                 <form

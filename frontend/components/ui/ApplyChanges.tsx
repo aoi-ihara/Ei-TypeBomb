@@ -16,7 +16,7 @@ export default function ApplyChanges({
     return (
         <Collapsible
             open={visible}
-            className={`flex z-2 ${visible ? "mb-4" : "scale-y-0 py-0 opacity-0 blur-md pointer-events-none"} flex-col gap-4 origin-top ease-etb transition-all duration-(--duration-etb)`}
+            className={`flex z-2 ${visible ? "mt-4" : "scale-y-0 py-0 opacity-0 blur-md pointer-events-none"} flex-col gap-4 origin-top ease-etb transition-all duration-(--duration-etb)`}
             childrenClassName="flex flex-col gap-4 items-center"
         >
             <Button
