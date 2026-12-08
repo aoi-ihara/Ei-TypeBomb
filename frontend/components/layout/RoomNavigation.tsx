@@ -77,12 +77,12 @@ export default class RoomNavigation extends Component<Props> {
     private sequence = 0;
 
     componentDidMount() {
-        window.addEventListener("popstate", this.onPopState);
+        window.addEventListener("popstate", this.onPopState, true);
         document.addEventListener("click", this.onLinkClick, true);
     }
 
     componentWillUnmount() {
-        window.removeEventListener("popstate", this.onPopState);
+        window.removeEventListener("popstate", this.onPopState, true);
         document.removeEventListener("click", this.onLinkClick, true);
         this.cancel();
     }
@@ -171,6 +171,22 @@ export default class RoomNavigation extends Component<Props> {
         if (this.current?.kind === "editor") this.current.editedRoom = { id, path };
     };
 
+    replaceEditorPath = (href: string) => {
+        const from = this.current;
+        if (from?.kind !== "editor") return false;
+
+        const path = normalize(new URL(href, window.location.href).pathname);
+        this.cancel();
+        this.request = {
+            path,
+            from,
+            direction: "push",
+            history: { ...from, path, top: window.scrollY },
+        };
+        this.props.replace(href, { scroll: false });
+        return true;
+    };
+
     private onPopState = (event: PopStateEvent) => {
         const from = this.current;
         const path = normalize(window.location.pathname);
@@ -184,9 +200,11 @@ export default class RoomNavigation extends Component<Props> {
         const edited = from.kind === "editor" ? from.editedRoom : undefined;
         if (edited && history.kind === "detail" && history.roomKey === edited.id &&
             path !== edited.path) {
+            // Handle this entry before the App Router restores the expired URL.
+            event.stopImmediatePropagation();
             history.path = edited.path;
             this.request = { path: edited.path, from, history, direction: "pop" };
-            this.props.replace(edited.path + window.location.search, { scroll: false });
+            this.props.replace(edited.path + window.location.search + window.location.hash, { scroll: false });
             return;
         }
         const center = history.kind === "list" && from.previous === history && !!from.selectedRoom?.roomId;

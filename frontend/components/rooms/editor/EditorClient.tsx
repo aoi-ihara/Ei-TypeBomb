@@ -43,6 +43,7 @@ import {
 import Toggle from "@/components/ui/Toggle";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
+import ApplyChanges from "@/components/ui/ApplyChanges";
 import { useRouter } from "next/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import {
@@ -135,6 +136,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     const [roomLink, setRoomLink] = useState(
         initialRoom.link ?? initialRoom.id,
     );
+    const [isApplyingLink, setIsApplyingLink] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [isDeletingRoom, setIsDeletingRoom] = useState(false);
     const [deleteError, setDeleteError] = useState("");
@@ -590,10 +592,12 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         }
     };
 
-    const saveRoomData = useCallback((): Promise<boolean> => {
-        const snapshot = { ...roomDataRef.current };
+    const saveRoomData = useCallback((linkToApply?: string): Promise<boolean> => {
+        const draft = roomDataRef.current;
         const generation = saveGenerationRef.current;
         const attempt = saveQueueRef.current.then(async () => {
+            const baseline = syncedSnapshotRef.current;
+            const snapshot = { ...draft, roomLink: linkToApply ?? baseline.roomLink };
             const {
                 roomId,
                 roomTitle,
@@ -609,14 +613,14 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 !roomId ||
                 !items ||
                 !isLoadedRef.current ||
-                generation !== saveGenerationRef.current ||
-                sameEditorSnapshot(snapshot, syncedSnapshotRef.current)
+                generation !== saveGenerationRef.current
             ) {
                 return false;
             }
 
+            if (sameEditorSnapshot(snapshot, baseline)) return true;
+
             try {
-                const baseline = syncedSnapshotRef.current;
                 const updatedRoom = validRoomUpdate({
                     id: roomId,
                     title: roomTitle,
@@ -641,8 +645,14 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     link: baseline.roomLink,
                     ...updatedRoom,
                 });
-                if (sameEditorSnapshot(persistedSnapshot, baseline))
-                    return true;
+                if (linkToApply !== undefined && !sameEditorSnapshot(persistedSnapshot, snapshot)) {
+                    setLinkSaveError({
+                        value: linkToApply,
+                        message: "入力内容に保存できない項目があります。修正してからリンクを適用してください。",
+                    });
+                    return false;
+                }
+                if (sameEditorSnapshot(persistedSnapshot, baseline)) return true;
 
                 let result = await persistRoom(
                     updatedRoom,
@@ -677,7 +687,12 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     return false;
                 }
                 if (result.status === "conflict") {
-                    await refreshRoomData();
+                    if (await refreshRoomData() && linkToApply !== undefined) {
+                        setLinkSaveError({
+                            value: linkToApply,
+                            message: "ほかの場所で更新されました。内容を確認してもう一度保存してください。",
+                        });
+                    }
                     return false;
                 }
                 if (result.status === "error") {
@@ -710,6 +725,31 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         return attempt;
     }, [refreshRoomData, persistRoom]);
 
+    const handleApplyLink = async () => {
+        if (isApplyingLink || roomLink === openedLink || validateLink(roomLink)) return;
+        if (!isLoadedRef.current) {
+            setLinkSaveError({ value: roomLink, message: "ルームの最新情報を確認してからお試しください。" });
+            return;
+        }
+
+        const submittedPath = window.location.pathname;
+        setLinkSaveError(null);
+        setIsApplyingLink(true);
+        const saved = await saveRoomData(roomLink);
+        if (!saved || syncedSnapshotRef.current.roomLink !== roomLink ||
+            window.location.pathname !== submittedPath) {
+            setIsApplyingLink(false);
+            return;
+        }
+
+        const room = { id: roomId, link: roomLink, ownerUsername };
+        const editorPath = getRoomPath(room, "edit");
+        const href = editorPath + window.location.search + window.location.hash;
+        roomNavigation?.rememberEditorRoomPath(roomId, getRoomPath(room));
+        startNavigationProgress();
+        if (!roomNavigation?.replaceEditorPath(href)) router.replace(href, { scroll: false });
+    };
+
     const handleBack = async () => {
         await saveRoomData();
         if (syncedSnapshotRef.current.roomLink !== openedLink) {
@@ -741,7 +781,10 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             !isLoadedRef.current ||
             !roomId ||
             items === null ||
-            sameEditorSnapshot(roomDataRef.current, syncedSnapshotRef.current)
+            sameEditorSnapshot(
+                { ...roomDataRef.current, roomLink: syncedSnapshotRef.current.roomLink },
+                syncedSnapshotRef.current,
+            )
         )
             return;
 
@@ -776,7 +819,6 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         disabledFormats,
         items,
         roomId,
-        roomLink,
         syncRevision,
         saveRoomData,
     ]);
@@ -793,7 +835,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     }, []);
 
     return (
-        <Shell roomEditor className="flex flex-col px-4 gap-4" size="large">
+        <Shell roomEditor inert={isApplyingLink} className="flex flex-col px-4 gap-4" size="large">
             {(editorSyncError || saveError) && (
                 <div
                     className="flex items-center gap-4 text-sm text-red-500"
@@ -923,7 +965,6 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         onChange={(e) => setRoomLink(e.target.value)}
                         label="リンク"
                         font="mono"
-                        type="url"
                         inputClassName="pl-7.5"
                         className={`transition-all w-full duration-(--duration-etb) ease-etb`}
                         value={roomLink}
@@ -940,6 +981,12 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                                 ? linkSaveError.message
                                 : null)
                         }
+                    />
+                    <ApplyChanges
+                        open={roomLink !== openedLink}
+                        pending={isApplyingLink}
+                        disabled={Boolean(validateLink(roomLink))}
+                        onClick={() => void handleApplyLink()}
                     />
                 </div>
 

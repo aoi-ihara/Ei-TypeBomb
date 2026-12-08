@@ -25,9 +25,9 @@ import {
     useRoomListViewer,
     type FeedCurrentUser,
 } from "@/components/rooms/RoomListViewerProvider";
-import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 import type { RoomListSelection } from "@/lib/room/list-return";
 import { rankKeywordRooms } from "@/lib/room/exam-search";
+import ProfileHeader from "@/components/profile/ProfileHeader";
 
 const EMPTY_SAVED_ROOM_IDS: string[] = [];
 
@@ -187,6 +187,16 @@ function RoomListContent({
     const isOwnProfile = Boolean(
         profile?.ownerId && profile.ownerId === currentUserId,
     );
+    useEffect(() => {
+        if (!isOwnProfile || !profile || !currentUser || currentUser.username === profile.username)
+            return;
+        reconcile({
+            currentUser: { ...currentUser, username: profile.username },
+            ownedRoomIds: snapshot.ownedRoomIds,
+            savedRoomIds: null,
+        });
+    }, [currentUser, isOwnProfile, profile, reconcile, snapshot.ownedRoomIds]);
+
     const myRooms = useMemo(() => {
         if (!currentUser) return [];
         if (!deferViewer && currentUser.id === initialCurrentUser?.id)
@@ -207,8 +217,6 @@ function RoomListContent({
         : snapshot.savedRoomIds;
     const viewerLoading = deferViewer && snapshot.status === "idle";
     const viewerError = deferViewer && snapshot.status === "error";
-
-    const navigationItems = getRoomListNavigationItems(!!currentUser);
 
     const roomsInView = useMemo(() => {
         if (profile) {
@@ -325,21 +333,10 @@ function RoomListContent({
         }
     };
 
-    const viewTitle =
-        navigationItems.find((item) => item.value === view)?.label ??
-        "おすすめ";
-
     return (
-        <Shell size="xlarge" title={profile?.displayName ?? viewTitle}>
+        <Shell size="xlarge">
             {profile && (
-                <div className="flex w-full flex-col gap-4">
-                    <p className="font-mono text-xl">@{profile.username}</p>
-                    {profile.bio && (
-                        <p className="whitespace-pre-wrap wrap-anywhere">
-                            {profile.bio}
-                        </p>
-                    )}
-                </div>
+                <ProfileHeader profile={profile} ownerId={isOwnProfile ? profile.ownerId : undefined} />
             )}
             <div className="flex w-full items-center justify-between gap-4">
                 <form

@@ -23,6 +23,7 @@ type ShellProps = {
     onBackClicked?: () => void;
     morphTarget?: boolean | string;
     roomEditor?: boolean;
+    inert?: boolean;
 };
 
 export default function Shell({
@@ -38,6 +39,7 @@ export default function Shell({
     onBackClicked,
     morphTarget = false,
     roomEditor = false,
+    inert,
 }: ShellProps) {
     const router = useRouter();
     const morphRef = useRef<HTMLDivElement>(null);
@@ -87,6 +89,7 @@ export default function Shell({
     return (
         <div
             ref={shellRef}
+            inert={inert}
             data-shell-root
             className="flex flex-col items-center w-full"
             data-room-editor={roomEditor ? "" : undefined}
