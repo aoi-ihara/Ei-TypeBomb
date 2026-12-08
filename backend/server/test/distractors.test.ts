@@ -167,3 +167,39 @@ test("older clients and rollback servers retain the same correct option index", 
         assert.equal(new Set(updated).size, updated.length);
     }
 });
+
+test("answer kind narrows both generators before tags, including rooms without tags", () => {
+    const groups = [
+        ["−３.５", "1,024", "4", "５％", ".25"],
+        ["apple", "café", "banana", "New York", "ＡＢＣ"],
+        ["泳ぐ", "たべる", "ゲーム", "食べ物", "ｶﾒﾗ"],
+        ["한국", "사람", "학교", "水요일", "한글"],
+        ["上海", "東京", "北京", "杭州", "京都"],
+    ];
+    const room = groups.flat().map((answer, i) => ({ ...items[0], id: String(i), answer }));
+    for (const group of groups) {
+        const question = room.find(entry => entry.answer === group[0])!;
+        for (const options of [createChoiceOptions(question, room), onlineChoiceOptions(question, room, "g", "b", 1)]) {
+            assert.equal(new Set(options).size, 4);
+            assert.ok(options.includes(question.answer));
+            assert.ok(options.every(answer => group.includes(answer)));
+        }
+    }
+    const tags = room.map(entry => ({ ...rows[0], source_item_id: entry.id, answer: entry.answer,
+        tags_json: { topic: { x: entry.id === "0" || Number(entry.id) >= 4 ? 99 : 0,
+            y: entry.id === "4" ? 99 : 0 } } }));
+    const config = buildDistractorConfig(room, tags, 1000);
+    const options = createChoiceOptions(room[0], room, () => 0.5, 2, config);
+    assert.deepEqual(new Set(options), new Set([room[0].answer, room[4].answer]));
+});
+
+test("too few distinct matches fill only the remaining slots and preserve the online correct index", () => {
+    const room = ["1", "2", "2", "apple", "空", "꽃"].map((answer, i) => ({ ...items[0], id: String(i), answer }));
+    const latin = room.map(entry => ({ ...entry, answer: "answer" + entry.answer.codePointAt(0) }));
+    for (let turn = 0; turn < 30; turn++) {
+        const options = onlineChoiceOptions(room[0], room, "g", "b", turn);
+        assert.equal(new Set(options).size, 4);
+        assert.ok(options.includes("2"));
+        assert.equal(options.indexOf("1"), onlineChoiceOptions(latin[0], latin, "g", "b", turn).indexOf(latin[0].answer));
+    }
+});
