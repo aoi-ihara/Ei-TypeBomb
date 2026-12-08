@@ -102,6 +102,7 @@ function attempt(
         ...hints,
         ...input,
         english: answer,
+        surface: answer,
         currentSelection: 0,
         input: cells,
         hintLength: initialLength,
@@ -205,7 +206,7 @@ function attempt(
             next[position + offset] = char;
         });
         globals.setInput(next);
-        callback("moveToNext", globals)(next, text.length);
+        callback("moveToNext", globals)(next, position, text.length, "");
         render();
     };
     const report = () => {

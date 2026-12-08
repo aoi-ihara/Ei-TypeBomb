@@ -1,3 +1,4 @@
+import { DISTRACTOR_PAGE_SIZE, DISTRACTOR_TAG_COLUMNS, loadRoomDistractorConfig, type DistractorTagRow } from "../../../shared/distractors";
 import {
     ROOM_SELECT_COLUMNS,
     roomFromRow,
@@ -36,5 +37,24 @@ export async function loadRoom(
     if (!response.ok) throw new Error("Room lookup failed");
     const rows: unknown = await response.json();
     if (!Array.isArray(rows) || rows.length === 0) return null;
-    return roomFromRow(rows[0] as RoomRow);
+    const room = roomFromRow(rows[0] as RoomRow);
+    const distractorConfig = room.disabledFormats?.includes("multiple_choice") ? undefined : await loadRoomDistractorConfig(id, room.items, async (offset, signal) => {
+        const tagsUrl = new URL("/rest/v1/items", url.origin);
+        tagsUrl.searchParams.set("room_id", "eq." + id);
+        tagsUrl.searchParams.set("select", DISTRACTOR_TAG_COLUMNS);
+        tagsUrl.searchParams.set("order", "id");
+        tagsUrl.searchParams.set("offset", String(offset));
+        tagsUrl.searchParams.set("limit", String(DISTRACTOR_PAGE_SIZE));
+        const tagsResponse = await fetch(tagsUrl, {
+            headers: {
+                apikey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+                Authorization: `Bearer ${jwtToken}`,
+                Accept: "application/json",
+            },
+            signal,
+        });
+        if (!tagsResponse.ok) throw new Error("Item tag lookup failed");
+        return await tagsResponse.json() as DistractorTagRow[];
+    }, env);
+    return { ...room, distractorConfig };
 }

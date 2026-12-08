@@ -1,5 +1,6 @@
 import { getTypingAnswer } from "./typing-answer.cjs";
 import type { Item } from "./types";
+import { getSimilarAnswers, type DistractorConfig } from "./distractors";
 
 export const DISABLABLE_FORMATS = ["typing", "multiple_choice"] as const;
 export type DisablableFormat = (typeof DISABLABLE_FORMATS)[number];
@@ -75,6 +76,7 @@ export const createChoiceOptions = (
     items: readonly Item[],
     random: () => number = Math.random,
     optionCount = 4,
+    config?: DistractorConfig,
 ): string[] => {
     const correct = item.answer;
     const distractors = Array.from(
@@ -85,11 +87,21 @@ export const createChoiceOptions = (
                 .filter((answer) => answer.trim() && answer !== correct),
         ),
     );
-    const selectedDistractors = shuffle(distractors, random).slice(
-        0,
-        Math.max(0, optionCount - 1),
-    );
-    return shuffle([correct, ...selectedDistractors], random);
+    const count = Math.max(0, optionCount - 1);
+    const similar = getSimilarAnswers(item, items, config);
+    // Preserve the original correct-answer index, even for older online clients
+    // and rollback servers that do not know about distractorConfig.
+    const legacyOptions = shuffle([correct, ...shuffle(distractors, random).slice(0, count)], random);
+    if (!similar.size) return legacyOptions;
+    const selectedDistractors = shuffle(distractors.filter(answer => similar.has(answer)), random).slice(0, count);
+    if (selectedDistractors.length < count) {
+        const selected = new Set(selectedDistractors);
+        selectedDistractors.push(...shuffle(
+            distractors.filter(answer => !selected.has(answer)), random,
+        ).slice(0, count - selectedDistractors.length));
+    }
+    let next = 0;
+    return legacyOptions.map(answer => answer === correct ? correct : selectedDistractors[next++]);
 };
 
 // Stable choice order for the holder, observers and a replacement game server.
@@ -99,6 +111,7 @@ export function onlineChoiceOptions(
     gameId: string,
     bombId: string,
     turn: number,
+    config?: DistractorConfig,
 ): string[] {
     let seed = 2166136261;
     for (const char of JSON.stringify([gameId, bombId, turn])) {
@@ -107,5 +120,5 @@ export function onlineChoiceOptions(
     return createChoiceOptions(item, items, () => {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         return seed / 4294967296;
-    });
+    }, 4, config);
 }

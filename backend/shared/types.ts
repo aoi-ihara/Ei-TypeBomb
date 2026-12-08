@@ -28,6 +28,7 @@ export type Room = {
     maxPlayers?: number;
     bombCount?: number | null;
     disabledFormats?: DisablableFormat[];
+    distractorConfig?: import("./distractors").DistractorConfig;
     gameDuration: number;
     password?: string | null;
     createdAt?: string;

@@ -29,6 +29,7 @@ type Props = {
     ) => void;
     onSuccess: (option: number) => void;
     choiceOptions?: string[];
+    distractorConfig?: import("../../../backend/shared/distractors").DistractorConfig;
     isPaused?: boolean;
     allowHint?: boolean;
     masteryProgress?: ReactNode;
@@ -41,13 +42,14 @@ export default function SelectionQuestionView({
     onAnswer,
     onSuccess,
     choiceOptions,
+    distractorConfig,
     isPaused = false,
     allowHint = false,
     masteryProgress,
 }: Readonly<Props>) {
     // The component is keyed by the presented turn, so options remain stable
     // even when online room snapshots rerender the surrounding game.
-    const [options] = useState(() => choiceOptions ?? createChoiceOptions(item, items));
+    const [options] = useState(() => choiceOptions ?? createChoiceOptions(item, items, Math.random, 4, distractorConfig));
     const [wrongOptions, setWrongOptions] = useState<Set<number>>(
         () => new Set(),
     );
