@@ -332,12 +332,24 @@ function RoomListContent({
         "おすすめ";
 
     return (
-        <Shell size="xlarge" title={profile?.displayName ?? viewTitle}>
+        <Shell size="xlarge">
             {profile && (
                 <div className="flex w-full flex-col">
-                    <p className="font-mono text-xl mb-4">
-                        @{profile.username}
-                    </p>
+                    <input
+                        className="text-2xl font-bold outline-none mb-4"
+                        value={profile?.displayName ?? viewTitle}
+                        placeholder="表示名"
+                        data-cursor="text"
+                    />
+                    <div className="font-mono text-xl flex mb-4 items-center">
+                        @
+                        <input
+                            className="text-xl outline-none"
+                            value={profile.username}
+                            placeholder="ユーザー名"
+                            data-cursor="text"
+                        />
+                    </div>
                     <Collapsible
                         open={showApplyButton}
                         className={`flex z-2 ${showApplyButton ? "mb-4" : "scale-y-0 py-0 opacity-0 blur-md pointer-events-none"} flex-col gap-4 origin-top ease-etb transition-all duration-(--duration-etb)`}
@@ -348,9 +360,12 @@ function RoomListContent({
                         </Button>
                     </Collapsible>
                     {profile.bio && (
-                        <p className="whitespace-pre-wrap wrap-anywhere">
-                            {profile.bio}
-                        </p>
+                        <textarea
+                            className="outline-none resize-none field-sizing-content"
+                            value={profile.bio}
+                            placeholder="説明"
+                            data-cursor="text"
+                        />
                     )}
                 </div>
             )}
