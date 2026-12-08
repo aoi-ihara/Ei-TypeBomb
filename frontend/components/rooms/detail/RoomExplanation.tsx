@@ -20,17 +20,26 @@ function textRects(element: HTMLElement) {
     });
 }
 
-function layoutsDiffer(collapsed: HTMLElement, expanded: HTMLElement) {
+function layoutsDiffer(
+    collapsed: HTMLElement,
+    preview: HTMLElement,
+    expanded: HTMLElement,
+) {
     if (
-        collapsed.scrollHeight > collapsed.clientHeight ||
-        collapsed.clientHeight !== expanded.clientHeight
+        preview.clientHeight > collapsed.clientHeight ||
+        preview.clientHeight !== expanded.clientHeight
     ) return true;
 
-    // An explicit break can move text even when both versions have the same height.
-    const before = textRects(collapsed);
+    // Compare unclamped text geometry. WebKit can report overflow and
+    // different text rectangles for a clamp even when no line is hidden.
+    const before = textRects(preview);
     const after = textRects(expanded);
+    // WebKit rounds text ranges at preserved spaces to whole CSS pixels.
+    const differs = (a: number, b: number) => Math.abs(a - b) > 1;
     return before.length !== after.length || before.some((rect, index) =>
-        rect.x !== after[index].x || rect.y !== after[index].y || rect.width !== after[index].width,
+        differs(rect.x, after[index].x) ||
+        differs(rect.y, after[index].y) ||
+        differs(rect.width, after[index].width),
     );
 }
 
@@ -43,21 +52,24 @@ export default function RoomExplanation({
     const [expanded, setExpanded] = useState(false);
     const [canExpand, setCanExpand] = useState(false);
     const collapsedRef = useRef<HTMLDivElement>(null);
+    const previewRef = useRef<HTMLDivElement>(null);
     const expandedRef = useRef<HTMLDivElement>(null);
     const preview = explanation.replace(/(?:\r\n|\r|\n)+/g, " ");
 
     useLayoutEffect(() => {
         const collapsed = collapsedRef.current;
+        const unclamped = previewRef.current;
         const full = expandedRef.current;
-        if (!collapsed || !full) return;
+        if (!collapsed || !unclamped || !full) return;
 
         const update = () => {
-            const different = layoutsDiffer(collapsed, full);
+            const different = layoutsDiffer(collapsed, unclamped, full);
             setCanExpand(different);
             if (!different) setExpanded(false);
         };
         const observer = new ResizeObserver(update);
         observer.observe(collapsed);
+        observer.observe(unclamped);
         observer.observe(full);
         document.fonts.addEventListener("loadingdone", update);
 
@@ -85,6 +97,12 @@ export default function RoomExplanation({
                     <div
                         ref={collapsedRef}
                         className={`absolute inset-x-0 top-0 ${textClass} ${collapsedClass}`}
+                    >
+                        {preview}
+                    </div>
+                    <div
+                        ref={previewRef}
+                        className={`absolute inset-x-0 top-0 ${textClass} whitespace-normal`}
                     >
                         {preview}
                     </div>

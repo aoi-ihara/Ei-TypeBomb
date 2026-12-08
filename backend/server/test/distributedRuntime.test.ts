@@ -7,6 +7,7 @@ import {
     resumeDeadlines,
 } from "../../shared/distributed/runtime";
 import { clusterConfig } from "../../shared/distributed/control";
+import { MAX_SNAPSHOT_BYTES } from "../../shared/distributed/types";
 import type {
     Control,
     ControlResult,
@@ -105,6 +106,33 @@ function fixture(items: Room["items"] = room.items) {
         fail: (op: string) => (failure = op),
     };
 }
+test("new checkpoints reserve space for live state by omitting optional distractor data", async () => {
+    const distractorConfig = {
+        similarityStrength: 5,
+        categories: [{ category: "topic", tags: ["test"] }],
+        scoresByItemId: { q: "2r" },
+    };
+    for (const large of [false, true]) {
+        const initial = {
+            ...room,
+            explanation: large ? "x".repeat(MAX_SNAPSHOT_BYTES - 32 * 1024) : undefined,
+            distractorConfig,
+        };
+        const control: Control = {
+            async call(op, args) {
+                return {
+                    ...await fixture().control.call("open"),
+                    value: (op === "open" ? args?.initial : args?.value) as ControlResult["value"],
+                };
+            },
+        };
+        const runtime = new DistributedRoom(room.id, control, () => {});
+        await runtime.open(initial);
+        assert.equal(runtime.state.room.explanation, initial.explanation);
+        assert.deepEqual(runtime.state.room.distractorConfig, large ? undefined : distractorConfig);
+    }
+});
+
 test("duplicate transport loss cannot renew a player's first reconnect deadline", async () => {
     const f = fixture();
     await f.runtime.open(room);

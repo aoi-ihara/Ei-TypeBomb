@@ -3,16 +3,19 @@ DECLARE
         '0123456789abcdefghijklmnopqrstuvwxyz-';
     result text;
     b integer;
+    alphabet_size integer;
 BEGIN
     LOOP
         result := '';
 
         WHILE length(result) < 8 LOOP
+            -- The room link constraint permits hyphens only inside the slug.
+            alphabet_size := CASE WHEN length(result) IN (0, 7) THEN 36 ELSE 37 END;
             b := get_byte(extensions.gen_random_bytes(1), 0);
 
-            IF b < 222 THEN
+            IF b < 256 - (256 % alphabet_size) THEN
                 result := result ||
-                    substr(alphabet, (b % 37) + 1, 1);
+                    substr(alphabet, (b % alphabet_size) + 1, 1);
             END IF;
         END LOOP;
 

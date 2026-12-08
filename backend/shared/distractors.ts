@@ -1,5 +1,5 @@
 import type { Item } from "./types";
-import { activeCategoryCount, hasActiveTagScores, MATCH_SCORE_EPSILON, matchScore, type TagScores } from "./tag-similarity";
+import { activeCategoryCount, hasActiveTagScores, unitWeightSimilarity, type TagScores } from "./tag-similarity";
 
 export const DISTRACTOR_FLAG = "etb-distractor-selection";
 export const DEFAULT_SIMILARITY_STRENGTH = 5;
@@ -15,8 +15,9 @@ export type DistractorConfig = {
     scoresByItemId: Record<string, string>;
 };
 
+export const DISTRACTOR_TAG_VIEW = "current_item_distractor_tags";
 export const DISTRACTOR_TAG_COLUMNS =
-    "id,source_item_id,question,answer,tags_json,tags_version,edit_version";
+    "id,source_item_id,question,answer,tags_json,tags_version,edit_version,tags_master_signature";
 export const DISTRACTOR_PAGE_SIZE = 500;
 
 export type DistractorTagRow = {
@@ -25,6 +26,7 @@ export type DistractorTagRow = {
     question: string;
     answer: string;
     tags_json: unknown;
+    tags_master_signature: string;
     tags_version: number | string | null;
     edit_version: number | string;
 };
@@ -170,10 +172,7 @@ export function sampleWeightedDistractors(
         let similarity = 0;
         if (tags && hasActiveTagScores(tags)) {
             hasTaggedCandidate = true;
-            // Each active query category has unit weight. Invert the mean log
-            // overlap and remove epsilon so zero overlap is 0 and full overlap is 1.
-            const meanLogOverlap = matchScore(query, tags) / categoryCount;
-            similarity = Math.min(1, Math.max(0, Math.exp(meanLogOverlap) - MATCH_SCORE_EPSILON));
+            similarity = unitWeightSimilarity(query, tags, categoryCount);
         }
         // One draw per displayed answer, using its best matching item.
         scores.set(candidate.answer, Math.max(scores.get(candidate.answer) ?? 0, similarity));
@@ -202,10 +201,17 @@ export async function loadRoomDistractorConfig(
         if (items.length < 2) return;
         const deadline = AbortSignal.timeout(3000);
         const rows: DistractorTagRow[] = [];
+        let signature: string | undefined;
         for (let offset = 0; ; offset += DISTRACTOR_PAGE_SIZE) {
             if (deadline.aborted) return;
             const page = await readPage(offset, deadline);
-            rows.push(...page);
+            for (const row of page) {
+                // Each page contains only current scores. If the master changes
+                // mid-read, discard the incomplete snapshot.
+                signature ??= row.tags_master_signature;
+                if (!signature || row.tags_master_signature !== signature) return;
+                rows.push(row);
+            }
             if (page.length < DISTRACTOR_PAGE_SIZE) break;
         }
         const config = buildDistractorConfig(items, rows);

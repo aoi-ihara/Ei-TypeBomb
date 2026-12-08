@@ -1,4 +1,4 @@
-import { DISTRACTOR_PAGE_SIZE, DISTRACTOR_TAG_COLUMNS, loadRoomDistractorConfig, type DistractorTagRow } from "../../../shared/distractors";
+import { DISTRACTOR_PAGE_SIZE, DISTRACTOR_TAG_COLUMNS, DISTRACTOR_TAG_VIEW, loadRoomDistractorConfig, type DistractorTagRow } from "../../../shared/distractors";
 import {
     ROOM_SELECT_COLUMNS,
     roomFromRow,
@@ -39,7 +39,7 @@ export async function loadRoom(
     if (!Array.isArray(rows) || rows.length === 0) return null;
     const room = roomFromRow(rows[0] as RoomRow);
     const distractorConfig = room.disabledFormats?.includes("multiple_choice") ? undefined : await loadRoomDistractorConfig(id, room.items, async (offset, signal) => {
-        const tagsUrl = new URL("/rest/v1/items", url.origin);
+        const tagsUrl = new URL(`/rest/v1/${DISTRACTOR_TAG_VIEW}`, url.origin);
         tagsUrl.searchParams.set("room_id", "eq." + id);
         tagsUrl.searchParams.set("select", DISTRACTOR_TAG_COLUMNS);
         tagsUrl.searchParams.set("order", "id");

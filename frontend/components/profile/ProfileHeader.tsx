@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { unstable_rethrow } from "next/navigation";
 import ApplyChanges from "@/components/ui/ApplyChanges";
 import { updateProfile } from "@/lib/profile/update";
 
@@ -64,17 +65,27 @@ function ProfileForm({
     const showApplyButton = Object.values(changes).some(
         (value) => value !== undefined,
     );
-    const [error, submit, pending] = useActionState(
-        () =>
-            showApplyButton
-                ? updateProfile(ownerId, profile.username, changes)
-                : null,
-        null,
-    );
+    const [error, setError] = useState<string | null>(null);
+    const [, submit, pending] = useActionState(async () => {
+        if (!showApplyButton) return null;
+
+        setError(null);
+        try {
+            setError(await updateProfile(ownerId, profile.username, changes));
+        } catch (error) {
+            unstable_rethrow(error);
+            setError("プロフィールを保存できませんでした。もう一度お試しください。");
+        }
+        return null;
+    }, null);
 
     return (
         <form action={submit} className="flex w-full mb-12 flex-col">
-            <fieldset disabled={pending} className="flex min-w-0 flex-col">
+            <fieldset
+                disabled={pending}
+                className="flex min-w-0 flex-col"
+                onChange={() => setError(null)}
+            >
                 <input
                     className={`${displayNameClass} outline-none`}
                     value={displayName}

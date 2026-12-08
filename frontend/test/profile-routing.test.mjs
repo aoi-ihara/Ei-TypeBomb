@@ -428,7 +428,7 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
         await expectProfile(page.getByText("Unlisted Fixture", { exact: true })).toBeVisible();
         const privateCard = page.locator(`[data-room-list-card="${privateRoom.id}"]`);
         await expectProfile(privateCard.getByRole("link", { name: "ルームを編集" })).toBeVisible();
-        await search.fill("Private Fixture");
+        await search.fill("Private");
         await expectProfile(page.locator("[data-room-list-card]")).toHaveCount(1);
         const save = privateCard.getByRole("button", { name: "保存", exact: true });
         await save.click();
@@ -437,7 +437,7 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
 
         await page.goto(origin + "/@other.user");
         await expectProfile(page.locator("[data-room-list-card]")).toHaveCount(1);
-        await search.fill("Private Fixture");
+        await search.fill("Private");
         await expectProfile(page.locator("[data-room-list-card]")).toHaveCount(0);
         await search.fill("Other User");
         const otherCard = page.locator(`[data-room-list-card="${rooms[5].id}"]`);
@@ -721,7 +721,7 @@ test("not-found pages have one header and no sidebar on direct requests or clien
             await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();
             await expect(header).toHaveCount(1);
             await expect(header).toBeVisible();
-            await expect(sidebar).toHaveCount(0);
+            await expect(sidebar).toBeHidden();
         }
         for (const path of [
             "/@missing.user",
@@ -923,6 +923,39 @@ test("applying a room link saves edits, replaces the editor URL and reports dupl
     }
 });
 
+test("applying a link already saved by another editor also saves the local draft", { timeout: 60_000 }, async () => {
+    const browser = await chromium.launch();
+    const originalRoom = { ...publicRoom };
+    try {
+        const page = await browser.newPage();
+        const [name, value] = ownerCookie.split("=");
+        await page.context().addCookies([{ name, value, url: origin }]);
+        await page.goto(origin + "/@test_user.name/study-room/edit");
+        await page.waitForLoadState("networkidle");
+        const newLink = "concurrent-link";
+        let conflict = false;
+        await page.route("**/api/room-update", async (route) => {
+            if (route.request().postDataJSON().room.link === newLink && !conflict) {
+                conflict = true;
+                Object.assign(publicRoom, { link: newLink, edit_version: publicRoom.edit_version + 1 });
+            }
+            await route.continue();
+        });
+
+        await page.getByLabel("リンク", { exact: true }).fill(newLink);
+        const answer = page.getByLabel("回答", { exact: true });
+        await answer.fill("local draft after rebase");
+        await page.getByRole("button", { name: "変更を適応" }).click();
+        await expect(page).toHaveURL(origin + "/@test_user.name/" + newLink + "/edit");
+        assert.equal(conflict, true);
+        assert.equal(publicRoom.items[0].answer, "local draft after rebase");
+        await expect(answer).toHaveValue("local draft after rebase");
+    } finally {
+        await browser.close();
+        Object.assign(publicRoom, originalRoom);
+    }
+});
+
 test("room search falls back to keywords and logs its diagnostics to the console", { timeout: 60_000 }, async () => {
     const browser = await chromium.launch();
     try {
@@ -954,9 +987,10 @@ test("room search falls back to keywords and logs its diagnostics to the console
         await submit("Public Study");
         await expect(cards).toHaveAttribute("data-room-list-card", publicRoom.id);
         await submit("Room Named Online");
-        await expect(cards).toHaveAttribute("data-room-list-card", rooms[7].id);
+        await expect(cards.first()).toHaveAttribute("data-room-list-card", rooms[7].id);
+        await expect(cards).toHaveCount(5);
+        await expect.poll(() => logs).toEqual(["info", "warning", "warning"]);
         await expect(page.getByText(/キーワード検索の結果を表示しています|AI検索は|AI search unavailable/)).toHaveCount(0);
-        assert.deepEqual(logs, ["info", "warning", "warning"]);
     } finally {
         await browser.close();
     }

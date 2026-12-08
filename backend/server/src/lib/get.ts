@@ -1,4 +1,4 @@
-import { DISTRACTOR_PAGE_SIZE, DISTRACTOR_TAG_COLUMNS, loadRoomDistractorConfig, type DistractorTagRow } from "../../../shared/distractors";
+import { DISTRACTOR_PAGE_SIZE, DISTRACTOR_TAG_COLUMNS, DISTRACTOR_TAG_VIEW, loadRoomDistractorConfig, type DistractorTagRow } from "../../../shared/distractors";
 import { createClient } from "@supabase/supabase-js";
 import {
     ROOM_SELECT_COLUMNS,
@@ -23,11 +23,14 @@ export const getRoomFromId = async (id: string, jwtToken: string) => {
                 headers: {
                     Authorization: `Bearer ${jwtToken}`,
                 },
-                fetch: (input, init) =>
-                    fetch(input, {
+                fetch: (input, init) => {
+                    const timeout = AbortSignal.timeout(10_000);
+                    const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
+                    return fetch(input, {
                         ...init,
-                        signal: AbortSignal.timeout(10_000),
-                    }),
+                        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+                    });
+                },
             },
             auth: {
                 persistSession: false,
@@ -67,7 +70,7 @@ export const getRoomFromId = async (id: string, jwtToken: string) => {
 
         const room = roomFromRow(data as RoomRow);
         const distractorConfig = room.disabledFormats?.includes("multiple_choice") ? undefined : await loadRoomDistractorConfig(id, room.items, async (offset, signal) => {
-            const { data, error } = await supabase.from("items").select(DISTRACTOR_TAG_COLUMNS)
+            const { data, error } = await supabase.from(DISTRACTOR_TAG_VIEW).select(DISTRACTOR_TAG_COLUMNS)
                 .eq("room_id", id).order("id").range(offset, offset + DISTRACTOR_PAGE_SIZE - 1).abortSignal(signal);
             if (error) throw error;
             return (data ?? []) as unknown as DistractorTagRow[];

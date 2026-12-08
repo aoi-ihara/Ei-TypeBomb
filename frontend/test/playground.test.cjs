@@ -1541,7 +1541,10 @@ test("actual solo Client callbacks cover all words and keep practicing without a
         assert.equal(globals.schedulerRef.current.completedCycles, 1);
         assert.equal(globals.userReviewCountRef.current, size);
         const recallEvents = events.filter(
-            (x) => x.event === "playground_item_recalled",
+            (x) =>
+                x.event === "item_answered" &&
+                x.mode === "offline" &&
+                x.format === "typing",
         );
         assert.equal(recallEvents.length, size);
         assert(

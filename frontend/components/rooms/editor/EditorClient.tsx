@@ -706,6 +706,8 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                             (await refreshRoomData()) &&
                             linkToApply !== undefined
                         ) {
+                            if (syncedSnapshotRef.current.roomLink === linkToApply)
+                                return true;
                             setLinkSaveError({
                                 value: linkToApply,
                                 message:
@@ -730,6 +732,14 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 } catch (error) {
                     console.error("Failed to save room:", error);
                     if (generation === saveGenerationRef.current) {
+                        // A rename can commit even when its response is lost.
+                        if (
+                            linkToApply !== undefined &&
+                            (await refreshRoomData()) &&
+                            syncedSnapshotRef.current.roomLink === linkToApply
+                        ) {
+                            return true;
+                        }
                         setSaveError(
                             "ルームを保存できませんでした。もう一度お試しください。",
                         );
@@ -760,10 +770,20 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         const submittedPath = window.location.pathname;
         setLinkSaveError(null);
         setIsApplyingLink(true);
-        const saved = await saveRoomData(roomLink);
+        let saved = await saveRoomData(roomLink);
+        // A rename confirmed by reloading from the database can still leave
+        // rebased edits in the form. Save them before replacing the route.
+        if (
+            saved &&
+            window.location.pathname === submittedPath &&
+            !sameEditorSnapshot(roomDataRef.current, syncedSnapshotRef.current)
+        ) {
+            saved = await saveRoomData(roomLink);
+        }
         if (
             !saved ||
             syncedSnapshotRef.current.roomLink !== roomLink ||
+            !sameEditorSnapshot(roomDataRef.current, syncedSnapshotRef.current) ||
             window.location.pathname !== submittedPath
         ) {
             setIsApplyingLink(false);
