@@ -4,8 +4,9 @@ test("room explanation starts collapsed and toggles the complete multiline text"
     page,
 }) => {
     await page.goto("http://127.0.0.1:3102/explanation");
-    const explanation = page.locator("[data-room-explanation]");
-    const toggle = page.getByRole("button", {
+    const section = page.getByRole("region", { name: "長い複数行の説明" });
+    const explanation = section.locator("[data-room-explanation]");
+    const toggle = section.getByRole("button", {
         name: /^(もっと見る|閉じる)$/,
     });
     const original = Array.from(
@@ -58,4 +59,36 @@ test("room explanation starts collapsed and toggles the complete multiline text"
     await expectExpanded();
     await page.reload();
     await expectCollapsed();
+});
+
+test("the toggle follows wrapping and explicit line breaks", async ({ page }) => {
+    await page.goto("http://127.0.0.1:3102/explanation");
+    const wrapping = page.getByRole("region", { name: "幅で折り返す説明" });
+    const text = wrapping.locator("[data-room-explanation]");
+    const toggle = wrapping.getByRole("button", { name: /^(もっと見る|閉じる)$/ });
+    const multiline = page.getByRole("region", { name: "短い複数行の説明" });
+    const multilineToggle = multiline.getByRole("button", { name: /^(もっと見る|閉じる)$/ });
+
+    await expect(multilineToggle).toHaveAccessibleName("もっと見る");
+    await expect(text).toHaveCSS("height", "72px");
+    await expect(toggle).toHaveCount(0);
+    const matchingBreaks = page.getByRole("region", { name: "折り返しと同じ位置で改行する説明" });
+    await expect(matchingBreaks.getByRole("button")).toHaveCount(0);
+
+    const resize = (width: string) => wrapping.evaluate((element, width) => {
+        element.style.width = width;
+    }, width);
+    await resize("6ch");
+    await expect(toggle).toHaveAccessibleName("もっと見る");
+    await toggle.click();
+    await expect(toggle).toHaveAccessibleName("閉じる");
+    await expect(text).toHaveCSS("height", "144px");
+
+    await resize("36ch");
+    await expect(text).toHaveCSS("height", "24px");
+    await expect(toggle).toHaveCount(0);
+
+    await resize("6ch");
+    await expect(toggle).toHaveAccessibleName("もっと見る");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
 });
