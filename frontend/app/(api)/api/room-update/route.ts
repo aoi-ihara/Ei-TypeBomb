@@ -14,7 +14,10 @@ const error = (message: string, status: number) =>
 export async function POST(request: NextRequest) {
     const origin = request.headers.get("origin");
     const contentType = request.headers.get("content-type")?.split(";")[0].trim();
-    if (!origin || origin !== request.nextUrl.origin || contentType !== "application/json") {
+    // Next can build nextUrl using its listen address instead of the browser's Host.
+    const host = request.headers.get("host");
+    const expectedOrigin = host ? `${request.nextUrl.protocol}//${host}` : request.nextUrl.origin;
+    if (!origin || origin !== expectedOrigin || contentType !== "application/json") {
         return error("不正なリクエストです。", 403);
     }
     if (!(await getUser())) return error("再度サインインしてください。", 401);

@@ -25,10 +25,9 @@ import {
     useRoomListViewer,
     type FeedCurrentUser,
 } from "@/components/rooms/RoomListViewerProvider";
-import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 import type { RoomListSelection } from "@/lib/room/list-return";
 import { rankKeywordRooms } from "@/lib/room/exam-search";
-import Collapsible from "../ui/Collapsible";
+import ProfileHeader from "@/components/profile/ProfileHeader";
 
 const EMPTY_SAVED_ROOM_IDS: string[] = [];
 
@@ -91,7 +90,6 @@ function RoomListContent({
     const [fallbackQuery, setFallbackQuery] = useState("");
     const [searching, setSearching] = useState(false);
     const activeSearch = useRef<AbortController | null>(null);
-    const [showApplyButton, setShowApplyButton] = useState(false);
     useEffect(() => () => activeSearch.current?.abort(), []);
 
     const search = async () => {
@@ -189,6 +187,16 @@ function RoomListContent({
     const isOwnProfile = Boolean(
         profile?.ownerId && profile.ownerId === currentUserId,
     );
+    useEffect(() => {
+        if (!isOwnProfile || !profile || !currentUser || currentUser.username === profile.username)
+            return;
+        reconcile({
+            currentUser: { ...currentUser, username: profile.username },
+            ownedRoomIds: snapshot.ownedRoomIds,
+            savedRoomIds: null,
+        });
+    }, [currentUser, isOwnProfile, profile, reconcile, snapshot.ownedRoomIds]);
+
     const myRooms = useMemo(() => {
         if (!currentUser) return [];
         if (!deferViewer && currentUser.id === initialCurrentUser?.id)
@@ -209,8 +217,6 @@ function RoomListContent({
         : snapshot.savedRoomIds;
     const viewerLoading = deferViewer && snapshot.status === "idle";
     const viewerError = deferViewer && snapshot.status === "error";
-
-    const navigationItems = getRoomListNavigationItems(!!currentUser);
 
     const roomsInView = useMemo(() => {
         if (profile) {
@@ -327,47 +333,10 @@ function RoomListContent({
         }
     };
 
-    const viewTitle =
-        navigationItems.find((item) => item.value === view)?.label ??
-        "おすすめ";
-
     return (
         <Shell size="xlarge">
             {profile && (
-                <div className="flex w-full flex-col">
-                    <input
-                        className="text-2xl font-bold outline-none mb-4"
-                        value={profile?.displayName ?? viewTitle}
-                        placeholder="表示名"
-                        data-cursor="text"
-                    />
-                    <div className="font-mono text-xl flex mb-4 items-center">
-                        @
-                        <input
-                            className="text-xl outline-none"
-                            value={profile.username}
-                            placeholder="ユーザー名"
-                            data-cursor="text"
-                        />
-                    </div>
-                    <Collapsible
-                        open={showApplyButton}
-                        className={`flex z-2 ${showApplyButton ? "mb-4" : "scale-y-0 py-0 opacity-0 blur-md pointer-events-none"} flex-col gap-4 origin-top ease-etb transition-all duration-(--duration-etb)`}
-                        childrenClassName="flex flex-col gap-4 items-center"
-                    >
-                        <Button className="w-full" iconName="check">
-                            変更を適応
-                        </Button>
-                    </Collapsible>
-                    {profile.bio && (
-                        <textarea
-                            className="outline-none resize-none field-sizing-content"
-                            value={profile.bio}
-                            placeholder="自己紹介"
-                            data-cursor="text"
-                        />
-                    )}
-                </div>
+                <ProfileHeader profile={profile} ownerId={isOwnProfile ? profile.ownerId : undefined} />
             )}
             <div className="flex w-full items-center justify-between gap-4">
                 <form

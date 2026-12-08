@@ -138,6 +138,19 @@ async function serveDatabase(request, response) {
             rows = rows.filter((row) => ids.includes(row[column]));
         }
     }
+    if (pathname === profileTablePath && request.method === "PATCH") {
+        const userId = authTokens.get(authorization);
+        if (!userId || searchParams.get("user_id") !== "eq." + userId) {
+            return sendJson(response, { message: "Profile ownership required" }, 403);
+        }
+        let body = "";
+        for await (const chunk of request) body += chunk;
+        const patch = JSON.parse(body);
+        if (patch.username && profiles.some((profile) => profile.user_id !== userId && profile.username === patch.username)) {
+            return sendJson(response, { code: "23505", message: "Username already in use" }, 409);
+        }
+        for (const row of rows) Object.assign(row, patch);
+    }
     const columns = searchParams.get("select").split(",");
     const selected = rows.map((row) => Object.fromEntries(columns.map((key) =>
         key === "items:room_item_data" ? ["items", row.items] : [key, row[key]],
@@ -808,7 +821,7 @@ test("password, editor and game screens keep their standalone layouts", { timeou
     }
 });
 
-test("renaming a room preserves the editor draft and a taken link displays one field error", { timeout: 60_000 }, async () => {
+test("applying a room link saves edits, replaces the editor URL and reports duplicate links", { timeout: 60_000 }, async () => {
     const browser = await chromium.launch();
     const originalRoom = { ...publicRoom };
     const finishRename = Promise.withResolvers();
@@ -825,6 +838,13 @@ test("renaming a room preserves the editor draft and a taken link displays one f
         const [name, value] = ownerCookie.split("=");
         await page.context().addCookies([{ name, value, url: origin }]);
         const url = origin + "/@test_user.name/study-room/edit";
+        const foreignOrigin = await page.request.post(origin + "/api/room-update", {
+            headers: { origin: "https://another.example" },
+            data: { room: { id: publicRoom.id, link: "another-link" }, expectedEditVersion: publicRoom.edit_version },
+        });
+        assert.equal(foreignOrigin.status(), 403);
+        assert.equal(publicRoom.link, originalRoom.link);
+
         const requestStart = requestLog.length;
         await page.goto(origin + "/@test_user.name/study-room");
         await page.getByRole("link", { name: "編集", exact: true }).click();
@@ -834,27 +854,38 @@ test("renaming a room preserves the editor draft and a taken link displays one f
             params.get("select")?.includes("edit_version"),
         )).toBe(true);
         const editor = page.locator("[data-room-editor]");
-        const originalEditor = await editor.elementHandle();
         const link = page.getByLabel("リンク", { exact: true });
         const answer = page.getByLabel("回答", { exact: true });
+        const apply = page.getByRole("button", { name: "変更を適応" });
+        const renamed = origin + "/@test_user.name/renamed-study";
+        await expect(apply).toBeHidden();
         await link.fill("renamed-study");
+        await answer.fill("auto-saved before applying the link");
+        await expect.poll(() => publicRoom.items[0]?.answer).toBe("auto-saved before applying the link");
+        assert.equal(publicRoom.link, originalRoom.link);
+        await expect(page).toHaveURL(url);
+
+        await answer.fill("saved when applying the link");
+        await apply.click();
         await expect.poll(() => renameStarted, { timeout: 15_000 }).toBe(true);
-        await answer.fill("edited during rename");
+        await expect(page).toHaveURL(url);
+        assert.equal(publicRoom.link, originalRoom.link);
         finishRename.resolve();
 
-        await expect.poll(() => publicRoom.link).toBe("renamed-study");
-        await expect.poll(() => publicRoom.items[0]?.answer).toBe("edited during rename");
-        await expect(page).toHaveURL(url);
-        assert.equal(await originalEditor.evaluate((node) => node === document.querySelector("[data-room-editor]")), true);
-        await expect(answer).toHaveValue("edited during rename");
+        await expect(page).toHaveURL(renamed + "/edit");
+        assert.equal(publicRoom.link, "renamed-study");
+        await expect(answer).toHaveValue("saved when applying the link");
+        await expect(apply).toBeHidden();
 
         await link.fill("link-only");
         await answer.fill("edited with a taken link");
+        await apply.click();
         const linkError = editor.getByRole("alert").filter({ hasText: "このリンクはすでに使用されています。" });
         await expect(linkError).toHaveCount(1);
         await expect(linkError).toBeVisible();
         await expect.poll(() => publicRoom.items[0]?.answer).toBe("edited with a taken link");
         assert.equal(publicRoom.link, "renamed-study");
+        await expect(page).toHaveURL(renamed + "/edit");
         const input = await link.boundingBox();
         const error = await linkError.boundingBox();
         assert.equal(Math.round(error.y - input.y - input.height), 16);
@@ -862,9 +893,8 @@ test("renaming a room preserves the editor draft and a taken link displays one f
         await link.fill("renamed-study");
         await expect(linkError).toHaveCount(0);
         await page.getByRole("button", { name: "戻る", exact: true }).click();
-        const renamed = origin + "/@test_user.name/renamed-study";
         await expect(page).toHaveURL(renamed);
-        await expect(page.locator("[data-room-detail]")).toBeVisible();
+        await expect(page.locator("[data-room-detail][data-navigation-morph-target]")).toBeVisible();
         assert.equal((await get("/@test_user.name/study-room/edit", ownerCookie)).status, 404);
 
         await page.getByRole("link", { name: "編集", exact: true }).click();
@@ -872,11 +902,12 @@ test("renaming a room preserves the editor draft and a taken link displays one f
         await expect(link).toHaveValue("renamed-study");
         await expect(answer).toHaveValue("edited with a taken link");
         await link.fill("renamed-again");
-        await expect.poll(() => publicRoom.link).toBe("renamed-again");
-        await expect(page).toHaveURL(renamed + "/edit");
+        await apply.click();
+        await expect(page).toHaveURL(origin + "/@test_user.name/renamed-again/edit");
+        assert.equal(publicRoom.link, "renamed-again");
         await page.goBack();
         await expect(page).toHaveURL(origin + "/@test_user.name/renamed-again");
-        await expect(page.locator("[data-room-detail]")).toBeVisible();
+        await expect(page.locator("[data-room-detail][data-navigation-morph-target]")).toBeVisible();
 
         const oldEditor = await page.goto(url);
         assert.equal(oldEditor.status(), 404);
@@ -982,5 +1013,89 @@ test("format toggles save, and a card-only room starts directly and blocks disab
     } finally {
         await browser.close();
         Object.assign(unlistedRoom, originalRoom);
+    }
+});
+
+test("profile edits persist for the owner and a username change replaces the URL", { timeout: 60_000 }, async () => {
+    const browser = await chromium.launch();
+    const profile = profiles[0];
+    const originalProfile = { ...profile };
+    try {
+        const page = await browser.newPage();
+        const oldPath = "/@test_user.name";
+        const newPath = "/@renamed.profile";
+        await page.goto(origin + oldPath);
+        const publicName = page.getByRole("heading", { name: "Profile Owner" });
+        const publicUsername = page.locator("p").filter({ hasText: /^@test_user\.name$/ });
+        const publicBio = page.locator("p").filter({ hasText: /^Public biography$/ });
+        await expect(publicName).toBeVisible();
+        await expect(publicUsername).toBeVisible();
+        await expect(publicBio).toBeVisible();
+        for (const field of ["表示名", "ユーザー名", "自己紹介"]) {
+            await expect(page.getByRole("textbox", { name: field })).toHaveCount(0);
+        }
+        const profileTextLayout = (locator) => locator.evaluate((element) => {
+            const { top, height } = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return {
+                top, height,
+                fontFamily: style.fontFamily,
+                fontSize: style.fontSize,
+                fontWeight: style.fontWeight,
+                lineHeight: style.lineHeight,
+            };
+        });
+        const publicLayout = await Promise.all([publicName, publicUsername, publicBio].map(profileTextLayout));
+
+        const [name, value] = ownerCookie.split("=");
+        await page.context().addCookies([{ name, value, url: origin }]);
+        await page.reload();
+        const username = page.getByRole("textbox", { name: "ユーザー名" });
+        const displayName = page.getByRole("textbox", { name: "表示名" });
+        const bio = page.getByRole("textbox", { name: "自己紹介" });
+        const apply = page.getByRole("button", { name: "変更を適応" });
+        const ownProfile = page.getByRole("link", { name: "自分のルーム" });
+
+        await expect(username).toHaveValue("test_user.name");
+        await expect(apply).toBeHidden();
+        const ownerLayout = await Promise.all([displayName, username, bio].map(profileTextLayout));
+        assert.deepEqual(ownerLayout, publicLayout);
+        await username.fill("other.user");
+        await displayName.fill("Updated display name");
+        await bio.fill("");
+        await apply.click();
+        await expect(page.getByRole("alert").filter({
+            hasText: "このユーザー名はすでに使用されています。",
+        })).toBeVisible();
+        assert.deepEqual(profile, originalProfile);
+        await expect(page).toHaveURL(origin + oldPath);
+
+        await username.fill("test_user.name");
+        await apply.click();
+        await expect.poll(() => profile.display_name).toBe("Updated display name");
+        assert.equal(profile.bio, "");
+        await expect(apply).toBeHidden();
+        await expect(page).toHaveURL(origin + oldPath);
+
+        await username.fill("renamed.profile");
+        await bio.fill("Updated biography\nSecond line");
+        await apply.click();
+        await expect(page).toHaveURL(origin + newPath);
+        await expect(username).toHaveValue("renamed.profile");
+        await expect(bio).toHaveValue("Updated biography\nSecond line");
+        await expect(ownProfile).toHaveAttribute("href", newPath);
+        assert.equal((await get(oldPath)).status, 404);
+        assert.equal(profile.username, "renamed.profile");
+        assert.equal(profile.bio, "Updated biography\nSecond line");
+        const visitor = await browser.newPage();
+        await visitor.goto(origin + newPath);
+        const biography = visitor.locator("p").filter({ hasText: /Updated biography/ });
+        await expect(biography).toHaveCSS("white-space", "pre-wrap");
+        assert.equal(await biography.textContent(), profile.bio);
+        await page.reload();
+        await expect(displayName).toHaveValue("Updated display name");
+    } finally {
+        await browser.close();
+        Object.assign(profile, originalProfile);
     }
 });
