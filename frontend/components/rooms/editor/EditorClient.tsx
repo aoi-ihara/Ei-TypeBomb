@@ -483,29 +483,35 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     // mounted editor. Once its URL is stale, that refresh would return 404.
     // Rename writes (and later writes from that editor) therefore use a
     // same-origin JSON handler, while sharing the exact same server mutation.
-    const persistRoom = useCallback(async (
-        room: Room,
-        version: number,
-    ): Promise<RoomUpdateResult> => {
-        if (room.link === undefined && syncedSnapshotRef.current.roomLink === openedLink) {
-            return updateRoomFromId(room, version);
-        }
-        const response = await fetch("/api/room-update", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ room, expectedEditVersion: version }),
-            cache: "no-store",
-        });
-        const result: RoomUpdateResult = await response.json();
-        if (result.status === "saved") {
-            roomNavigation?.rememberEditorRoomPath(roomId, getRoomPath({
-                id: roomId,
-                link: room.link ?? syncedSnapshotRef.current.roomLink,
-                ownerUsername,
-            }));
-        }
-        return result;
-    }, [openedLink, ownerUsername, roomId, roomNavigation]);
+    const persistRoom = useCallback(
+        async (room: Room, version: number): Promise<RoomUpdateResult> => {
+            if (
+                room.link === undefined &&
+                syncedSnapshotRef.current.roomLink === openedLink
+            ) {
+                return updateRoomFromId(room, version);
+            }
+            const response = await fetch("/api/room-update", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ room, expectedEditVersion: version }),
+                cache: "no-store",
+            });
+            const result: RoomUpdateResult = await response.json();
+            if (result.status === "saved") {
+                roomNavigation?.rememberEditorRoomPath(
+                    roomId,
+                    getRoomPath({
+                        id: roomId,
+                        link: room.link ?? syncedSnapshotRef.current.roomLink,
+                        ownerUsername,
+                    }),
+                );
+            }
+            return result;
+        },
+        [openedLink, ownerUsername, roomId, roomNavigation],
+    );
 
     const handleVisibilityUpdate = async () => {
         if (isUpdatingVisibilitySettings) return;
@@ -592,143 +598,162 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         }
     };
 
-    const saveRoomData = useCallback((linkToApply?: string): Promise<boolean> => {
-        const draft = roomDataRef.current;
-        const generation = saveGenerationRef.current;
-        const attempt = saveQueueRef.current.then(async () => {
-            const baseline = syncedSnapshotRef.current;
-            const snapshot = { ...draft, roomLink: linkToApply ?? baseline.roomLink };
-            const {
-                roomId,
-                roomTitle,
-                roomExplanation,
-                maxPlayers,
-                gameDuration,
-                bombCount,
-                disabledFormats,
-                items,
-                roomLink,
-            } = snapshot;
-            if (
-                !roomId ||
-                !items ||
-                !isLoadedRef.current ||
-                generation !== saveGenerationRef.current
-            ) {
-                return false;
-            }
-
-            if (sameEditorSnapshot(snapshot, baseline)) return true;
-
-            try {
-                const updatedRoom = validRoomUpdate({
-                    id: roomId,
-                    title: roomTitle,
-                    explanation: roomExplanation,
-                    maxPlayers: Number(maxPlayers),
-                    gameDuration: Number(gameDuration),
+    const saveRoomData = useCallback(
+        (linkToApply?: string): Promise<boolean> => {
+            const draft = roomDataRef.current;
+            const generation = saveGenerationRef.current;
+            const attempt = saveQueueRef.current.then(async () => {
+                const baseline = syncedSnapshotRef.current;
+                const snapshot = {
+                    ...draft,
+                    roomLink: linkToApply ?? baseline.roomLink,
+                };
+                const {
+                    roomId,
+                    roomTitle,
+                    roomExplanation,
+                    maxPlayers,
+                    gameDuration,
                     bombCount,
                     disabledFormats,
                     items,
-                    ...(roomLink !== baseline.roomLink
-                        ? { link: roomLink }
-                        : {}),
-                });
-                let persistedSnapshot = snapshotFromRoom({
-                    title: baseline.roomTitle,
-                    explanation: baseline.roomExplanation,
-                    maxPlayers: Number(baseline.maxPlayers),
-                    gameDuration: baseline.gameDuration,
-                    bombCount: baseline.bombCount,
-                    disabledFormats: baseline.disabledFormats,
-                    items: baseline.items ?? [],
-                    link: baseline.roomLink,
-                    ...updatedRoom,
-                });
-                if (linkToApply !== undefined && !sameEditorSnapshot(persistedSnapshot, snapshot)) {
-                    setLinkSaveError({
-                        value: linkToApply,
-                        message: "入力内容に保存できない項目があります。修正してからリンクを適用してください。",
-                    });
+                    roomLink,
+                } = snapshot;
+                if (
+                    !roomId ||
+                    !items ||
+                    !isLoadedRef.current ||
+                    generation !== saveGenerationRef.current
+                ) {
                     return false;
                 }
-                if (sameEditorSnapshot(persistedSnapshot, baseline)) return true;
 
-                let result = await persistRoom(
-                    updatedRoom,
-                    editVersionRef.current,
-                );
-                if (
-                    generation === saveGenerationRef.current &&
-                    result.status === "error" &&
-                    result.field === "link" &&
-                    updatedRoom.link !== undefined
-                ) {
-                    setLinkSaveError({
-                        value: updatedRoom.link,
-                        message: result.message,
+                if (sameEditorSnapshot(snapshot, baseline)) return true;
+
+                try {
+                    const updatedRoom = validRoomUpdate({
+                        id: roomId,
+                        title: roomTitle,
+                        explanation: roomExplanation,
+                        maxPlayers: Number(maxPlayers),
+                        gameDuration: Number(gameDuration),
+                        bombCount,
+                        disabledFormats,
+                        items,
+                        ...(roomLink !== baseline.roomLink
+                            ? { link: roomLink }
+                            : {}),
                     });
-                    // A rejected link can coexist with valid edits in the same draft.
-                    delete updatedRoom.link;
-                    persistedSnapshot = {
-                        ...persistedSnapshot,
-                        roomLink: baseline.roomLink,
-                    };
-                    if (sameEditorSnapshot(persistedSnapshot, baseline))
+                    let persistedSnapshot = snapshotFromRoom({
+                        title: baseline.roomTitle,
+                        explanation: baseline.roomExplanation,
+                        maxPlayers: Number(baseline.maxPlayers),
+                        gameDuration: baseline.gameDuration,
+                        bombCount: baseline.bombCount,
+                        disabledFormats: baseline.disabledFormats,
+                        items: baseline.items ?? [],
+                        link: baseline.roomLink,
+                        ...updatedRoom,
+                    });
+                    if (
+                        linkToApply !== undefined &&
+                        !sameEditorSnapshot(persistedSnapshot, snapshot)
+                    ) {
+                        setLinkSaveError({
+                            value: linkToApply,
+                            message:
+                                "入力内容に保存できない項目があります。修正してからリンクを適用してください。",
+                        });
                         return false;
-                    result = await persistRoom(
+                    }
+                    if (sameEditorSnapshot(persistedSnapshot, baseline))
+                        return true;
+
+                    let result = await persistRoom(
                         updatedRoom,
                         editVersionRef.current,
                     );
-                }
-
-                if (generation !== saveGenerationRef.current) {
-                    if (result.status === "saved") void refreshRoomData();
-                    return false;
-                }
-                if (result.status === "conflict") {
-                    if (await refreshRoomData() && linkToApply !== undefined) {
+                    if (
+                        generation === saveGenerationRef.current &&
+                        result.status === "error" &&
+                        result.field === "link" &&
+                        updatedRoom.link !== undefined
+                    ) {
                         setLinkSaveError({
-                            value: linkToApply,
-                            message: "ほかの場所で更新されました。内容を確認してもう一度保存してください。",
+                            value: updatedRoom.link,
+                            message: result.message,
                         });
+                        // A rejected link can coexist with valid edits in the same draft.
+                        delete updatedRoom.link;
+                        persistedSnapshot = {
+                            ...persistedSnapshot,
+                            roomLink: baseline.roomLink,
+                        };
+                        if (sameEditorSnapshot(persistedSnapshot, baseline))
+                            return false;
+                        result = await persistRoom(
+                            updatedRoom,
+                            editVersionRef.current,
+                        );
+                    }
+
+                    if (generation !== saveGenerationRef.current) {
+                        if (result.status === "saved") void refreshRoomData();
+                        return false;
+                    }
+                    if (result.status === "conflict") {
+                        if (
+                            (await refreshRoomData()) &&
+                            linkToApply !== undefined
+                        ) {
+                            setLinkSaveError({
+                                value: linkToApply,
+                                message:
+                                    "ほかの場所で更新されました。内容を確認してもう一度保存してください。",
+                            });
+                        }
+                        return false;
+                    }
+                    if (result.status === "error") {
+                        setSaveError(result.message);
+                        return false;
+                    }
+
+                    editVersionRef.current = result.editVersion;
+                    syncedSnapshotRef.current = persistedSnapshot;
+                    setSaveError("");
+                    if (updatedRoom.link !== undefined) setLinkSaveError(null);
+                    // Another edit may have happened while this save was in flight.
+                    // Recheck the current form against the newly persisted baseline.
+                    setSyncRevision((revision) => revision + 1);
+                    return true;
+                } catch (error) {
+                    console.error("Failed to save room:", error);
+                    if (generation === saveGenerationRef.current) {
+                        setSaveError(
+                            "ルームを保存できませんでした。もう一度お試しください。",
+                        );
                     }
                     return false;
                 }
-                if (result.status === "error") {
-                    setSaveError(result.message);
-                    return false;
-                }
-
-                editVersionRef.current = result.editVersion;
-                syncedSnapshotRef.current = persistedSnapshot;
-                setSaveError("");
-                if (updatedRoom.link !== undefined) setLinkSaveError(null);
-                // Another edit may have happened while this save was in flight.
-                // Recheck the current form against the newly persisted baseline.
-                setSyncRevision((revision) => revision + 1);
-                return true;
-            } catch (error) {
-                console.error("Failed to save room:", error);
-                if (generation === saveGenerationRef.current) {
-                    setSaveError(
-                        "ルームを保存できませんでした。もう一度お試しください。",
-                    );
-                }
-                return false;
-            }
-        });
-        saveQueueRef.current = attempt.then(
-            () => {},
-            () => {},
-        );
-        return attempt;
-    }, [refreshRoomData, persistRoom]);
+            });
+            saveQueueRef.current = attempt.then(
+                () => {},
+                () => {},
+            );
+            return attempt;
+        },
+        [refreshRoomData, persistRoom],
+    );
 
     const handleApplyLink = async () => {
-        if (isApplyingLink || roomLink === openedLink || validateLink(roomLink)) return;
+        if (isApplyingLink || roomLink === openedLink || validateLink(roomLink))
+            return;
         if (!isLoadedRef.current) {
-            setLinkSaveError({ value: roomLink, message: "ルームの最新情報を確認してからお試しください。" });
+            setLinkSaveError({
+                value: roomLink,
+                message: "ルームの最新情報を確認してからお試しください。",
+            });
             return;
         }
 
@@ -736,8 +761,11 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         setLinkSaveError(null);
         setIsApplyingLink(true);
         const saved = await saveRoomData(roomLink);
-        if (!saved || syncedSnapshotRef.current.roomLink !== roomLink ||
-            window.location.pathname !== submittedPath) {
+        if (
+            !saved ||
+            syncedSnapshotRef.current.roomLink !== roomLink ||
+            window.location.pathname !== submittedPath
+        ) {
             setIsApplyingLink(false);
             return;
         }
@@ -747,15 +775,23 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         const href = editorPath + window.location.search + window.location.hash;
         roomNavigation?.rememberEditorRoomPath(roomId, getRoomPath(room));
         startNavigationProgress();
-        if (!roomNavigation?.replaceEditorPath(href)) router.replace(href, { scroll: false });
+        if (!roomNavigation?.replaceEditorPath(href))
+            router.replace(href, { scroll: false });
     };
 
     const handleBack = async () => {
         await saveRoomData();
         if (syncedSnapshotRef.current.roomLink !== openedLink) {
-            const href = getRoomPath({ id: roomId, link: syncedSnapshotRef.current.roomLink, ownerUsername });
+            const href = getRoomPath({
+                id: roomId,
+                link: syncedSnapshotRef.current.roomLink,
+                ownerUsername,
+            });
             roomNavigation?.rememberEditorRoomPath(roomId, href);
-            if (!editorBack) { router.replace(href); return; }
+            if (!editorBack) {
+                router.replace(href);
+                return;
+            }
         }
         if (editorBack) editorBack();
         else router.back();
@@ -782,7 +818,10 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             !roomId ||
             items === null ||
             sameEditorSnapshot(
-                { ...roomDataRef.current, roomLink: syncedSnapshotRef.current.roomLink },
+                {
+                    ...roomDataRef.current,
+                    roomLink: syncedSnapshotRef.current.roomLink,
+                },
                 syncedSnapshotRef.current,
             )
         )
@@ -835,7 +874,12 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     }, []);
 
     return (
-        <Shell roomEditor inert={isApplyingLink} className="flex flex-col px-4 gap-4" size="large">
+        <Shell
+            roomEditor
+            inert={isApplyingLink}
+            className="flex flex-col px-4 gap-4"
+            size="large"
+        >
             {(editorSyncError || saveError) && (
                 <div
                     className="flex items-center gap-4 text-sm text-red-500"
@@ -960,28 +1004,30 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             </div>
 
             <div className="flex gap-4 w-full">
-                <div className="w-full flex flex-col gap-4">
-                    <Input
-                        onChange={(e) => setRoomLink(e.target.value)}
-                        label="リンク"
-                        font="mono"
-                        inputClassName="pl-7.5"
-                        className={`transition-all w-full duration-(--duration-etb) ease-etb`}
-                        value={roomLink}
-                        disableLabelAnimation={true}
-                    >
-                        <div className="font-mono opacity-50 absolute top-4 left-5 pointer-events-none">
-                            /
-                        </div>
-                    </Input>
-                    <EditorError
-                        message={
-                            validateLink(roomLink) ??
-                            (linkSaveError?.value === roomLink
-                                ? linkSaveError.message
-                                : null)
-                        }
-                    />
+                <div className="w-full flex flex-col">
+                    <div className="flex flex-col gap-4">
+                        <Input
+                            onChange={(e) => setRoomLink(e.target.value)}
+                            label="リンク"
+                            font="mono"
+                            inputClassName="pl-7.5"
+                            className={`transition-all w-full duration-(--duration-etb) ease-etb`}
+                            value={roomLink}
+                            disableLabelAnimation={true}
+                        >
+                            <div className="font-mono opacity-50 absolute top-4 left-5 pointer-events-none">
+                                /
+                            </div>
+                        </Input>
+                        <EditorError
+                            message={
+                                validateLink(roomLink) ??
+                                (linkSaveError?.value === roomLink
+                                    ? linkSaveError.message
+                                    : null)
+                            }
+                        />
+                    </div>
                     <ApplyChanges
                         open={roomLink !== openedLink}
                         pending={isApplyingLink}

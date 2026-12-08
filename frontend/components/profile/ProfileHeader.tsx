@@ -8,7 +8,7 @@ type Profile = { username: string; displayName: string; bio: string };
 
 const displayNameClass = "mb-4 min-w-0 truncate text-2xl font-bold";
 const usernameClass = "mb-4 min-w-0 font-mono text-xl";
-const bioClass = "mb-4 min-h-[1lh] min-w-0 whitespace-pre-wrap break-words";
+const bioClass = "min-h-[1lh] min-w-0 whitespace-pre-wrap break-words";
 
 export default function ProfileHeader({
     profile,
@@ -20,7 +20,11 @@ export default function ProfileHeader({
     if (ownerId) {
         return (
             <ProfileForm
-                key={JSON.stringify([profile.username, profile.displayName, profile.bio])}
+                key={JSON.stringify([
+                    profile.username,
+                    profile.displayName,
+                    profile.bio,
+                ])}
                 profile={profile}
                 ownerId={ownerId}
             />
@@ -30,30 +34,46 @@ export default function ProfileHeader({
     return (
         <div className="flex w-full min-w-0 flex-col">
             <h1 className={displayNameClass}>{profile.displayName}</h1>
-            <p className={`${usernameClass} truncate`}>{`@${profile.username}`}</p>
+            <p
+                className={`${usernameClass} truncate`}
+            >{`@${profile.username}`}</p>
             <p className={bioClass}>{profile.bio}</p>
         </div>
     );
 }
 
-function ProfileForm({ profile, ownerId }: { profile: Profile; ownerId: string }) {
+function ProfileForm({
+    profile,
+    ownerId,
+}: {
+    profile: Profile;
+    ownerId: string;
+}) {
     const [username, setUsername] = useState(profile.username);
     const [displayName, setDisplayName] = useState(profile.displayName);
     const [bio, setBio] = useState(profile.bio);
 
     const changes = {
         username: username === profile.username ? undefined : username,
-        displayName: displayName.trim() === profile.displayName ? undefined : displayName,
+        displayName:
+            displayName.trim() === profile.displayName
+                ? undefined
+                : displayName,
         bio: bio === profile.bio ? undefined : bio,
     };
-    const showApplyButton = Object.values(changes).some((value) => value !== undefined);
+    const showApplyButton = Object.values(changes).some(
+        (value) => value !== undefined,
+    );
     const [error, submit, pending] = useActionState(
-        () => showApplyButton ? updateProfile(ownerId, profile.username, changes) : null,
+        () =>
+            showApplyButton
+                ? updateProfile(ownerId, profile.username, changes)
+                : null,
         null,
     );
 
     return (
-        <form action={submit} className="flex w-full flex-col">
+        <form action={submit} className="flex w-full mb-12 flex-col">
             <fieldset disabled={pending} className="flex min-w-0 flex-col">
                 <input
                     className={`${displayNameClass} outline-none`}
@@ -87,7 +107,11 @@ function ProfileForm({ profile, ownerId }: { profile: Profile; ownerId: string }
                     data-cursor="text"
                 />
             </fieldset>
-            {error && <p role="alert" className="mb-4 text-red-500">{error}</p>}
+            {error && (
+                <p role="alert" className="mt-4 text-red-500">
+                    {error}
+                </p>
+            )}
             <ApplyChanges open={showApplyButton} pending={pending} />
         </form>
     );
