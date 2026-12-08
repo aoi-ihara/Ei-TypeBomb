@@ -41,6 +41,18 @@ begin
 end;
 $$;
 
+-- Omitted links use the same generator as the production create-room RPC.
+do $$
+begin
+    if exists (
+        select from generate_series(1, 256)
+        where public.generate_room_link() !~ '^[a-z0-9][a-z0-9-]{6}[a-z0-9]$'
+    ) then
+        raise exception 'Generated room link does not satisfy the room link constraint';
+    end if;
+end;
+$$;
+
 insert into auth.users (id) values ('a11a0000-0000-4000-8000-000000000001');
 insert into public.rooms (id, user_id, title)
 values ('a11a0000-0000-4000-8000-000000000002', 'a11a0000-0000-4000-8000-000000000001', 'RLS fixture');
