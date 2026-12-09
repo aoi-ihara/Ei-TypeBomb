@@ -4,6 +4,7 @@ import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import "server-only";
 
 import type { Room } from "@/type";
+import { isRoomAuthorized } from "./auth";
 import { createAdminClient } from "@/lib/db/server";
 import { serverError } from "@/lib/server-console";
 
@@ -23,7 +24,7 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
         return null;
     }
 
-    if (!data || !Array.isArray(data.items) || data.items.length === 0) {
+    if (!data || !Array.isArray(data.items) || data.items.length === 0 || !(await isRoomAuthorized(roomId))) {
         return null;
     }
 

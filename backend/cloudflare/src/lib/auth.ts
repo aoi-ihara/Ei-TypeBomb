@@ -1,5 +1,6 @@
 import { ROOM_JWT_POLICY, SESSION_JWT_POLICY } from "../../../shared/jwtPolicy";
 import { importJWK, jwtVerify, type JWK } from "jose";
+import { canReadPlayableRoom } from "../../../shared/roomAccess";
 import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
 import type { Env } from "../types";
@@ -18,7 +19,9 @@ export async function verifyRoomToken(
         key,
         ROOM_JWT_POLICY,
     );
-    return getAuthenticatedRoomId(payload, protectedHeader.kid, env.JWT_KEY_ID);
+    const roomId = getAuthenticatedRoomId(payload, protectedHeader.kid, env.JWT_KEY_ID);
+    if (!(await canReadPlayableRoom(roomId, token, env))) throw new Error("Room access denied");
+    return roomId;
 }
 
 export async function verifyClientSessionToken(

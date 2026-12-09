@@ -48,6 +48,7 @@ for (const transport of ["node", "worker"])
                     { id: "q", type: "typed_recall", prompt: "q", answer: "a" },
                 ],
             };
+            let roomAccessRevoked = false;
             const broker = createServer((req, res) => {
                 if (!req.url.startsWith("/rest/v1/playable_rooms")) {
                     res.writeHead(500).end();
@@ -57,7 +58,7 @@ for (const transport of ["node", "worker"])
                     .get("id")
                     ?.slice(3);
                 res.setHeader("Content-Type", "application/json");
-                res.end(JSON.stringify([{ ...row, id: id ?? roomId }]));
+                res.end(JSON.stringify(roomAccessRevoked ? [] : [{ ...row, id: id ?? roomId }]));
             });
             await new Promise((resolve) =>
                 broker.listen(0, "127.0.0.1", resolve),
@@ -206,7 +207,7 @@ for (const transport of ["node", "worker"])
             }
             const clients = [];
             t.after(() => clients.forEach((client) => client.close()));
-            async function connect(index) {
+            async function connect(index, expectDenied = false) {
                 const events = [];
                 const client = {
                     room: undefined,
@@ -257,6 +258,10 @@ for (const transport of ["node", "worker"])
                         receive(p.event, p.data);
                     });
                     socket.on("close", () => (client.closed = true));
+                }
+                if (expectDenied) {
+                    await until(() => client.errors.length > 0, "revoked room authorization denied");
+                    return client;
                 }
                 await until(
                     () => client.id && client.room,
@@ -343,6 +348,12 @@ for (const transport of ["node", "worker"])
                     "rejected identity change cannot replace another player's connection",
                 );
                 resumed.errors.length = 0;
+                roomAccessRevoked = true;
+                const denied = await connect(0, true);
+                assert.equal(denied.id, undefined);
+                assert.equal(denied.room, undefined);
+                denied.close();
+                roomAccessRevoked = false;
                 const requestId = randomUUID();
                 resumed.send("room:leave", { requestId });
                 await until(

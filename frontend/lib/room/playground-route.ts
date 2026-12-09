@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getRoomRouteFromLink } from "@/lib/room/route-data";
-import { getAuthToken, isRoomAuthorized } from "@/lib/room/auth";
+import { isRoomAuthorized } from "@/lib/room/auth";
 import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
 import { getRoomPath, withRoomQuery, type RoomSubroute } from "@/lib/room/urls";
 import type { RoomRequest } from "./user-route";
@@ -14,7 +14,6 @@ export async function requirePlaygroundRoute(
 
     // Return visitors without a valid play token to the URL they supplied.
     // The redirect is identical for missing rooms and rooms they cannot play.
-    if (!(await getAuthToken())) backToDetails();
     const route = await getRoomRouteFromLink(link);
     if (!route || !(await isRoomAuthorized(route.id))) return backToDetails();
 

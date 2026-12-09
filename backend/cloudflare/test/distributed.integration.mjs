@@ -106,11 +106,9 @@ for (const scenario of [
                     return;
                 }
                 if (req.url.startsWith("/rest/v1/playable_rooms")) {
-                    databaseReads++;
-                    const requested =
-                        new URL(req.url, "http://localhost").searchParams
-                            .get("id")
-                            ?.slice(3) ?? row.id;
+                    const { searchParams } = new URL(req.url, "http://localhost");
+                    if (searchParams.get("select") !== "id") databaseReads++;
+                    const requested = searchParams.get("id")?.slice(3) ?? row.id;
                     res.setHeader("Content-Type", "application/json");
                     res.end(JSON.stringify([{ ...row, id: requested }]));
                 } else {

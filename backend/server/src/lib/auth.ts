@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { ROOM_JWT_POLICY, SESSION_JWT_POLICY } from "../../../shared/jwtPolicy";
 import { importJWK, jwtVerify, type JWK } from "jose";
+import { canReadPlayableRoom } from "../../../shared/roomAccess";
 import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
 
@@ -23,7 +24,12 @@ export const verifyToken = async (jwtToken: string): Promise<string | null> => {
             ROOM_JWT_POLICY,
         );
 
-        return getAuthenticatedRoomId(payload, protectedHeader.kid, KEY_ID);
+        const roomId = getAuthenticatedRoomId(payload, protectedHeader.kid, KEY_ID);
+        const allowed = await canReadPlayableRoom(roomId, jwtToken, {
+            NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+        });
+        return allowed ? roomId : null;
     } catch {
         console.error("JWT verification failed");
         return null;

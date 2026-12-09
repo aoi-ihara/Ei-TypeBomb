@@ -9,6 +9,7 @@ import { getSignInUrl } from "@/lib/auth/sign-in-url";
 import { createAdminClient } from "../db/server";
 import { getClaimedViewerId, getUser } from "../auth/session";
 import { isRoomAuthorized } from "./auth";
+import { readRoomAccess } from "./room-access";
 import { addPublicRoomUsernames, getOwnedRoomsForUser } from "./list-queries";
 import { getRoomRouteFromLink as getRoomRouteData } from "./route-data";
 import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
@@ -49,7 +50,10 @@ type PublicRoomRpcRow = {
 
 export const getRoomRouteFromLink = async (link: string) => {
     const room = await getRoomRouteData(link);
-    return room ? { id: room.id, link: room.link } : null;
+    if (!room) return null;
+    if (room.visibility === "private" && room.ownerId !== await getUser() &&
+        !(await readRoomAccess(room.id))?.has_password) return null;
+    return { id: room.id, link: room.link };
 };
 
 const ROOM_PAGE_COLUMNS =
@@ -85,6 +89,11 @@ const getCachedRoomPageDataFromLink = cache(
             getClaimedViewerId(),
         ]);
         let data: RoomPageRow | null = cached.room;
+        if (data) {
+            // Redis can contain content from an earlier visibility or alias.
+            const current = await getRoomRouteData(link);
+            if (current?.id !== data.id || current.visibility !== data.visibility) data = null;
+        }
 
         if (!data) {
             const supabase = await createAdminClient();
@@ -132,11 +141,13 @@ const getCachedRoomPageDataFromLink = cache(
         // Private content continues to require a fresh Auth lookup.
         const userId =
             data.visibility === "private" ? await getUser() : claimedViewerId;
-        const isOwner = data.user_id === userId;
-        const requiresPassword = data.visibility === "private";
-        const authorized =
-            isOwner || !requiresPassword || (await isRoomAuthorized(data.id));
-        const canViewDetails = !requiresPassword || authorized;
+        const isOwner = userId !== null && data.user_id === userId;
+        const isPrivate = data.visibility === "private";
+        const authorized = isOwner || !isPrivate || (await isRoomAuthorized(data.id));
+        const requiresPassword = isPrivate && !authorized &&
+            (await readRoomAccess(data.id))?.has_password === true;
+        if (!authorized && !requiresPassword) return null;
+        const canViewDetails = authorized;
         // Legacy password gates require no owner lookup and reveal no new URL.
         const author = (canViewDetails || username) && data.user_id
             ? await getRoomOwnerProfile(data.user_id)
@@ -338,7 +349,7 @@ export const getRoomSummaryFromId = async (id: string) => {
     }
     if (!data) return null;
 
-    const isOwner = data.user_id === userId;
+    const isOwner = userId !== null && data.user_id === userId;
     const authorized =
         isOwner ||
         data.visibility !== "private" ||
@@ -395,11 +406,13 @@ export const getRoomPlayInfoFromId = async (id: string) => {
         };
     }
 
-    const requiresPassword = data.visibility === "private";
-    const isOwner = data.user_id === userId;
-    const authorized =
-        isOwner || !requiresPassword || (await isRoomAuthorized(id));
-    const canViewDetails = !requiresPassword || authorized;
+    const isPrivate = data.visibility === "private";
+    const isOwner = userId !== null && data.user_id === userId;
+    const authorized = isOwner || !isPrivate || (await isRoomAuthorized(id));
+    const requiresPassword = isPrivate && !authorized &&
+        (await readRoomAccess(id))?.has_password === true;
+    if (!authorized && !requiresPassword) return null;
+    const canViewDetails = authorized;
 
     return {
         exists: true,
@@ -436,11 +449,13 @@ export const getRoomMetadataFromId = async (id: string) => {
     }
     if (!data) return null;
 
-    const isOwner = data.user_id === userId;
+    const isOwner = userId !== null && data.user_id === userId;
     const canViewDetails =
         data.visibility !== "private" ||
         isOwner ||
         (await isRoomAuthorized(id));
+
+    if (!canViewDetails && !(await readRoomAccess(id))?.has_password) return null;
 
     return {
         // Never send private room details to an unauthenticated browser,
@@ -474,6 +489,8 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
     }
     if (!data) return null;
 
+    const access = data.visibility === "private" ? await readRoomAccess(data.id) : null;
+    if (data.visibility === "private" && !access) return null;
     serverLog("DB", "room fetched");
     return {
         id: data.id,
@@ -491,6 +508,7 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
         itemCount: Array.isArray(data.items) ? data.items.length : 0,
         link: data.link,
         visibility: data.visibility,
+        hasPassword: access?.has_password ?? false,
     } as Room;
 });
 
@@ -520,6 +538,8 @@ export const getRoomFromId = async (id: string) => {
         return null;
     }
 
+    const access = data.visibility === "private" ? await readRoomAccess(data.id) : null;
+    if (data.visibility === "private" && !access) return null;
     serverLog("DB", "room fetched");
     return {
         id: data.id,
@@ -537,6 +557,7 @@ export const getRoomFromId = async (id: string) => {
         itemCount: Array.isArray(data.items) ? data.items.length : 0,
         link: data.link,
         visibility: data.visibility,
+        hasPassword: access?.has_password ?? false,
     } as Room;
 };
 
