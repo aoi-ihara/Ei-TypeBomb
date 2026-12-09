@@ -14,7 +14,7 @@ if (token && process.env.NODE_ENV === "production") {
         api_host: projectToken ? "/ingest" : process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
         ui_host: "https://us.posthog.com",
         defaults: "2026-01-30",
-        capture_pageview: false,
+        capture_pageview: "history_change",
         capture_pageleave: false,
         autocapture: false,
         disable_session_recording: true,
@@ -28,6 +28,7 @@ if (token && process.env.NODE_ENV === "production") {
         property_denylist: [
             "$current_url", "$referrer", "$initial_referrer", "$initial_current_url",
             "$prev_pageview_pathname", "$pathname", "$set_once",
+            "title", "$session_entry_url",
         ],
     });
     posthog.register({ app: "ei-typebomb" });
