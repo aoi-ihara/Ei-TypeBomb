@@ -32,8 +32,8 @@ export const getEffectiveAnswerMode = (
 export type AnswerModeOption = { value: OfflineAnswerMode; label: string };
 
 const ANSWER_MODE_OPTIONS: AnswerModeOption[] = [
-    { value: "selection", label: "選択" },
     { value: "input", label: "入力" },
+    { value: "selection", label: "選択" },
     { value: "card", label: "カード" },
 ];
 
