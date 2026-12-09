@@ -33,6 +33,14 @@ const safeCodes = new Set([
     "23514", "23505", "23503", "23502", "40001", "40P01", "57014",
     "EAI_AGAIN", "EPIPE", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT",
     "UND_ERR_BODY_TIMEOUT", "UND_ERR_SOCKET",
+    // Postgres SQLSTATEs commonly returned through PostgREST/Supabase.
+    "08000", "08003", "08006", "22001", "22003", "22023", "22P02",
+    "25006", "42702", "42703", "42804", "42883", "53100", "53200",
+    "55P03", "P0001", "XX000",
+    // PostgREST errors (connection, request, schema cache, JWT).
+    "PGRST000", "PGRST001", "PGRST002", "PGRST003", "PGRST100", "PGRST102",
+    "PGRST103", "PGRST106", "PGRST116", "PGRST200", "PGRST201", "PGRST202",
+    "PGRST203", "PGRST204", "PGRST205", "PGRST301", "PGRST302", "PGRST303",
 ]);
 const safeNames = new Set([
     "TypeError", "RangeError", "ReferenceError", "SyntaxError", "AbortError", "TimeoutError",

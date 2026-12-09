@@ -64,7 +64,7 @@ const dataKey = (identifier: string, generation: string) =>
 function warn(error: unknown) {
     if (Date.now() - lastWarningAt < 60_000) return;
     lastWarningAt = Date.now();
-    serverError("Upstash room-data cache unavailable; using Supabase", error);
+    serverError("Upstash room-data cache unavailable; using Supabase", error, "SERVER", "cache.room_data");
 }
 
 const optionalString = (value: unknown): value is string | null =>

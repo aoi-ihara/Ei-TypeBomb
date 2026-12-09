@@ -20,7 +20,7 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
         .maybeSingle();
 
     if (error) {
-        serverError("failed to fetch playground room", error, "DB");
+        serverError("failed to fetch playground room", error, "DB", "room.playground");
         return null;
     }
 

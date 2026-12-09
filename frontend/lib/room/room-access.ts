@@ -17,6 +17,6 @@ export async function readRoomAccess(roomId: string): Promise<RoomAccess | null>
     const { data, error } = await supabase
         .rpc("read_room_access", { p_room_id: roomId })
         .maybeSingle<RoomAccess>();
-    if (error) serverError("failed to read room access", error, "DB");
+    if (error) serverError("failed to read room access", error, "DB", "room.access");
     return error ? null : data;
 }

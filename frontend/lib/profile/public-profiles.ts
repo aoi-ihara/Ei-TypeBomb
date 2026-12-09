@@ -58,7 +58,7 @@ export const getUsernamesByUserId = async (userIds: string[]) => {
             .select("user_id, username")
             .in("user_id", uniqueIds.slice(offset, offset + 100));
         if (error) {
-            serverError("failed to load public usernames for room list", error, "DB");
+            serverError("failed to load public usernames for room list", error, "DB", "profile.public_usernames");
             continue;
         }
         for (const profile of data) usernames.set(profile.user_id, profile.username);
