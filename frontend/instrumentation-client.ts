@@ -28,6 +28,7 @@ if (token && process.env.NODE_ENV === "production") {
         property_denylist: [
             "$current_url", "$referrer", "$initial_referrer", "$initial_current_url",
             "$prev_pageview_pathname", "$pathname", "$set_once",
+            "title", "$session_entry_url",
         ],
     });
     posthog.register({ app: "ei-typebomb" });
