@@ -350,6 +350,7 @@ for (const transport of ["node", "worker"])
                 resumed.errors.length = 0;
                 roomAccessRevoked = true;
                 const denied = await connect(0, true);
+                assert.equal(denied.errors.length, 1);
                 assert.equal(denied.id, undefined);
                 assert.equal(denied.room, undefined);
                 denied.close();
@@ -441,8 +442,9 @@ for (const transport of ["node", "worker"])
                     0,
                     "reopened room has a fresh runtime",
                 );
-                for (const client of clients)
-                    assert.deepEqual(client.errors, []);
+                for (const client of clients) {
+                    if (client !== denied) assert.deepEqual(client.errors, []);
+                }
             } catch (error) {
                 t.diagnostic(output);
                 throw error;
