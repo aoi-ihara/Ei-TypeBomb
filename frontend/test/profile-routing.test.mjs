@@ -555,10 +555,11 @@ test("room details return to the actual profile or feed without adding history",
     }
 });
 
-test("the author link from a recommended room slides the profile content beside the live sidebar", { timeout: 90_000 }, async () => {
+test("the author link morphs into the profile beside the live sidebar and returns to the source room", { timeout: 90_000 }, async () => {
     const browser = await chromium.launch();
     try {
         const page = await browser.newPage();
+        await page.emulateMedia({ reducedMotion: "no-preference" });
         const [name, value] = ownerCookie.split("=");
         await page.context().addCookies([{ name, value, url: origin }]);
         const profile = "/@test_user.name";
@@ -575,39 +576,70 @@ test("the author link from a recommended room slides the profile content beside 
         await expect(sidebar).toHaveCount(1);
         await expect(sidebar.locator("[aria-current]")).toHaveCount(0);
         await expect(page.locator("[data-room-navigation-overlay]")).toHaveCount(0);
+        const roomEntry = await page.evaluate(() => history.state.etbRoomEntry);
+        const author = page.getByRole("link", { name: /^@\s*test_user\.name$/ });
+        const back = page.getByRole("link", { name: "戻る", exact: true });
 
-        await page.evaluate(() => {
+        const observeAuthorMorph = (reverse = false) => page.evaluate(reverse => {
+            delete document.documentElement.dataset.testAuthorMorph;
             const header = document.querySelector("[data-navigation-header]");
             const start = header.getBoundingClientRect();
             const sidebar = document.querySelector("[data-sidebar-navigation]");
             const sidebarStart = sidebar.getBoundingClientRect();
             const observer = new MutationObserver(() => {
-                const slide = document.querySelector('[data-room-navigation-overlay="slide"]');
-                if (!slide || slide.children.length !== 2) return;
-                const frames = slide.lastElementChild.getAnimations()[0].effect.getKeyframes();
+                const overlay = document.querySelector('[data-room-navigation-overlay="morph"]');
+                const target = document.querySelector('[data-navigation-morphing][data-navigation-morph-target="profile:test_user.name"]');
+                if (!overlay || !target) return;
                 const live = document.querySelector("[data-site-frame] > [data-navigation-header]");
                 const rect = live.getBoundingClientRect();
                 const liveSidebar = document.querySelector("[data-sidebar-navigation]");
                 const sidebarRect = liveSidebar.getBoundingClientRect();
-                document.documentElement.dataset.testAuthorSlide = JSON.stringify({
-                    forward: new DOMMatrix(frames[0].transform).m41 > 0 &&
-                        new DOMMatrix(frames[1].transform).m41 === 0,
+                document.documentElement.dataset.testAuthorMorph = JSON.stringify({
+                    correctTarget: reverse ? target.matches("a") : !target.matches("a"),
+                    transforming: getComputedStyle(target).transform !== "none",
                     stableHeader: header === live && rect.x === start.x && rect.y === start.y,
                     visibleHeader: header.contains(document.elementFromPoint(rect.x + 2, rect.y + 2)),
                     stableSidebar: sidebar === liveSidebar && sidebarRect.x === sidebarStart.x && sidebarRect.y === sidebarStart.y,
-                    chromeOutsideSlide: slide.parentElement.matches("[data-room-browse]") &&
-                        !slide.querySelector("[data-navigation-header], [data-sidebar-navigation]"),
+                    chromeOutsideMorph: overlay.parentElement.matches("[data-room-browse]") &&
+                        !overlay.querySelector("[data-navigation-header], [data-sidebar-navigation]"),
                 });
                 observer.disconnect();
             });
-            observer.observe(document.body, { childList: true, subtree: true });
+            observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-navigation-morphing"] });
+        }, reverse);
+        const morphResults = JSON.stringify({
+            correctTarget: true, transforming: true, stableHeader: true, visibleHeader: true, stableSidebar: true, chromeOutsideMorph: true,
         });
-        await page.getByRole("link", { name: /^@\s*test_user\.name$/ }).click();
-        await expect(page).toHaveURL(origin + profile);
-        await expect(page.locator("html")).toHaveAttribute("data-test-author-slide", JSON.stringify({
-            forward: true, stableHeader: true, visibleHeader: true, stableSidebar: true, chromeOutsideSlide: true,
-        }));
+        const finishMorph = async (path) => {
+            await expect(page).toHaveURL(origin + path);
+            await expect(page.locator("html")).toHaveAttribute("data-test-author-morph", morphResults);
+            await expect(page.locator("[data-room-navigation-overlay]")).toHaveCount(0);
+        };
+
+        await observeAuthorMorph();
+        await author.click();
+        await finishMorph(profile);
         await expect(mine).toHaveAttribute("aria-current", "page");
+        await expect(back).toHaveAttribute("href", roomPath);
+        const profileEntry = await page.evaluate(() => history.state.etbRoomEntry);
+        const length = await page.evaluate(() => history.length);
+
+        await observeAuthorMorph(true);
+        // Activate the same control twice before the first popstate can commit.
+        await back.evaluate(link => { link.click(); link.click(); });
+        await finishMorph(roomPath);
+        assert.equal(await page.evaluate(() => history.state.etbRoomEntry), roomEntry);
+        assert.equal(await page.evaluate(() => history.length), length);
+
+        await observeAuthorMorph();
+        await page.goForward();
+        await finishMorph(profile);
+        assert.equal(await page.evaluate(() => history.state.etbRoomEntry), profileEntry);
+        await expect(back).toHaveAttribute("href", roomPath);
+        await observeAuthorMorph(true);
+        await page.keyboard.press("Escape");
+        await finishMorph(roomPath);
+        assert.equal(await page.evaluate(() => history.state.etbRoomEntry), roomEntry);
     } finally {
         await browser.close();
     }

@@ -76,6 +76,7 @@ export default class RoomNavigation extends Component<Props> {
     private current?: Entry;
     private lastListPath = "/";
     private request?: Request;
+    private pendingBack?: { from: Entry; path: string };
     private waiting?: Commit;
     private disposeAnimation?: () => void;
     private sequence = 0;
@@ -187,8 +188,16 @@ export default class RoomNavigation extends Component<Props> {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey
             || !(event.target instanceof Element)) return;
         const link = event.target.closest<HTMLAnchorElement>("a[href]");
-        if (link && !link.download && (!link.target || link.target === "_self")
-            && normalize(link.pathname) !== this.current?.path) this.cancel();
+        if (!link || link.download || (link.target && link.target !== "_self")) return;
+        const path = normalize(link.pathname);
+        // Do not cancel an acknowledged popstate while its destination is still
+        // rendering, or send another history.back() for the same visit.
+        if (link.origin === window.location.origin && this.pendingBack?.from === this.current
+            && this.pendingBack?.path === path) {
+            event.preventDefault();
+            return;
+        }
+        if (path !== this.current?.path) this.cancel();
     };
 
     rememberEditorRoomPath = (id: string, path: string) => {
@@ -215,6 +224,9 @@ export default class RoomNavigation extends Component<Props> {
         const from = this.current;
         const path = normalize(window.location.pathname);
         const history = this.entries.get(event.state?.[historyKey]);
+        if (this.pendingBack && (this.pendingBack.from !== from || this.pendingBack.path !== path)) {
+            this.pendingBack = undefined;
+        }
         this.cancel();
         if (!from || history === from) return;
         from.top = window.scrollY;
@@ -257,9 +269,16 @@ export default class RoomNavigation extends Component<Props> {
         const url = new URL(target, window.location.href);
         const path = normalize(url.pathname);
         if (!from || url.origin !== window.location.origin || path === from.path) return false;
+        if (direction === "pop" && this.pendingBack?.from === from && this.pendingBack.path === path) return true;
         if (direction === "pop" && from.previous?.path === path && normalize(window.location.pathname) === from.path) {
             this.cancel();
-            this.props.back();
+            this.pendingBack = { from, path };
+            try {
+                this.props.back();
+            } catch (error) {
+                this.pendingBack = undefined;
+                throw error;
+            }
             return true;
         }
         const username = getProfileUsername(path.slice(1));
@@ -333,6 +352,7 @@ export default class RoomNavigation extends Component<Props> {
 
     componentDidUpdate(previous: Props, _state: unknown, commit: Commit | null) {
         if (previous.pathname === this.props.pathname) return;
+        this.pendingBack = undefined;
         this.request = undefined;
         const request = commit?.request;
         const matches = request?.path === this.path();
