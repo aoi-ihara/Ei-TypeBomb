@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import posthog from "posthog-js";
 import type { Room } from "@/type";
 import RoomCard from "@/components/rooms/RoomCard";
@@ -10,17 +10,20 @@ export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
     const { snapshot, ensureLoaded, toggleSaved } = useRoomListViewer();
     const { currentUser, ownedRoomIds, savedRoomIds } = snapshot;
 
+    const [saveError, setSaveError] = useState("");
+
     useEffect(() => {
         ensureLoaded();
     }, [ensureLoaded]);
 
     const handleSave = async (roomId: string) => {
         if (!currentUser) return;
+        setSaveError("");
         try {
             const result = await toggleSaved(currentUser.id, roomId);
             if (!result) return;
             if (result.error) {
-                console.error(result.error);
+                setSaveError(result.error);
                 return;
             }
             posthog.capture("room_saved_toggled", {
@@ -29,6 +32,7 @@ export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
             });
         } catch (error) {
             console.error("Failed to update saved room", error);
+            setSaveError("ルームの保存状態を更新できませんでした。");
         }
     };
 
@@ -45,6 +49,7 @@ export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
             >
                 関連するルーム
             </h2>
+            {saveError && <p role="alert" className="text-red-500">{saveError}</p>}
             {rooms.map((room) => (
                 <RoomCard
                     key={room.id}
