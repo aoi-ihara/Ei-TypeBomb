@@ -243,17 +243,26 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
         const keywordScore = createRoomKeywordScorer(query);
         const matches: Parameters<typeof rankRoomMatches>[0] = [];
         const pageSize = 500;
-        let lastId: string | null = null;
-        for (;;) {
+        type PublicRoomSearchRow = {
+            id: string;
+            tags: unknown;
+            title: string | null;
+            link: string | null;
+            explanation: string | null;
+        };
+        // Isolate the Supabase query from the loop-carried cursor. The
+        // explicit function return type prevents recursive inference.
+        const fetchPage = async (cursor: string | null): Promise<PublicRoomSearchRow[]> => {
             const page = supabase.from("rooms")
                 .select("id,tags,title,link,explanation").eq("visibility", "public").order("id").limit(pageSize);
-            // Explicit response type breaks the cursor's loop-carried inference cycle.
-            const { data, error }: {
-                data: { id: string; tags: unknown; title: string | null; link: string | null; explanation: string | null }[] | null;
-                error: unknown;
-            } = await (lastId === null ? page : page.gt("id", lastId));
-            if (error) throw error;
-            if (!data) throw new Error("Missing public room search rows");
+            const result = await (cursor === null ? page : page.gt("id", cursor));
+            if (result.error) throw result.error;
+            if (!result.data) throw new Error("Missing public room search rows");
+            return result.data;
+        };
+        let lastId: string | null = null;
+        for (;;) {
+            const data: PublicRoomSearchRow[] = await fetchPage(lastId);
             for (const room of data) {
                 const scores = roomTagScoresSchema.safeParse(room.tags);
                 const keywordMatch = keywordScore(room);
