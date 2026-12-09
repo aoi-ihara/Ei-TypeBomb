@@ -40,6 +40,7 @@ export default function PlayRoom({
     itemCount,
     availableAnswerModes,
     isOwner,
+    isSignedIn,
     room,
 }: {
     roomId: string;
@@ -48,6 +49,7 @@ export default function PlayRoom({
     itemCount: number;
     availableAnswerModes: AnswerModeOption[];
     isOwner: boolean;
+    isSignedIn: boolean;
     room: RoomAddress;
 }) {
     const router = useRouter();
@@ -184,7 +186,7 @@ export default function PlayRoom({
 
         setError("");
         const selectedAnswerMode = effectiveAnswerMode;
-        if (mode === "online") {
+        if (mode === "online" && !isSignedIn) {
             if (!validDisplayName(displayName)) {
                 setError("表示名を入力してください（50文字以内）。");
                 return;
@@ -205,21 +207,22 @@ export default function PlayRoom({
     const renderModeDialog = (mode: PlayMode) => {
         const isOnline = mode === "online";
         const isActive = activeDialog === mode;
-        const directCardPlay = !isOnline && cardOnly && !needsPassword;
-        const title = isOnline
+        const needsDisplayName = isOnline && !isSignedIn;
+        const directPlay = !needsPassword && (isOnline ? isSignedIn : cardOnly);
+        const title = needsDisplayName
             ? "表示名"
-            : cardOnly
+            : isOnline || cardOnly
               ? "パスワード"
               : "出題形式";
         const button = (
             <Button
                 onClick={() => {
-                    if (directCardPlay) {
+                    if (directPlay) {
                         handleContinue(mode);
                         return;
                     }
                     setError("");
-                    if (isOnline) {
+                    if (needsDisplayName) {
                         try {
                             setDisplayName(
                                 (localStorage.getItem("display-name") ?? "").slice(0, 50),
@@ -227,7 +230,7 @@ export default function PlayRoom({
                         } catch {
                             // The dialog remains usable when browser storage is unavailable.
                         }
-                    } else {
+                    } else if (!isOnline) {
                         setAnswerMode(normalizeAnswerMode(undefined, availableAnswerModes));
                     }
                     setActiveDialog(mode);
@@ -242,7 +245,7 @@ export default function PlayRoom({
             </Button>
         );
 
-        if (directCardPlay) return button;
+        if (directPlay) return button;
         return (
             <MorphDialog
                 key={mode}
@@ -250,9 +253,9 @@ export default function PlayRoom({
                 title={title}
                 description={
                     showPasswordField && !alreadyAuthorized
-                        ? isOnline
+                        ? needsDisplayName
                             ? "表示名とパスワードを入力してください。"
-                            : cardOnly
+                            : isOnline || cardOnly
                               ? "パスワードを入力してください。"
                               : "出題形式とパスワードを入力してください。"
                         : isOnline
@@ -264,7 +267,7 @@ export default function PlayRoom({
                 open={isActive}
                 onClose={() => setActiveDialog(null)}
             >
-                {isOnline && (
+                {needsDisplayName && (
                     <Input
                         value={displayName}
                         onChange={(event) =>
@@ -313,7 +316,7 @@ export default function PlayRoom({
                     variant="primary"
                     disabled={
                         joining !== null ||
-                        (isOnline && !validDisplayName(displayName)) ||
+                        (needsDisplayName && !validDisplayName(displayName)) ||
                         (showPasswordField &&
                             !alreadyAuthorized &&
                             !roomPassword)

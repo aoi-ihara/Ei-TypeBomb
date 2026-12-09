@@ -170,6 +170,7 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                 itemCount={itemCount}
                 availableAnswerModes={availableAnswerModes}
                 isOwner={isOwner}
+                isSignedIn={result.isSignedIn}
             />
 
                 </div>
