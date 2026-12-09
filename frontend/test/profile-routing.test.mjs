@@ -12,6 +12,7 @@ import { chromium, expect } from "@playwright/test";
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT } from "jose";
 
 const owner = "10000000-0000-4000-8000-000000000001";
+const ownerSession = "10000000-0000-4000-8000-000000000004";
 const otherOwner = "10000000-0000-4000-8000-000000000002";
 const noProfileOwner = "10000000-0000-4000-8000-000000000003";
 const profiles = [
@@ -35,6 +36,8 @@ const room = (n, link, title, visibility = "public", user_id = owner) => ({
 const publicRoom = room(1, "study-room", "Public Study Room");
 const unlistedRoom = room(2, "link-only", "Unlisted Fixture", "unlisted");
 const privateRoom = room(3, "password-room", "Private Fixture", "private");
+privateRoom.has_password = true;
+privateRoom.auth_version = 1;
 const rooms = [
     publicRoom,
     unlistedRoom,
@@ -59,6 +62,8 @@ let ownerCookie;
 let otherCookie;
 let playCookie;
 let privatePlayCookie;
+let privateOwnerPlayCookie;
+let legacyPrivatePlayCookie;
 let unlistedPlayCookie;
 let authTokens;
 let beforeRoomPatch;
@@ -105,6 +110,19 @@ async function serveDatabase(request, response) {
     if (key === "fixture-service" && pathname === "/rest/v1/rpc/record_ei_typebomb_room_play") {
         return sendJson(response, null);
     }
+    if (key === "fixture-service" && pathname === "/rest/v1/rpc/read_room_access") {
+        let body = "";
+        for await (const chunk of request) body += chunk;
+        const { p_room_id } = JSON.parse(body);
+        const row = rooms.find(({ id }) => id === p_room_id);
+        return sendJson(response, row ? [{
+            visibility: row.visibility,
+            user_id: row.user_id,
+            has_password: row.has_password ?? false,
+            auth_version: row.auth_version ?? 1,
+            edit_version: row.edit_version,
+        }] : []);
+    }
     if (key === "fixture-service" && pathname === "/rest/v1/rpc/write_room") {
         let body = "";
         for await (const chunk of request) body += chunk;
@@ -115,7 +133,13 @@ async function serveDatabase(request, response) {
             return sendJson(response, { code: "23505", message: "Link already in use" }, 409);
         }
         await beforeRoomPatch?.(p_patch);
-        Object.assign(row, p_patch, { edit_version: row.edit_version + 1 });
+        if ((p_patch.visibility && p_patch.visibility !== row.visibility) ||
+            Object.hasOwn(p_patch, "password")) {
+            row.auth_version = (row.auth_version ?? 1) + 1;
+        }
+        if (Object.hasOwn(p_patch, "password")) row.has_password = !!p_patch.password;
+        const { password: _password, ...publicPatch } = p_patch;
+        Object.assign(row, publicPatch, { edit_version: row.edit_version + 1 });
         return sendJson(response, row);
     }
     if (pathname === "/rest/v1/ai_usage" && key === "fixture-service") {
@@ -187,7 +211,7 @@ async function copyTestApp() {
 before(async () => {
     const { publicKey, privateKey } = await generateKeyPair("ES256", { extractable: true });
     const keyId = "fixture-room-key";
-    const roomToken = (id) => new SignJWT({ id, role: "authenticated" })
+    const roomToken = (id, claims = {}) => new SignJWT({ ...claims, id, role: "authenticated" })
         .setProtectedHeader({ alg: "ES256", kid: keyId })
         .setIssuer("ei-typebomb")
         .setAudience("authenticated")
@@ -195,12 +219,18 @@ before(async () => {
         .setExpirationTime("1h")
         .sign(privateKey);
     playCookie = "jwt_token=" + await roomToken(publicRoom.id);
-    privatePlayCookie = "jwt_token=" + await roomToken(privateRoom.id);
+    legacyPrivatePlayCookie = "jwt_token=" + await roomToken(privateRoom.id);
+    privatePlayCookie = "jwt_token=" + await roomToken(privateRoom.id, {
+        room_access: "password", room_auth_version: 1,
+    });
+    privateOwnerPlayCookie = "jwt_token=" + await roomToken(privateRoom.id, {
+        room_owner_id: owner, room_owner_session_id: ownerSession, room_auth_version: 2,
+    });
     unlistedPlayCookie = "jwt_token=" + await roomToken(unlistedRoom.id);
 
     authTokens = new Map();
     async function sessionCookie(userId) {
-        const token = await new SignJWT({ role: "authenticated" })
+        const token = await new SignJWT({ role: "authenticated", session_id: userId === owner ? ownerSession : otherOwner })
             .setProtectedHeader({ alg: "HS256" })
             .setSubject(userId)
             .setAudience("authenticated")
@@ -698,6 +728,65 @@ test("a private legacy URL shows the existing gate before revealing a canonical 
     assert.equal((await get("/password-room?key=1", privatePlayCookie)).location, "/@test_user.name/password-room?key=1");
     assert.match((await get("/@test_user.name/password-room", privatePlayCookie)).body, /Private Fixture/);
     assert.match((await get("/@test_user.name/link-only")).body, /Unlisted Fixture/);
+});
+
+test("the owner can remove a private password and old grants no longer open the room", { timeout: 90_000 }, async () => {
+    const path = "/@test_user.name/password-room";
+    const browser = await chromium.launch();
+    const original = { ...privateRoom };
+    try {
+        const page = await browser.newPage();
+        const [name, value] = ownerCookie.split("=");
+        await page.context().addCookies([{ name, value, url: origin }]);
+        await page.goto(origin + path + "/edit");
+        await page.getByRole("button", { name: "公開設定", exact: true }).first().click();
+        const dialog = page.getByRole("dialog", { name: "公開設定" });
+        const toggle = dialog.getByRole("button", { name: "パスワードを設定", exact: true });
+        const password = dialog.getByLabel("パスワード", { exact: true });
+        const confirmation = dialog.getByLabel("パスワードの確認", { exact: true });
+        await expect(toggle).toHaveAttribute("aria-pressed", "true");
+        await expect(password).toBeEnabled();
+        for (const visibility of ["公開", "限定公開"]) {
+            await dialog.getByRole("button", { name: visibility, exact: true }).click();
+            await expect(toggle).toBeDisabled();
+            await expect(password).toBeDisabled();
+            await expect(confirmation).toBeDisabled();
+        }
+        await dialog.getByRole("button", { name: "非公開", exact: true }).click();
+        await expect(toggle).toBeEnabled();
+        await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-pressed", "false");
+        await expect(password).toBeDisabled();
+        await expect(confirmation).toBeDisabled();
+        await dialog.getByRole("button", { name: "完了", exact: true }).click();
+        await expect.poll(() => privateRoom.has_password).toBe(false);
+        assert.equal(privateRoom.visibility, "private");
+
+        for (const cookie of [undefined, otherCookie, privatePlayCookie, legacyPrivatePlayCookie, privateOwnerPlayCookie]) {
+            for (const alias of [path, "/password-room", "/" + privateRoom.id]) {
+                const denied = await get(alias, cookie);
+                assert.equal(denied.status, 404);
+                assert.doesNotMatch(denied.body, /Private Fixture|data-room-password-gate/);
+            }
+            assert.equal((await get(path + "/offline", cookie)).location, path);
+            assert.equal((await get(path + "/online", cookie)).location, path);
+        }
+        const detail = await get(path, ownerCookie);
+        assert.equal(detail.status, 200);
+        assert.match(detail.body, /Private Fixture/);
+        assert.doesNotMatch(detail.body, /data-room-password-gate/);
+        await page.goto(origin + path);
+        await page.getByRole("main").getByRole("button", { name: "オフライン", exact: true }).click();
+        const playDialog = page.getByRole("dialog", { name: "出題形式" });
+        await expect(playDialog.locator('input[type="password"]')).toHaveCount(0);
+        await playDialog.getByRole("button", { name: "続ける", exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(path + "/offline"));
+        assert.equal((await get(path + "/offline", ownerCookie + "; " + privateOwnerPlayCookie)).status, 200);
+        assert.equal((await get(path + "/online", ownerCookie + "; " + privateOwnerPlayCookie)).status, 200);
+    } finally {
+        Object.assign(privateRoom, original);
+        await browser.close();
+    }
 });
 
 test("edit and play subroutes enforce their existing authorization and preserve queries", async () => {

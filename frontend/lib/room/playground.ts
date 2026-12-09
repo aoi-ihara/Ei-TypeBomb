@@ -4,6 +4,7 @@ import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import "server-only";
 
 import type { Room } from "@/type";
+import { isRoomAuthorized, isPrivateRoomRevisionAuthorized } from "./auth";
 import { createAdminClient } from "@/lib/db/server";
 import { serverError } from "@/lib/server-console";
 
@@ -13,7 +14,7 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
     const { data, error } = await supabase
         .from("rooms")
         .select(
-            `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration`,
+            `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility, edit_version`,
         )
         .eq("id", roomId)
         .maybeSingle();
@@ -23,9 +24,11 @@ export const getPlaygroundRoom = async (roomId: string): Promise<Room | null> =>
         return null;
     }
 
-    if (!data || !Array.isArray(data.items) || data.items.length === 0) {
-        return null;
-    }
+    if (!data || !Array.isArray(data.items) || data.items.length === 0) return null;
+    const authorized = data.visibility === "private"
+        ? await isPrivateRoomRevisionAuthorized(roomId, data.edit_version)
+        : await isRoomAuthorized(roomId);
+    if (!authorized) return null;
 
     return {
         id: data.id,

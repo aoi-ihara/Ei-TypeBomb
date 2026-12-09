@@ -151,6 +151,9 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     const [visibilitySelection, setVisibilitySelection] =
         useState<RoomVisibility>(initialRoom.visibility ?? "unlisted");
     const [confirmPassword, setConfirmPassword] = useState("");
+    const [hasPassword, setHasPassword] = useState(initialRoom.hasPassword === true);
+    const [passwordEnabled, setPasswordEnabled] = useState(initialRoom.hasPassword === true);
+    const canEditPassword = visibilitySelection === "private" && passwordEnabled;
 
     const [isExported, setIsExported] = useState(false);
     const [exportError, setExportError] = useState("");
@@ -275,6 +278,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         setSaveError("");
         setLinkSaveError(null);
         setRoomVisibility(room.visibility ?? "unlisted");
+        setHasPassword(room.hasPassword === true);
         applyEditorSnapshot(latest);
         isLoadedRef.current = true;
     };
@@ -320,6 +324,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             setSaveError("");
             setLinkSaveError(null);
             setRoomVisibility(latest.visibility ?? "unlisted");
+            setHasPassword(latest.hasPassword === true);
             applyEditorSnapshot(merged);
             isLoadedRef.current = true;
             // Re-evaluate auto-save even if the user edited while the refresh
@@ -473,6 +478,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
 
     const openVisibilitySettings = () => {
         setVisibilitySelection(roomVisibility);
+        setPasswordEnabled(hasPassword);
         setNewPassword("");
         setConfirmPassword("");
         setVisibilityError("");
@@ -522,29 +528,23 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             return;
         }
 
-        const isPrivate = visibilitySelection === "private";
-        const shouldSetPassword = isPrivate && Boolean(newPassword.trim());
-
-        if (isPrivate && roomVisibility !== "private" && !shouldSetPassword) {
-            setVisibilityError(
-                "非公開にするにはパスワードを入力してください。",
-            );
-            return;
-        }
-
-        if (shouldSetPassword && newPassword !== confirmPassword) {
-            setVisibilityError("パスワードが一致しません。");
-            return;
+        const shouldKeepPassword = canEditPassword && hasPassword &&
+            !newPassword && !confirmPassword;
+        if (canEditPassword && !shouldKeepPassword) {
+            if (!newPassword.trim()) {
+                setVisibilityError("パスワードを入力してください。");
+                return;
+            }
+            if (newPassword !== confirmPassword) {
+                setVisibilityError("パスワードが一致しません。");
+                return;
+            }
         }
 
         const request: Room = {
             id: roomId,
             visibility: visibilitySelection,
-            ...(shouldSetPassword
-                ? { password: newPassword }
-                : isPrivate
-                  ? {}
-                  : { password: null }),
+            ...(shouldKeepPassword ? {} : { password: canEditPassword ? newPassword : null }),
         };
 
         setIsUpdatingVisibilitySettings(true);
@@ -587,6 +587,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             });
 
             setRoomVisibility(visibilitySelection);
+            setHasPassword(canEditPassword);
             setShowVisibilitySettings(false);
         } catch (error) {
             console.error("Failed to update room visibility:", error);
@@ -1148,19 +1149,35 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         }}
                     />
 
+                    <div className="flex w-full items-center justify-between gap-4 pl-3">
+                        <span>パスワードを設定</span>
+                        <Toggle
+                            ariaLabel="パスワードを設定"
+                            checked={canEditPassword}
+                            disabled={visibilitySelection !== "private" || isUpdatingVisibilitySettings}
+                            onChange={(enabled) => {
+                                setPasswordEnabled(enabled);
+                                setVisibilityError("");
+                                if (!enabled) {
+                                    setNewPassword("");
+                                    setConfirmPassword("");
+                                }
+                            }}
+                        />
+                    </div>
                     <Input
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         label="パスワード"
                         type="password"
-                        disabled={visibilitySelection !== "private"}
+                        disabled={!canEditPassword || isUpdatingVisibilitySettings}
                     />
                     <Input
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         label="パスワードの確認"
                         type="password"
-                        disabled={visibilitySelection !== "private"}
+                        disabled={!canEditPassword || isUpdatingVisibilitySettings}
                     />
 
                     <div className="flex gap-4 w-full">

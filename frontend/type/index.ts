@@ -44,6 +44,7 @@ export type Room = {
     distractorConfig?: import("../../backend/shared/distractors").DistractorConfig;
     gameDuration?: number;
     password?: string | null;
+    hasPassword?: boolean;
     createdAt?: string;
     updatedAt?: string;
     editVersion?: number;
