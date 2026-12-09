@@ -23,7 +23,10 @@ export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
                 console.error(result.error);
                 return;
             }
-            posthog.capture("room_saved_toggled", { room_id: roomId, saved: result.saved });
+            posthog.capture("room_saved_toggled", {
+                room_id: roomId,
+                saved: result.saved,
+            });
         } catch (error) {
             console.error("Failed to update saved room", error);
         }
@@ -31,15 +34,26 @@ export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
 
     if (!rooms.length) return null;
     return (
-        <section className="flex w-full min-w-0 flex-col gap-4" aria-label="関連するルーム">
-            <h2 className="font-bold font-mono">関連するルーム</h2>
-            {rooms.map(room => (
+        <section
+            className="flex w-full min-w-0 flex-col gap-4"
+            aria-label="関連するルーム"
+        >
+            <h2
+                id="room-editor-settings"
+                data-cursor="text"
+                className="font-bold flex w-fit text-lg mt-4"
+            >
+                関連するルーム
+            </h2>
+            {rooms.map((room) => (
                 <RoomCard
                     key={room.id}
                     room={room}
                     isSaved={savedRoomIds.includes(room.id)}
                     isOwner={ownedRoomIds.includes(room.id)}
-                    onToggleSaved={currentUser ? () => void handleSave(room.id) : undefined}
+                    onToggleSaved={
+                        currentUser ? () => void handleSave(room.id) : undefined
+                    }
                 />
             ))}
         </section>
