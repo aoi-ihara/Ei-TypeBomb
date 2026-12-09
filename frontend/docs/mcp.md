@@ -299,7 +299,7 @@ Supabase-backed login for user authentication.
 
 ## Tools
 
-- `list_rooms`: lists recommended public rooms, owned rooms, or the authenticated user’s saved rooms. Saved lists include public and unlisted rooms and the user’s own private rooms; saving does not grant access to another user’s private room.
+- `list_rooms`: lists recommended public rooms, owned rooms, or the authenticated user’s saved rooms. Optional `query` searches the selected view before pagination. Use `view: "recommended"` for public AI search; it shares the web AI-search quota for the authenticated user and falls back to keyword search under the same conditions. Owned and saved views use keyword search without AI quota, just like the web. For any nonempty query, start at offset 0; pass the returned `search_token` with the same query, view and `next_offset` for subsequent pages. The ranking is retained for five minutes without another AI reservation, and each page rechecks current visibility. If the token expires or the snapshot is unavailable, restart at offset 0. Deleted or newly inaccessible rooms are omitted without shifting offsets. Existing OAuth room grants can use the shared AI quota (including global limits). Saved lists include public and unlisted rooms and the user’s own private rooms; saving does not grant access to another user’s private room.
 - `create_room`: creates a normal Ei-TypeBomb room owned by the authenticated user.
 - `get_room`: reads an owned room by its ID or share link.
 - `update_room`: updates the supplied settings of an owned room.
