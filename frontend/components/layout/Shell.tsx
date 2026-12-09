@@ -114,7 +114,7 @@ export default function Shell({
             >
                 {title && (
                     <div
-                        className={`relative mb-8 flex items-center w-full px-4`}
+                        className={`relative mb-8 flex items-center w-full px-4 ${sizeClass}`}
                     >
                         {(showBackButton || backHref) && (
                             <ShellBackButton
