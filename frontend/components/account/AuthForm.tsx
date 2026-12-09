@@ -26,13 +26,17 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     const lock = useRef(false);
     const captcha =
         useRef<import("@marsidev/react-turnstile").TurnstileInstance>(null);
-    const needsCaptcha =
-        ["sign-in", "sign-up", "recovery", "password-link"].includes(mode);
+    const needsCaptcha = [
+        "sign-in",
+        "sign-up",
+        "recovery",
+        "password-link",
+    ].includes(mode);
     const needsPassword = ["sign-in", "sign-up", "password"].includes(mode);
 
     const form = (
         <form
-            className="flex w-full flex-col gap-4 items-center"
+            className="flex w-full flex-col button-group items-center"
             onSubmit={async (event) => {
                 event.preventDefault();
                 if (lock.current) return;
@@ -100,22 +104,21 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     登録済みのメールアドレスに、パスワードの再設定リンクを送信します。
                 </p>
             )}
-            {mode !== "password" &&
-                mode !== "password-link" && (
-                    <Input
-                        label={
-                            mode === "email"
-                                ? "新しいメールアドレス"
-                                : "メールアドレス"
-                        }
-                        value={email}
-                        type="email"
-                        autoComplete="email"
-                        font="mono"
-                        disabled={busy}
-                        onChange={(e) => setEmail(e.target.value)}
-                    />
-                )}
+            {mode !== "password" && mode !== "password-link" && (
+                <Input
+                    label={
+                        mode === "email"
+                            ? "新しいメールアドレス"
+                            : "メールアドレス"
+                    }
+                    value={email}
+                    type="email"
+                    autoComplete="email"
+                    font="mono"
+                    disabled={busy}
+                    onChange={(e) => setEmail(e.target.value)}
+                />
+            )}
             {needsPassword && !passwordUpdated && (
                 <Input
                     label="パスワード"
@@ -128,18 +131,16 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     onChange={(e) => setPassword(e.target.value)}
                 />
             )}
-            {needsPassword &&
-                mode !== "sign-in" &&
-                !passwordUpdated && (
-                    <Input
-                        label="パスワードの確認"
-                        value={confirmation}
-                        type="password"
-                        autoComplete="new-password"
-                        disabled={busy}
-                        onChange={(e) => setConfirmation(e.target.value)}
-                    />
-                )}
+            {needsPassword && mode !== "sign-in" && !passwordUpdated && (
+                <Input
+                    label="パスワードの確認"
+                    value={confirmation}
+                    type="password"
+                    autoComplete="new-password"
+                    disabled={busy}
+                    onChange={(e) => setConfirmation(e.target.value)}
+                />
+            )}
             {needsCaptcha &&
                 (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? (
                     <Turnstile
