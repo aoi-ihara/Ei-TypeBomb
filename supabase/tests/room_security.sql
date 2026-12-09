@@ -1,6 +1,8 @@
 begin;
 
 insert into auth.users (id) values ('a11a0000-0000-4000-8000-000000000021');
+insert into auth.sessions (id, user_id) values
+    ('a11a0000-0000-4000-8000-000000000024', 'a11a0000-0000-4000-8000-000000000021');
 
 
 set local role service_role;
@@ -112,7 +114,7 @@ end;
 $$;
 
 select set_config('request.jwt.claims',
-    '{"id":"a11a0000-0000-4000-8000-000000000023","role":"authenticated","iss":"ei-typebomb","room_owner_id":"a11a0000-0000-4000-8000-000000000021","room_auth_version":1}', true);
+    '{"id":"a11a0000-0000-4000-8000-000000000023","role":"authenticated","iss":"ei-typebomb","room_owner_id":"a11a0000-0000-4000-8000-000000000021","room_owner_session_id":"a11a0000-0000-4000-8000-000000000024","room_auth_version":1}', true);
 do $$
 begin
     if not exists (select 1 from public.playable_rooms
@@ -123,12 +125,31 @@ begin
 end;
 $$;
 select set_config('request.jwt.claims',
-    '{"sub":"a11a0000-0000-4000-8000-000000000021","role":"authenticated"}', true);
+    '{"sub":"a11a0000-0000-4000-8000-000000000021","session_id":"a11a0000-0000-4000-8000-000000000024","role":"authenticated"}', true);
 do $$
 begin
     if not exists (select 1 from public.playable_rooms
         where id = 'a11a0000-0000-4000-8000-000000000023') then
         raise exception 'The owner account could not read the owner-only room';
+    end if;
+end;
+$$;
+
+-- Supabase sign-out removes this session row while both JWTs remain signed.
+reset role;
+delete from auth.sessions where id = 'a11a0000-0000-4000-8000-000000000024';
+set local role authenticated;
+do $$
+begin
+    if exists (select 1 from public.playable_rooms
+        where id = 'a11a0000-0000-4000-8000-000000000023') then
+        raise exception 'A signed-out owner account could still read the room';
+    end if;
+    perform set_config('request.jwt.claims',
+        '{"id":"a11a0000-0000-4000-8000-000000000023","role":"authenticated","iss":"ei-typebomb","room_owner_id":"a11a0000-0000-4000-8000-000000000021","room_owner_session_id":"a11a0000-0000-4000-8000-000000000024","room_auth_version":1}', true);
+    if exists (select 1 from public.playable_rooms
+        where id = 'a11a0000-0000-4000-8000-000000000023') then
+        raise exception 'The signed-out owner game token could still read the room';
     end if;
 end;
 $$;

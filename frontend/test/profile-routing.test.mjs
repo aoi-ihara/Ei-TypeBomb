@@ -12,6 +12,7 @@ import { chromium, expect } from "@playwright/test";
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT } from "jose";
 
 const owner = "10000000-0000-4000-8000-000000000001";
+const ownerSession = "10000000-0000-4000-8000-000000000004";
 const otherOwner = "10000000-0000-4000-8000-000000000002";
 const noProfileOwner = "10000000-0000-4000-8000-000000000003";
 const profiles = [
@@ -119,6 +120,7 @@ async function serveDatabase(request, response) {
             user_id: row.user_id,
             has_password: row.has_password ?? false,
             auth_version: row.auth_version ?? 1,
+            edit_version: row.edit_version,
         }] : []);
     }
     if (key === "fixture-service" && pathname === "/rest/v1/rpc/write_room") {
@@ -222,13 +224,13 @@ before(async () => {
         room_access: "password", room_auth_version: 1,
     });
     privateOwnerPlayCookie = "jwt_token=" + await roomToken(privateRoom.id, {
-        room_owner_id: owner, room_auth_version: 2,
+        room_owner_id: owner, room_owner_session_id: ownerSession, room_auth_version: 2,
     });
     unlistedPlayCookie = "jwt_token=" + await roomToken(unlistedRoom.id);
 
     authTokens = new Map();
     async function sessionCookie(userId) {
-        const token = await new SignJWT({ role: "authenticated" })
+        const token = await new SignJWT({ role: "authenticated", session_id: userId === owner ? ownerSession : otherOwner })
             .setProtectedHeader({ alg: "HS256" })
             .setSubject(userId)
             .setAudience("authenticated")
@@ -773,6 +775,12 @@ test("the owner can remove a private password and old grants no longer open the 
         assert.equal(detail.status, 200);
         assert.match(detail.body, /Private Fixture/);
         assert.doesNotMatch(detail.body, /data-room-password-gate/);
+        await page.goto(origin + path);
+        await page.getByRole("button", { name: "オフライン", exact: true }).click();
+        const playDialog = page.getByRole("dialog", { name: "出題形式" });
+        await expect(playDialog.locator('input[type="password"]')).toHaveCount(0);
+        await playDialog.getByRole("button", { name: "続ける", exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(path + "/offline"));
         assert.equal((await get(path + "/offline", ownerCookie + "; " + privateOwnerPlayCookie)).status, 200);
         assert.equal((await get(path + "/online", ownerCookie + "; " + privateOwnerPlayCookie)).status, 200);
     } finally {

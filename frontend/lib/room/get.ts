@@ -8,7 +8,7 @@ import { getSignInUrl } from "@/lib/auth/sign-in-url";
 
 import { createAdminClient } from "../db/server";
 import { getClaimedViewerId, getUser } from "../auth/session";
-import { isRoomAuthorized } from "./auth";
+import { isPrivateRoomRevisionAuthorized } from "./auth";
 import { readRoomAccess } from "./room-access";
 import { addPublicRoomUsernames, getOwnedRoomsForUser } from "./list-queries";
 import { getRoomRouteFromLink as getRoomRouteData } from "./route-data";
@@ -57,12 +57,13 @@ export const getRoomRouteFromLink = async (link: string) => {
 };
 
 const ROOM_PAGE_COLUMNS =
-    `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
+    `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility, edit_version`;
 
 // Public and unlisted contents may be cached; private rows are always
 // resolved directly from Supabase before applying request-specific auth.
 type RoomPageRow = Omit<CacheableRoomData, "visibility"> & {
     visibility: "public" | "unlisted" | "private";
+    edit_version?: number;
 };
 
 // Request-local deduplication for metadata/page; browser reuse is Next Router Cache.
@@ -92,7 +93,8 @@ const getCachedRoomPageDataFromLink = cache(
         if (data) {
             // Redis can contain content from an earlier visibility or alias.
             const current = await getRoomRouteData(link);
-            if (current?.id !== data.id || current.visibility !== data.visibility) data = null;
+            if (current?.id !== data.id || current.visibility !== data.visibility ||
+                current.link !== (data.link ?? data.id)) data = null;
         }
 
         if (!data) {
@@ -143,7 +145,8 @@ const getCachedRoomPageDataFromLink = cache(
             data.visibility === "private" ? await getUser() : claimedViewerId;
         const isOwner = userId !== null && data.user_id === userId;
         const isPrivate = data.visibility === "private";
-        const authorized = isOwner || !isPrivate || (await isRoomAuthorized(data.id));
+        const authorized = isOwner || !isPrivate || (data.edit_version !== undefined &&
+            await isPrivateRoomRevisionAuthorized(data.id, data.edit_version));
         const requiresPassword = isPrivate && !authorized &&
             (await readRoomAccess(data.id))?.has_password === true;
         if (!authorized && !requiresPassword) return null;
@@ -336,7 +339,7 @@ export const getRoomSummaryFromId = async (id: string) => {
         supabase
             .from("rooms")
             .select(
-                `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`,
+                `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility, edit_version`,
             )
             .eq("id", id)
             .maybeSingle(),
@@ -353,7 +356,7 @@ export const getRoomSummaryFromId = async (id: string) => {
     const authorized =
         isOwner ||
         data.visibility !== "private" ||
-        (await isRoomAuthorized(id));
+        (await isPrivateRoomRevisionAuthorized(id, data.edit_version));
     if (!authorized) return null;
 
     const items = Array.isArray(data.items) ? (data.items as Item[]) : [];
@@ -388,7 +391,7 @@ export const getRoomPlayInfoFromId = async (id: string) => {
     const [{ data, error }, userId] = await Promise.all([
         supabase
             .from("rooms")
-            .select(`id, title, user_id, explanation, visibility, ${ROOM_ITEMS_SELECT}, link`)
+            .select(`id, title, user_id, explanation, visibility, edit_version, ${ROOM_ITEMS_SELECT}, link`)
             .eq("id", id)
             .maybeSingle(),
         getUser(),
@@ -408,7 +411,7 @@ export const getRoomPlayInfoFromId = async (id: string) => {
 
     const isPrivate = data.visibility === "private";
     const isOwner = userId !== null && data.user_id === userId;
-    const authorized = isOwner || !isPrivate || (await isRoomAuthorized(id));
+    const authorized = isOwner || !isPrivate || (await isPrivateRoomRevisionAuthorized(id, data.edit_version));
     const requiresPassword = isPrivate && !authorized &&
         (await readRoomAccess(id))?.has_password === true;
     if (!authorized && !requiresPassword) return null;
@@ -437,7 +440,7 @@ export const getRoomMetadataFromId = async (id: string) => {
     const [{ data, error }, userId] = await Promise.all([
         supabase
             .from("rooms")
-            .select("title, explanation, visibility, user_id")
+            .select("title, explanation, visibility, user_id, edit_version")
             .eq("id", id)
             .maybeSingle(),
         getUser(),
@@ -453,7 +456,7 @@ export const getRoomMetadataFromId = async (id: string) => {
     const canViewDetails =
         data.visibility !== "private" ||
         isOwner ||
-        (await isRoomAuthorized(id));
+        (await isPrivateRoomRevisionAuthorized(id, data.edit_version));
 
     if (!canViewDetails && !(await readRoomAccess(id))?.has_password) return null;
 

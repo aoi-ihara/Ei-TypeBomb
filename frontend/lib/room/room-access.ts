@@ -9,6 +9,7 @@ type RoomAccess = {
     user_id: string | null;
     has_password: boolean;
     auth_version: number | null;
+    edit_version: number;
 };
 
 export async function readRoomAccess(roomId: string): Promise<RoomAccess | null> {

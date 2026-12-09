@@ -5,7 +5,7 @@ import type { Room } from "@/type";
 import isUUID from "validator/es/lib/isUUID";
 import { validatePassword } from "../auth/validator";
 import { verifyTurnstile } from "../auth/turnstile";
-import { getUser } from "../auth/session";
+import { getUser, getVerifiedSessionIdForUser } from "../auth/session";
 import { recordRoomPlay, type RoomPlayMode } from "./analytics";
 import argon2 from "argon2";
 import {
@@ -55,7 +55,10 @@ async function roomTokenIsCurrent(
         return false;
     if (payload.room_access === "password") return access.has_password;
     const userId = viewerId === undefined ? await getUser() : viewerId;
-    return Boolean(userId) && access.user_id === userId && payload.room_owner_id === userId;
+    if (!userId || access.user_id !== userId || payload.room_owner_id !== userId)
+        return false;
+    const sessionId = await getVerifiedSessionIdForUser(userId);
+    return sessionId !== null && payload.room_owner_session_id === sessionId;
 }
 
 async function getAuthorizedRoomToken(roomId?: string) {
@@ -69,6 +72,17 @@ export const getAuthToken = async () => (await getAuthorizedRoomToken())?.token;
 
 export const isRoomAuthorized = async (roomId: string) =>
     Boolean(await getAuthorizedRoomToken(roomId));
+
+export const isPrivateRoomRevisionAuthorized = async (
+    roomId: string,
+    editVersion: number,
+) => {
+    const auth = await readRoomToken();
+    if (auth?.roomId !== roomId) return false;
+    const access = await readRoomAccess(roomId);
+    return access?.visibility === "private" && access.edit_version === editVersion &&
+        await roomTokenIsCurrent(auth.payload, access);
+};
 
 export const prepareRoomJoin = async (link: string) => {
     if (!link) return null;
@@ -96,7 +110,7 @@ export const prepareRoomJoin = async (link: string) => {
     }
     const userId = await getUser();
     if (userId && access.user_id === userId && access.auth_version !== null) {
-        await setAuthCookie(data.id, { room_auth_version: access.auth_version, room_owner_id: userId });
+        if (!(await setOwnerAuthCookie(data.id, access.auth_version, userId))) return null;
         return { id: data.id, requiresPassword: false };
     }
     return access.has_password ? { id: data.id, requiresPassword: true } : null;
@@ -133,7 +147,9 @@ export const signInToRoom = async (
         if (authVersion === null) return "ルームの認証情報を取得できませんでした。";
 
         if (userId && access.user_id === userId) {
-            await setAuthCookie(room.id, { room_auth_version: authVersion, room_owner_id: userId });
+            if (!(await setOwnerAuthCookie(room.id, authVersion, userId))) {
+                return "アカウントにサインインし直してください。";
+            }
         } else if (!access.has_password) {
             return "ルームが見つかりません。";
         } else if (!room.password) {
@@ -167,6 +183,17 @@ export const signInToRoom = async (
     await recordAuthorizedRoomPlay(room.id, playMode);
     return null;
 };
+
+async function setOwnerAuthCookie(roomId: string, authVersion: number, userId: string) {
+    const sessionId = await getVerifiedSessionIdForUser(userId);
+    if (!sessionId) return false;
+    await setAuthCookie(roomId, {
+        room_auth_version: authVersion,
+        room_owner_id: userId,
+        room_owner_session_id: sessionId,
+    });
+    return true;
+}
 
 const setAuthCookie = async (id: string, accessClaims?: JWTPayload) => {
     const privateKey = await getSigningKey();
@@ -209,7 +236,7 @@ const setAuthCookie = async (id: string, accessClaims?: JWTPayload) => {
  * Caller holds this token in memory and reuses it across socket reconnects.
  */
 export const getClientSessionToken = async (): Promise<string> => {
-    const auth = await getAuthorizedRoomToken();
+    const auth = await readRoomToken();
     if (!auth) throw new Error("Room authorization is required");
     const kid = process.env.JWT_KEY_ID!;
     return new SignJWT({

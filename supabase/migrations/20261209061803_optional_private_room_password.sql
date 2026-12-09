@@ -213,11 +213,11 @@ grant execute on function public.write_room(uuid, uuid, bigint, jsonb) to servic
 -- Service-only snapshot for the application. The hash remains in the
 -- separate, server-only verification RPC.
 create function public.read_room_access(p_room_id uuid)
-returns table (visibility text, user_id uuid, has_password boolean, auth_version integer)
+returns table (visibility text, user_id uuid, has_password boolean, auth_version integer, edit_version bigint)
 language sql stable security definer
 set search_path = ''
 as $$
-    select r.visibility, r.user_id, s.password_hash is not null, s.auth_version
+    select r.visibility, r.user_id, s.password_hash is not null, s.auth_version, r.edit_version
     from public.rooms r
     left join private.room_security s on s.room_id = r.id
     where r.id = p_room_id;
@@ -225,7 +225,32 @@ $$;
 revoke all on function public.read_room_access(uuid) from public, anon, authenticated, service_role, authenticator, etb_server;
 grant execute on function public.read_room_access(uuid) to service_role;
 
--- Preserve account-owner policies. A room-scoped game JWT must match the
+-- A Supabase account JWT can outlive its session row after sign-out. Bind
+-- private access, including game JWTs minted from that account, to the row.
+create function private.room_account_session_is_active(p_user_id uuid, p_session_id text)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+    select exists (
+        select 1 from auth.sessions a
+        where a.user_id = p_user_id
+          and a.id::text = p_session_id
+          and (a.not_after is null or a.not_after > now())
+    );
+$$;
+revoke all on function private.room_account_session_is_active(uuid, text) from public, anon, authenticated, service_role;
+grant execute on function private.room_account_session_is_active(uuid, text) to authenticated;
+
+alter policy etb_rooms_select_own on public.rooms
+using (
+    (select auth.uid()) = user_id and (
+        visibility <> 'private'
+        or private.room_account_session_is_active(user_id, (select auth.jwt()->>'session_id'))
+    )
+);
+
+-- A room-scoped game JWT must match the
 -- current private-room generation and either carry verified owner access
 -- or represent a password sign-in while a hash still exists.
 create function private.room_token_matches_private_access(p_room_id uuid, p_owner_id uuid)
@@ -238,7 +263,10 @@ as $$
         where s.room_id = p_room_id
           and s.auth_version::text = (select auth.jwt()->>'room_auth_version')
           and (
-              (select auth.jwt()->>'room_owner_id') = p_owner_id::text
+              ((select auth.jwt()->>'room_owner_id') = p_owner_id::text
+               and private.room_account_session_is_active(
+                   p_owner_id, (select auth.jwt()->>'room_owner_session_id')
+               ))
               or ((select auth.jwt()->>'room_access') = 'password' and s.password_hash is not null)
           )
     );

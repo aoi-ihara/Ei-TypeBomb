@@ -15,25 +15,25 @@ if (!KEY_ID || !PUBLIC_KEY_JSON) {
 const publicKeyPromise = importJWK(JSON.parse(PUBLIC_KEY_JSON) as JWK, "ES256");
 
 export const verifyToken = async (jwtToken: string): Promise<string | null> => {
+    let roomId: string;
     try {
         const publicKey = await publicKeyPromise;
-
         const { payload, protectedHeader } = await jwtVerify(
             jwtToken,
             publicKey,
             ROOM_JWT_POLICY,
         );
-
-        const roomId = getAuthenticatedRoomId(payload, protectedHeader.kid, KEY_ID);
-        const allowed = await canReadPlayableRoom(roomId, jwtToken, {
-            NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-        });
-        return allowed ? roomId : null;
+        roomId = getAuthenticatedRoomId(payload, protectedHeader.kid, KEY_ID);
     } catch {
         console.error("JWT verification failed");
         return null;
     }
+
+    const allowed = await canReadPlayableRoom(roomId, jwtToken, {
+        NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    });
+    return allowed ? roomId : null;
 };
 
 /** A session JWT cannot be used to join a room; it only binds a verified room authorization to one browser tab. */
