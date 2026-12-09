@@ -139,9 +139,16 @@ export default class RoomNavigation extends Component<Props> {
     };
 
     listBackPath = (path: string | null) => {
-        const entry = this.request?.path === normalize(path ?? "/")
-            ? this.request.history ?? this.request.from
-            : this.current;
+        const normalized = normalize(path ?? "/");
+        const request = this.request?.path === normalized ? this.request : undefined;
+        const entry = request ? request.history ?? request.from : this.current;
+        // During a push the destination has not been recorded yet. During a
+        // history traversal, use the restored entry's own predecessor instead.
+        const previousVisit = request && !request.history
+            ? request.from
+            : entry?.previous;
+        if (previousVisit?.kind === "detail") return previousVisit.path;
+
         for (let previous = entry; previous?.kind; previous = previous.previous) {
             if (previous.kind === "list") return previous.path;
         }
