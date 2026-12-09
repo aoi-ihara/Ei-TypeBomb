@@ -58,7 +58,9 @@ export default function PlayRoom({
     const [roomPassword, setRoomPassword] = useState("");
     const [displayName, setDisplayName] = useState("");
     const [answerMode, setAnswerMode] =
-        useState<OfflineAnswerMode>("selection");
+        useState<OfflineAnswerMode>(() =>
+            normalizeAnswerMode(undefined, availableAnswerModes),
+        );
 
     const effectiveAnswerMode = normalizeAnswerMode(
         answerMode,
@@ -184,13 +186,6 @@ export default function PlayRoom({
 
         setError("");
         const selectedAnswerMode = effectiveAnswerMode;
-        if (mode === "offline" && !cardOnly) {
-            try {
-                localStorage.setItem("answer-mode", selectedAnswerMode);
-            } catch {
-                // The selected mode still applies to this session.
-            }
-        }
         if (mode === "online" && !isSignedIn) {
             if (!validDisplayName(displayName)) {
                 setError("表示名を入力してください（50文字以内）。");
@@ -227,24 +222,16 @@ export default function PlayRoom({
                         return;
                     }
                     setError("");
-                    try {
-                        if (needsDisplayName) {
+                    if (needsDisplayName) {
+                        try {
                             setDisplayName(
-                                (
-                                    localStorage.getItem("display-name") ?? ""
-                                ).slice(0, 50),
+                                (localStorage.getItem("display-name") ?? "").slice(0, 50),
                             );
-                        } else if (!isOnline) {
-                            const saved = localStorage.getItem("answer-mode");
-                            setAnswerMode(
-                                normalizeAnswerMode(
-                                    saved,
-                                    availableAnswerModes,
-                                ),
-                            );
+                        } catch {
+                            // The dialog remains usable when browser storage is unavailable.
                         }
-                    } catch {
-                        // The dialog remains usable when browser storage is unavailable.
+                    } else if (!isOnline) {
+                        setAnswerMode(normalizeAnswerMode(undefined, availableAnswerModes));
                     }
                     setActiveDialog(mode);
                 }}
