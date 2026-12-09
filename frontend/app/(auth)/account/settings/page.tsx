@@ -1,10 +1,29 @@
+import Button from "@/components/ui/Button";
 import AccountPage from "../AccountPage";
-import UserSettings from "@/components/account/settings/UserSettings";
 
 export default function Page() {
     return (
         <AccountPage title="設定">
-            <UserSettings />
+            <div className="flex w-full flex-col gap-4">
+                <Button
+                    className="w-full"
+                    iconName="volume2"
+                    alignment="left"
+                    href="/account/settings/audio"
+                    navigation="push"
+                >
+                    音声
+                </Button>
+                <Button
+                    className="w-full"
+                    iconName="palette"
+                    alignment="left"
+                    href="/account/settings/appearance"
+                    navigation="push"
+                >
+                    外観
+                </Button>
+            </div>
         </AccountPage>
     );
 }
