@@ -182,7 +182,7 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
             />
 
                 </div>
-                <Suspense fallback={null}>
+                <Suspense fallback={<span hidden data-related-rooms-pending />}>
                     <RelatedRoomSection roomId={result.id} />
                 </Suspense>
             </div>

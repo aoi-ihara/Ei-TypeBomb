@@ -20,6 +20,7 @@ import {
 
 export type PageMorph = {
     key?: string;
+    hold: (viewport: HTMLElement) => void;
     play: (viewport: HTMLElement, destination: HTMLElement, onFinish: () => void) => void;
     dispose: () => void;
 };
@@ -112,8 +113,17 @@ export function capturePageMorph(
         untrack?.();
     };
 
+    const hold = (viewport: HTMLElement) => {
+        mountPageOverlay(overlay, viewport);
+        restorePageScroll();
+        restoreSourceScroll();
+    };
+
     const play = (viewport: HTMLElement, destination: HTMLElement, onFinish: () => void) => {
-        if (disposed) return;
+        if (disposed) {
+            onFinish();
+            return;
+        }
         const { timing } = getSlideMotion();
         const duration = Number(timing.duration);
         let fullTarget = rectOf(destination);
@@ -208,9 +218,7 @@ export function capturePageMorph(
             onFinish();
         };
 
-        mountPageOverlay(overlay, viewport);
-        restorePageScroll();
-        restoreSourceScroll();
+        hold(viewport);
         paint();
         untrack = trackMorphCursorElement(destination);
         const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -251,5 +259,5 @@ export function capturePageMorph(
         frameId = requestAnimationFrame(tick);
     };
 
-    return { key: source.dataset.navigationMorphTarget, play, dispose };
+    return { key: source.dataset.navigationMorphTarget, hold, play, dispose };
 }
