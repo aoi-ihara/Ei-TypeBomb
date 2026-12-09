@@ -15,6 +15,7 @@ function load(words, remotePrompt) {
     vm.runInNewContext(source, {
         exports,
         require(id) {
+            if (id === "@/lib/posthog-prompt-options") return { promptVersionOptions: {} };
             if (id === "server-only") return {};
             if (id === "zod") return { z };
             if (id === "@posthog/ai") return {

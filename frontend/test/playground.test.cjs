@@ -395,16 +395,21 @@ test("recognition mistakes reuse typing's short retry and confirmation schedule"
     assert.equal(scheduler.recordRecognitionAnswer(state, first.itemId, true, stamp), true);
     assert.equal(state.userAnswered[first.itemId], 1);
     assert.equal(state.retries[first.itemId].reason, "failed_recall");
-    assert.equal(state.retries[first.itemId].earliestTurn, 3);
+    assert.equal(state.retries[first.itemId].earliestTurn, first.turn + scheduler.SHORT_RETRY_GAP);
 
-    const filler = scheduler.chooseNextUserItem(state, {}, () => 0.5, stamp + 1_000);
-    assert.notEqual(filler.itemId, first.itemId);
-    scheduler.recordRecognitionAnswer(state, filler.itemId, false, stamp + 1_000);
+    for (let offset = 1; offset < scheduler.SHORT_RETRY_GAP; offset++) {
+        const filler = scheduler.chooseNextUserItem(state, {}, () => 0.5, stamp + offset * 1_000);
+        assert.notEqual(filler.itemId, first.itemId);
+        scheduler.recordRecognitionAnswer(state, filler.itemId, false, stamp + offset * 1_000);
+    }
 
-    const retry = scheduler.chooseNextUserItem(state, {}, () => 0.5, stamp + 2_000);
+    // Mark the alternatives as known so the periodic introduction slot does not
+    // postpone this eligible retry.
+    const known = Object.fromEntries(state.itemIds.map(id => [id, { ...memory.createInitialMemory("u", "r", id), reviewCount: 1 }]));
+    const retry = scheduler.chooseNextUserItem(state, known, () => 0.5, stamp + scheduler.SHORT_RETRY_GAP * 1_000);
     assert.equal(retry.itemId, first.itemId);
     assert.equal(retry.reason, "retry");
-    scheduler.recordRecognitionAnswer(state, retry.itemId, false, stamp + 2_000);
+    scheduler.recordRecognitionAnswer(state, retry.itemId, false, stamp + scheduler.SHORT_RETRY_GAP * 1_000);
     assert.equal(state.retries[first.itemId].reason, "uncertain_recall");
     assert.equal(state.retries[first.itemId].successCount, 1);
 });
@@ -651,12 +656,20 @@ test("reload preserves unfinished questions and scheduled failed recalls", () =>
         "playground", "retry-user", "retry-room", ids, timestamp + 2000,
     );
     assert.ok(resumed.retries[first.itemId]);
-    scheduler.chooseNextUserItem(resumed, {}, rng(12), timestamp + 2000);
-    scheduler.recordUserAnswer(resumed, memory.evaluateRecall(observation()));
-    assert.equal(
-        scheduler.chooseNextUserItem(resumed, {}, rng(13), timestamp + 2000).itemId,
-        first.itemId,
-    );
+    const { earliestTurn, latestTurn } = resumed.retries[first.itemId];
+    assert.equal(earliestTurn, first.turn + scheduler.SHORT_RETRY_GAP);
+    let retry;
+    while (resumed.turn < latestTurn) {
+        const question = scheduler.chooseNextUserItem(resumed, {}, rng(12), timestamp + 2000);
+        if (question.itemId === first.itemId) {
+            retry = question;
+            break;
+        }
+        scheduler.recordUserAnswer(resumed, memory.evaluateRecall(observation()));
+    }
+    assert.ok(retry);
+    assert.equal(retry.reason, "retry");
+    assert.ok(retry.turn >= earliestTurn && retry.turn <= latestTurn);
 });
 
 // Drive the real answer recorder with explicit wall-clock times.
@@ -755,7 +768,7 @@ test("a successful independent recall reduces hold severity without treating typ
         incorrectInputCount: 1,
         firstAttemptCorrect: false,
     }));
-    assert.equal(typo.retryNeed, "confirm");
+    assert.equal(typo.retryNeed, "none");
     gradeStruggle(state, "hard", typo, now.getTime() + 1_000);
     assert.equal(state.struggles.hard.suspensionLevel, 2);
     assert.equal(state.struggles.hard.consecutiveFailures, 0);
@@ -1016,7 +1029,7 @@ test("light corrected typo is distinct from a fully revealed answer", () => {
         revealedHintChars: 8,
     });
     assert.equal(memory.evaluateRecall(typo).memoryEvidence, "recall");
-    assert.equal(memory.evaluateRecall(typo).retryNeed, "confirm");
+    assert.equal(memory.evaluateRecall(typo).retryNeed, "none");
     assert.equal(
         memory.evaluateRecall(full).memoryEvidence,
         "insufficient_evidence",
@@ -1036,7 +1049,7 @@ test("slow unaided correctness and typing errors do not become recall failures",
     });
     const evaluation = memory.evaluateRecall(slow);
     assert.equal(evaluation.memoryEvidence, "recall");
-    assert.equal(evaluation.retryNeed, "confirm");
+    assert.equal(evaluation.retryNeed, "none");
     assert.equal(evaluation.independent, true);
     assert.equal(apply({ ...initial(), stability: 5 }, slow).stability,
         apply({ ...initial(), stability: 5 }, observation()).stability);
@@ -1164,7 +1177,7 @@ test("BOT never introduces an unseen word when only a protected answered word ex
 // Exercise the real queue callback, including arrivals during an in-flight request.
 function getCallback(name, globals) {
     const source = fs.readFileSync(
-        path.join(root, "app/(game)/[link]/offline/Client.tsx"),
+        path.join(root, "components/game/offline/Client.tsx"),
         "utf8",
     );
     const ast = ts.createSourceFile(
@@ -1185,7 +1198,10 @@ function getCallback(name, globals) {
     const printed = ts
         .createPrinter()
         .printNode(ts.EmitHint.Expression, callback, ast);
-    return evaluate("export const callback = " + printed, globals).callback;
+    return evaluate("export const callback = " + printed, {
+        visibility: "public", requestedAnswerMode: "selection",
+        gameFormat: mode => mode, posthog: { capture: () => {} }, ...globals,
+    }).callback;
 }
 
 test("solo answer speech plays after success, including after a full hint", () => {
@@ -1337,11 +1353,11 @@ test("memory action isolates invalid rows and maps existing room item IDs", asyn
     assert.equal((await sync([item])).type, "temporary");
 });
 
-test("memory sync adapter handles beta auth errors and reports sampled safe metrics", async () => {
+test("memory sync adapter forwards action outcomes and reports sampled safe metrics", async () => {
     const metrics = [];
-    const denied = "Beta tester access required";
     const listeners = new Map();
-    let rejection = new Error(denied);
+    const actionResult = { type: "auth_required" };
+    let rejection;
     const events = {
         visibilityState: "hidden",
         addEventListener: (name, callback) => listeners.set(name, callback),
@@ -1357,8 +1373,10 @@ test("memory sync adapter handles beta auth errors and reports sampled safe metr
         document: events,
         require: id => ({
             "posthog-js": { default: { capture: (event, properties) => metrics.push([event, properties]) } },
-            "@/lib/auth/beta-action": { BETA_ACTION_DENIED: denied },
-            "./memory-actions": { syncPlaygroundMemory: async () => { throw rejection; } },
+            "./memory-actions": { async syncPlaygroundMemory() {
+                if (rejection) throw rejection;
+                return actionResult;
+            } },
             "./memory-queue": { MemoryQueue: class {
                 constructor(value) { options = value; }
                 flush() { flushes++; }
@@ -1367,7 +1385,7 @@ test("memory sync adapter handles beta auth errors and reports sampled safe metr
         })[id],
     });
     const sync = startMemorySync("user-secret", "room-secret", "online");
-    assert.equal((await options.send([initial()])).type, "auth_required");
+    assert.equal(await options.send([initial()]), actionResult);
     rejection = new Error("network failure");
     await assert.rejects(options.send([initial()]), rejection);
     listeners.get("pagehide")();
@@ -1378,7 +1396,7 @@ test("memory sync adapter handles beta auth errors and reports sampled safe metr
     options.report(summary);
     options.report({ ...summary, error_type: "invalid_memory", invalid_fields: { timestamp: 1 } });
     assert.deepEqual(metrics.map(([event, p]) => [event, p.sample_rate]), [
-        ["playground_memory_sync_succeeded", 0.1], ["playground_memory_sync_failed", 1],
+        ["memory_sync_succeeded", 0.1], ["memory_sync_failed", 1],
     ]);
     assert.equal(JSON.stringify(metrics).includes("-secret"), false);
     sync.stop();
@@ -1388,7 +1406,7 @@ test("memory sync adapter handles beta auth errors and reports sampled safe metr
 
 function clientCallbacks(names, globals) {
     const source = fs.readFileSync(
-        path.join(root, "app/(game)/[link]/offline/Client.tsx"),
+        path.join(root, "components/game/offline/Client.tsx"),
         "utf8",
     );
     const ast = ts.createSourceFile(
@@ -1421,7 +1439,11 @@ function clientCallbacks(names, globals) {
                     ";",
             )
             .join("\n"),
-        { LEARNING_DIAGNOSTICS_ENABLED: false, ...globals },
+        {
+            LEARNING_DIAGNOSTICS_ENABLED: false, visibility: "public",
+            requestedAnswerMode: "selection", gameFormat: mode => mode,
+            posthog: { capture: () => {} }, ...globals,
+        },
     );
 }
 test("actual solo Client callbacks cover all words and keep practicing without a budget reset", () => {
@@ -1519,7 +1541,10 @@ test("actual solo Client callbacks cover all words and keep practicing without a
         assert.equal(globals.schedulerRef.current.completedCycles, 1);
         assert.equal(globals.userReviewCountRef.current, size);
         const recallEvents = events.filter(
-            (x) => x.event === "playground_item_recalled",
+            (x) =>
+                x.event === "item_answered" &&
+                x.mode === "offline" &&
+                x.format === "typing",
         );
         assert.equal(recallEvents.length, size);
         assert(
@@ -1649,12 +1674,14 @@ test("actual input callbacks retain a wrong character through Backspace correcti
             .join("\n") +
         "\nexport const key = " +
         print(found.key) +
-        "; export const type = char => { const next=[...input]; next[currentSelection]=char; setInput(next); moveToNext(next); };";
+        "; export const type = char => { const next=[...input]; next[currentSelection]=char; setInput(next); moveToNext(next, currentSelection, 1, \"\"); };";
     const ref = (current) => ({ current }),
         noop = () => {},
         observations = [];
     const actual = evaluate(code, {
         english: "apple",
+        surface: "apple",
+        imeActive: ref(false),
         completedRef: ref(false),
         answerRevealed: false,
         manualHints: true,
@@ -1692,13 +1719,13 @@ test("actual input callbacks retain a wrong character through Backspace correcti
         console: { log: noop },
     });
     for (const char of "apx") actual.type(char);
-    actual.key({ key: "Backspace", preventDefault: noop });
+    actual.key({ key: "Backspace", nativeEvent: { isComposing: false }, preventDefault: noop });
     for (const char of "ple") actual.type(char);
     assert.equal(observations.length, 1);
     assert.equal(observations[0].success, true);
     assert.equal(observations[0].firstAttemptCorrect, false);
     assert.equal(observations[0].incorrectInputCount, 1);
-    assert.equal(memory.evaluateRecall(observations[0]).retryNeed, "confirm");
+    assert.equal(memory.evaluateRecall(observations[0]).retryNeed, "none");
 });
 test("a renewed failure resets confirmation; clean rehearsal finishes short-term retries", () => {
     const state = scheduler.createScheduler(
@@ -1800,9 +1827,9 @@ test("manual hint shortcut is handled by the text input change path", () => {
         path.join(root, "components/recall/TypingView.tsx"),
         "utf8",
     );
-    assert.match(source, /if \(char === " "\)/);
-    assert.match(source, /if \(lastKeyWasSpaceRef\.current\)/);
-    assert.match(source, /requestHint\(\)/);
+    assert.match(source, /if \(key === " " && lastKeyWasSpaceRef\.current\)/);
+    assert.match(source, /requestHint\(cells, cursor, pending\)/);
+    assert.match(source, /consumeInput\(event\.currentTarget\)/);
 });
 
 test("full manual hint reuses the inline overlay and keeps typing enabled", () => {
@@ -1831,12 +1858,13 @@ test("existing mistakes clear when hints appear, while new incorrect keys are ig
     // Playground manual hints and timed online hints both check previously
     // entered mistakes at reveal time.
     assert.match(source, /shouldClearForTimedHint\(/);
-    assert.match(source, /currentSelection,\s*kanaComposing,/);
+    assert.match(source, /currentSelectionRef\.current,\s*kanaComposingRef\.current,/);
+    assert.match(source, /english\.length,\s*cursor,\s*pending,/);
     assert.doesNotMatch(source, /const hasIncorrectInput = isKanaAnswer/);
     assert.match(source, /onChangeInput\("", true\)/);
 
     // After a hint is displayed, wrong keys are ignored before input changes.
-    assert.match(source, /const activeHintLength = manualHints/);
+    assert.match(source, /const hint = manualHints/);
     assert.match(source, /shouldIgnoreIncorrectHintKey\(/);
     assert.doesNotMatch(source, /const incorrectAfterReveal =/);
     assert.doesNotMatch(source, /const typedInsideHint =/);
@@ -2183,7 +2211,7 @@ test("single-option Client answers persist exposure without recognition credit",
 
 test("offline question transitions are requested only after success", () => {
     const source = fs.readFileSync(
-        path.join(root, "app/(game)/[link]/offline/Client.tsx"),
+        path.join(root, "components/game/offline/Client.tsx"),
         "utf8",
     );
     assert.match(source, /setTrackedItem\(resolveTurnWithItem\(\), true\)/);
@@ -2268,8 +2296,8 @@ test("solo slides clip at the game edges independently of the centered content w
     assert.match(slide, /mx-auto flex h-full min-w-0 w-full flex-col/);
     assert.match(slide, /left: "50%"/);
     assert.match(slide, /marginLeft: `\$\{-width \/ 2\}px`/);
-    assert.match(slide, /slideFrames\("push-in", customDistance \?\? live\.offsetWidth, offset\)/);
-    assert.match(slide, /slideFrames\("under-out", customDistance \?\? width, offset\)/);
+    assert.match(slide, /slideFrames\(pop \? "under-in" : "push-in", customDistance \?\? live\.offsetWidth, offset\)/);
+    assert.match(slide, /slideFrames\(pop \? "pop-out" : "under-out", customDistance \?\? width, offset\)/);
 });
 
 test("question slide distance uses the widest visible question element and both gutters", () => {

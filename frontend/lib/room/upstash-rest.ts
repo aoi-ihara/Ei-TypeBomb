@@ -9,11 +9,15 @@ import "server-only";
  */
 const TIMEOUT_MS = 1000;
 
-export const isUpstashConfigured = () =>
-    Boolean(
-        process.env.UPSTASH_REDIS_REST_URL &&
-            process.env.UPSTASH_REDIS_REST_TOKEN,
-    );
+function getUpstashConfig() {
+    if (process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true") return null;
+
+    const url = process.env.UPSTASH_REDIS_REST_URL;
+    const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+    return url && token ? { url, token } : null;
+}
+
+export const isUpstashConfigured = () => getUpstashConfig() !== null;
 
 export const getDeploymentCacheNamespace = () => {
     const environment = process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "local";
@@ -27,9 +31,9 @@ export const getDeploymentCacheNamespace = () => {
 export async function runUpstashCommand<T>(
     args: (string | number)[],
 ): Promise<T | null> {
-    const url = process.env.UPSTASH_REDIS_REST_URL;
-    const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-    if (!url || !token) throw new Error("Upstash is not configured");
+    const config = getUpstashConfig();
+    if (!config) throw new Error("Upstash cache is disabled");
+    const { url, token } = config;
 
     const response = await fetch(url, {
         method: "POST",

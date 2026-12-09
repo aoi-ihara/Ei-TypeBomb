@@ -15,6 +15,8 @@ type SidebarProps = {
     items: readonly SidebarItem[];
     children: ReactNode;
     actions?: ReactNode;
+    sticky?: boolean;
+    exactMatch?: boolean;
 };
 
 const subscribeToHydration = () => () => {};
@@ -22,7 +24,7 @@ const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 const normalizePath = (path: string) => path.replace(/\/+$/, "") || "/";
 
-function Sidebar({ items, children, actions }: SidebarProps) {
+function Sidebar({ items, children, actions, sticky = false, exactMatch = false }: SidebarProps) {
     const pathname = usePathname();
     // Rewrites can give the server a different path from the browser.
     const hydrated = useSyncExternalStore(
@@ -37,7 +39,7 @@ function Sidebar({ items, children, actions }: SidebarProps) {
         const path = normalizePath(item.href);
         const matches =
             currentPath === path ||
-            (path !== "/" && currentPath?.startsWith(path + "/"));
+            (!exactMatch && path !== "/" && currentPath?.startsWith(path + "/"));
         if (matches && path.length > activePath.length) {
             activeItem = item;
             activePath = path;
@@ -49,7 +51,11 @@ function Sidebar({ items, children, actions }: SidebarProps) {
             <nav
                 data-sidebar-navigation
                 aria-label="ページナビゲーション"
-                className="w-full sm:w-48 sm:pr-0 shrink-0 px-4 flex sm:flex-col gap-4 overflow-x-scroll no-scrollbar"
+                className={`w-full sm:w-48 sm:pr-0 shrink-0 px-4 flex sm:flex-col gap-4 overflow-x-scroll no-scrollbar ${
+                    sticky
+                        ? "sticky top-4 z-10 pb-4 bg-(--color-background) max-sm:shadow-[0_calc(-4*var(--spacing))_var(--color-background)] sm:self-start"
+                        : ""
+                }`}
             >
                 {items.map((item) => (
                     <Button

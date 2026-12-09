@@ -172,6 +172,18 @@ test("Redis failure and missing configuration do not break Supabase fallback", a
     assert.equal(disabled.commands.length, 0);
 });
 
+test("beta bypasses public room Redis even with credentials configured", async () => {
+    const f = fixture({ NEXT_PUBLIC_BETA_ENVIRONMENT: "true" });
+    const read = await f.cache.readPublicRoomsCache();
+    assert.equal(read.status, "disabled");
+    assert.equal(read.rooms, null);
+    assert.equal(read.generation, null);
+    await f.cache.writePublicRoomsCache([f.source], "0");
+    await f.cache.invalidatePublicRoomsCache();
+    assert.deepEqual(f.commands, []);
+    assert.deepEqual(f.errors, []);
+});
+
 test("cache namespaces separate preview and production deployments", async () => {
     const production = fixture({ VERCEL_ENV: "production" });
     const preview = fixture({

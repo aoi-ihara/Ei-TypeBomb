@@ -71,10 +71,26 @@ test("equivalent snapshots compare equal regardless of insertion order", () => {
         maxPlayers: base.maxPlayers,
         gameDuration: base.gameDuration,
         bombCount: base.bombCount,
+        disabledFormats: base.disabledFormats,
         items: base.items,
         roomId: base.roomId,
         roomLink: base.roomLink,
     };
     assert.equal(sameEditorSnapshot(base, reordered), true);
     assert.equal(sameEditorSnapshot(reordered, base), true);
+});
+
+test("a format edit rebases with an unrelated edit and conflicts with a different format edit", () => {
+    const base = snapshotFromRoom(initial);
+    const local = snapshotFromRoom({ ...initial, disabledFormats: ["typing"] });
+    const latest = snapshotFromRoom({ ...initial, title: "New title" });
+    assert.deepEqual(rebaseEditorSnapshot(base, local, latest), {
+        ...latest, disabledFormats: ["typing"],
+    });
+
+    const competing = snapshotFromRoom({ ...initial, disabledFormats: ["multiple_choice"] });
+    assert.equal(rebaseEditorSnapshot(base, local, competing), null);
+    assert.deepEqual(snapshotFromRoom({
+        ...initial, disabledFormats: ["multiple_choice", "typing"],
+    }).disabledFormats, ["typing", "multiple_choice"]);
 });

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Room } from "../type/index";
+import { applyRoomSearch, parseRankedRoomIds, searchRoomsForView } from "../lib/room/list-search";
 import { getEditableRoomIds, selectRoomsForView } from "../lib/room/list-view";
 import { getRoomListNavigationItems } from "../lib/room/list-navigation";
+import { roomListRenderCount } from "../lib/room/list-return";
 
 const otherPublic: Room = {
     id: "public-other",
@@ -20,6 +22,7 @@ const myPrivate: Room = {
     id: "private-mine",
     title: "My private room",
     visibility: "private",
+    userId: "authenticated-user",
     updatedAt: "2026-11-03T00:00:00Z",
 };
 const otherUnlisted: Room = {
@@ -33,7 +36,8 @@ function select(view: "recommended" | "latest" | "mine" | "saved") {
         view,
         publicRooms: [otherPublic, myPublic, otherUnlisted],
         myRooms: [myPublic, myPrivate],
-        savedRoomIds: ["public-other", "private-mine", "unlisted-other"],
+        savedRoomIds: ["public-other", "private-mine", "unlisted-other", "private-other"],
+        savedRooms: [otherPublic, myPrivate, otherUnlisted, { id: "private-other", visibility: "private", userId: "other-user" }],
         currentUserId: "authenticated-user",
     });
 }
@@ -52,10 +56,11 @@ test("mine includes all owned visibility levels, newest first", () => {
     ]);
 });
 
-test("saved applies the same visibility boundary as the web room feed", () => {
+test("saved includes unlisted and own private rooms but excludes other private rooms", () => {
     assert.deepEqual(select("saved").map(({ id }) => id), [
         "public-other",
         "private-mine",
+        "unlisted-other",
     ]);
 });
 
@@ -77,9 +82,25 @@ test("guest never gains access from saved IDs alone", () => {
         publicRooms: [otherPublic],
         myRooms: [],
         savedRoomIds: ["private-mine", "public-other"],
+        savedRooms: [otherPublic, myPrivate],
         currentUserId: null,
     });
-    assert.deepEqual(result.map(({ id }) => id), ["public-other"]);
+    assert.deepEqual(result.map(({ id }) => id), []);
+});
+
+test("saved ignores stale public feed and unsaved summaries", () => {
+    const result = selectRoomsForView({
+        view: "saved",
+        publicRooms: [otherPublic],
+        myRooms: [myPrivate],
+        savedRoomIds: [otherPublic.id],
+        savedRooms: [
+            { ...otherPublic, visibility: "private", userId: "other-user" },
+            otherUnlisted,
+        ],
+        currentUserId: "authenticated-user",
+    });
+    assert.deepEqual(result, []);
 });
 
 test("latest sorts public rooms by creation date, not update date or recommendation rank", () => {
@@ -160,4 +181,49 @@ test("sidebar and page titles share identical guest and signed-in navigation", (
     ]);
     assert.equal(getRoomListNavigationItems(false).some((item) => item.value === "mine"), false);
     assert.equal(getRoomListNavigationItems(true).find((item) => item.value === "mine")?.label, "自分のルーム");
+});
+
+
+test("room grid renders the selected page and one page of scroll runway", () => {
+    const ids = Array.from({ length: 80 }, (_, i) => String(i));
+    assert.equal(roomListRenderCount(ids, "0", 24), 48);
+    assert.equal(roomListRenderCount(ids, "23", 24), 48);
+    assert.equal(roomListRenderCount(ids, "24", 24), 72);
+    assert.equal(roomListRenderCount(ids, "79", 24), 120);
+    assert.equal(roomListRenderCount(ids, "missing", 24), 24);
+});
+
+test("MCP public search applies the same ranked IDs as the web before pagination", async () => {
+    const rooms = select("recommended");
+    let calls = 0;
+    const ids = ["private-mine", "public-mine", "public-other", "unlisted-other"];
+    const result = await searchRoomsForView("recommended", rooms, "  public  ", async (query) => {
+        calls++;
+        assert.equal(query, "public");
+        return ids;
+    });
+    assert.equal(calls, 1);
+    assert.deepEqual(result, applyRoomSearch(rooms, "", ids));
+    assert.deepEqual(result.map(room => room.id), ["public-mine", "public-other"]);
+    assert.equal(result.slice(1, 2)[0].id, "public-other");
+});
+
+test("MCP falls back to the web keyword search when AI search is unavailable", async () => {
+    const rooms = select("recommended");
+    assert.deepEqual(await searchRoomsForView("recommended", rooms, "other", async () => null),
+        applyRoomSearch(rooms, "other", null));
+    assert.deepEqual(parseRankedRoomIds({ ids: [] }), []);
+    assert.equal(parseRankedRoomIds({ mode: "keyword" }), null);
+    assert.equal(parseRankedRoomIds({ ids: [123] }), null);
+});
+
+test("blank, owned, and saved searches do not invoke AI or consume its quota", async () => {
+    const unexpectedSearch = async () => { throw new Error("unexpected AI search"); };
+    const rooms = select("recommended");
+    assert.deepEqual(await searchRoomsForView("recommended", rooms, "  ", unexpectedSearch), rooms);
+    for (const view of ["mine", "saved"] as const) {
+        const visible = select(view);
+        assert.deepEqual(await searchRoomsForView(view, visible, "private", unexpectedSearch),
+            applyRoomSearch(visible, "private", null));
+    }
 });

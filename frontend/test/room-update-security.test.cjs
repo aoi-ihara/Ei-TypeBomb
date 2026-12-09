@@ -21,14 +21,47 @@ function load(file, dependencies, globals = {}) {
     return exports;
 }
 
+const studyFormats = require("../../backend/shared/study-formats.ts");
+const roomColumns = load("../backend/shared/room.ts", { "./study-formats": studyFormats });
+const keywordSearch = load("lib/room/keyword-search.ts", {}, { Intl });
+const examSearch = load("lib/room/exam-search.ts", { "./keyword-search": keywordSearch });
+const listSearch = load("lib/room/list-search.ts", { "./exam-search": examSearch });
+const listView = load("lib/room/list-view.ts", {});
+
 function editor({ user = "owner", owner = "owner", version = 3, busy = false,
-    race = false, lookupError = false } = {}) {
-    const calls = [], writes = [], telemetry = [];
+    race = false, lookupError = false, profile = { username: "owner.profile" },
+    collections = { publicRooms: [], myRooms: [], savedRoomIds: [], savedRooms: [] },
+    searchResult = { ids: [] } } = {}) {
+    const calls = [], writes = [], telemetry = [], searches = [];
+    const snapshots = new Map();
     let filters = {}, writing = false;
-    const db = { from() {
+    const db = {
+        async rpc(name, args) {
+            if (name === "room_has_password") {
+                assert.equal(args.p_room_id, "room");
+                return { data: false };
+            }
+            assert.equal(name, "write_room");
+            assert.equal(args.p_user_id, "owner");
+            if (args.p_expected_version !== null) assert.equal(args.p_expected_version, 3);
+            assert.ok(args.p_patch.items instanceof Array || Array.isArray(args.p_patch.items));
+            writes.push({ ...args.p_patch });
+            calls.push("write");
+            return { data: race ? null : {
+                id: "room", edit_version: 4, link: args.p_patch.link ?? "custom-room",
+                disabled_formats: args.p_patch.disabled_formats ?? ["typing"],
+            } };
+        },
+        from(table) {
+        assert.equal(table, "rooms");
         filters = {}; writing = false;
         const query = {
-            select() { return query; },
+            select(columns) {
+                if (!writing && columns.includes("items")) {
+                    assert.ok(columns.includes("items:room_item_data"));
+                }
+                return query;
+            },
             eq(key, value) { filters[key] = value; return query; },
             update(data) { writing = true; writes.push({ ...data }); return query; },
             async maybeSingle() {
@@ -39,13 +72,14 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
                     return { data: race ? null : { id: "room", edit_version: 4 } };
                 }
                 return { data: (filters.id === "room" || filters.link === "custom-room") && filters.user_id === owner
-                    ? { id: "room", link: "custom-room", items: [], edit_version: version } : null,
+                    ? { id: "room", link: "custom-room", items: [], edit_version: version, disabled_formats: ["typing"] } : null,
                     error: lookupError ? Error("database unavailable") : null };
             },
         };
         return query;
     } };
     const prepared = load("lib/room/prepare-update.ts", {
+        "../../../backend/shared/room": roomColumns,
         "./readings": { prepareItemReadings: async (items) => items },
     });
     const validators = load("lib/auth/validator.ts", {
@@ -56,6 +90,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         "../auth/validator": validators,
     });
     const action = load("lib/room/update.ts", {
+        "../../../backend/shared/study-formats": studyFormats,
         "./prepare-update": prepared,
         "./partial-update": partial,
         "./revalidate": { revalidateRoomContent() { calls.push("revalidate"); } },
@@ -80,20 +115,26 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         "../auth/validator": validators,
     });
     const route = load("app/(api)/api/mcp/route.ts", {
+        "../../../../../backend/shared/room": roomColumns,
+        "../../../../../backend/shared/study-formats": studyFormats,
         "@posthog/mcp": { PostHogMCP: class extends require("@posthog/mcp").PostHogMCP {
             captureToolCall(event) { telemetry.push(event); }
             captureToolsList() {}
             async flush() {}
         } },
-        "@/lib/beta-access": { canAccessBeta: async () => true },
         "@/lib/mcp/descriptions": { getMcpPresentation: async (tools, instructions) => ({ tools, instructions }) },
         "@/lib/room/item-limits.mjs": require("../lib/room/item-limits.mjs"),
+        "@/lib/room/urls": load("lib/room/urls.ts", {}),
+        "@/lib/profile/public-profiles": { getRoomOwnerProfile: async () => profile },
+        "@/lib/profile/setup-path": load("lib/profile/setup-path.ts", {}),
         "@/lib/config/base-url": { getEtbUrl: (p) => "https://ei-typebomb.com" + p },
         "@/lib/mcp/oauth": {
             authenticateMcpRequest: async () => user ? { userId: user } : null,
             unauthorizedMcpResponse: () => ({ unauthorized: true }),
         },
-        "next/server": { NextResponse: { json: (body) => body } },
+        "next/server": { NextResponse: class extends Response {
+            static json(body) { return body; }
+        } },
         "@/lib/db/server": { createAdminClient: async () => db },
         "@/lib/auth/hash": { hashPassword: async (password) => {
             calls.push("hash");
@@ -109,9 +150,36 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
             releaseRoomDataCache: async (...args) => calls.push("release-room:" + args.join(",")),
         },
         "@/lib/room/revalidate": { revalidateRoomContent() {} },
-        "@/lib/room/list-data": {}, "@/lib/room/list-view": {},
-    }, { TextEncoder, performance, URL, process: { env: { NEXT_PUBLIC_POSTHOG_KEY: "test" } }, crypto: require("node:crypto") });
-    return { update: action.updateRoomFromId, calls, writes, telemetry,
+        "@/lib/room/list-data": { getRoomCollectionsForUser: async (id) => {
+            assert.equal(id, user);
+            return collections;
+        } },
+        "@/lib/room/list-view": listView,
+        "@/lib/room/list-search": listSearch,
+        "@/lib/room/mcp-search-pages": {
+            saveSearchPage: async (id, view, query, ids) => {
+                const token = "test-token";
+                snapshots.set(JSON.stringify([id, view, query, token]), ids);
+                return token;
+            },
+            readSearchPage: async (id, view, query, token) => snapshots.get(JSON.stringify([id, view, query, token])) ?? null,
+        },
+        "@/lib/room/list-queries": { getSavedRoomsForUser: async (id, ids) => {
+            assert.equal(id, user);
+            const rooms = new Map([...collections.publicRooms, ...collections.savedRooms, ...collections.myRooms]
+                .map(room => [room.id, room]));
+            return ids.flatMap(key => rooms.has(key) ? [rooms.get(key)] : []);
+        } },
+        "@/lib/room/search-server": {
+            MAX_ROOM_SEARCH_BODY_BYTES: 1024,
+            searchPublicRooms: async (query, identity) => {
+                searches.push({ query, userId: identity.userId, ipHash: identity.ipHash });
+                return { ok: true, json: async () => searchResult };
+            },
+        },
+    }, { TextEncoder, Buffer, performance, URL, process: { env: { NEXT_PUBLIC_POSTHOG_KEY: "test" } }, crypto: require("node:crypto") });
+    return { update: action.updateRoomFromId, calls, writes, telemetry, searches,
+        requestMcp: method => route[method](new Request("https://ei-typebomb.com/api/mcp", { method })),
         listTools: () => route.POST({
             headers: new Map([["content-type", "application/json"]]),
             text: async () => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
@@ -172,6 +240,18 @@ test("busy admission never clears or writes a password", async () => {
     const h = editor({ busy: true });
     assert.equal((await h.update({ id: "room", password: "password123" }, 3)).status, "error");
     assert.equal(h.writes.length, 0);
+});
+
+test("MCP checks authentication before returning method restrictions", async () => {
+    const guest = editor({ user: null });
+    const owner = editor();
+    for (const method of ["GET", "DELETE"]) {
+        assert.equal((await guest.requestMcp(method)).unauthorized, true);
+        const response = await owner.requestMcp(method);
+        assert.equal(response.status, 405);
+        assert.equal(response.headers.get("Allow"), method === "GET" ? "POST" : "POST, OPTIONS");
+        assert.equal(response.headers.get("Cache-Control"), "no-store");
+    }
 });
 
 test("MCP updates reject unauthorized and stale edits before hashing; owner edits save", async () => {
@@ -254,15 +334,19 @@ test("admitted password hashes remain compatible with the existing Argon2 verifi
 
 test("MCP get_room accepts canonical room URLs without changing ownership filters", async () => {
     for (const identifier of ["custom-room", "/custom-room",
-        "https://ei-typebomb.com/custom-room?ref=chat"]) {
+        "https://ei-typebomb.com/custom-room?ref=chat", "/@owner.profile/custom-room",
+        "@owner.profile/custom-room", "https://ei-typebomb.com/@owner.profile/custom-room?ref=chat"]) {
         const h = editor();
         const response = await h.mcp({ room_identifier: identifier }, "get_room");
         assert.equal(response.result.isError, undefined);
         assert.equal(response.result.structuredContent.room.link, "custom-room");
+        assert.equal(response.result.structuredContent.room.has_password, false);
+        assert.equal(response.result.structuredContent.url, "https://ei-typebomb.com/@owner.profile/custom-room");
         assert.equal(h.telemetry[0].isError, false);
     }
     for (const identifier of ["https://example.org/custom-room",
-        "https://ei-typebomb.com/another/path"]) {
+        "https://ei-typebomb.com/another/path", "/@someone.else/custom-room",
+        "/@owner.profile/custom-room/edit"]) {
         const h = editor();
         const response = await h.mcp({ room_identifier: identifier }, "get_room");
         assert.equal(response.result.isError, true);
@@ -331,4 +415,133 @@ test("MCP fallback covers each tool without copying arguments", async () => {
         assert.ok(event.intent.length > 0);
         assert.ok(!event.intent.includes("Private title"));
     }
+});
+
+test("room link validation matches the database format and preserves reserved paths", async () => {
+    const { validateLink, ROOM_LINK_PATTERN } = load("lib/auth/validator.ts", {
+        "../room/item-limits.mjs": require("../lib/room/item-limits.mjs"),
+    });
+    assert.equal(ROOM_LINK_PATTERN, "^[a-z0-9][a-z0-9_.-]{1,62}[a-z0-9]$");
+    const valid = ["a_b", "a..b", "a.-_b", "a-b", "123", "a".repeat(64),
+        "12345678-1234-4234-8234-123456789abc"];
+    const invalid = ["", "ab", "a".repeat(65), "ABC", "aBc", "-ab", "ab-", "_ab",
+        "ab_", ".ab", "ab.", "a b", "a/b", "aあb", "abc\n", "account", "latest", "robots.txt"];
+    for (const link of valid) assert.equal(validateLink(link), null, link);
+    for (const link of invalid) assert.ok(validateLink(link), link);
+
+    for (const link of ["a.._b", "a".repeat(64)]) {
+        const web = editor();
+        assert.equal((await web.update({ id: "room", link }, 3)).status, "saved");
+        assert.equal(web.writes[0].link, link);
+
+        const mcp = editor();
+        assert.equal((await mcp.mcp({ room_id: "room", link, expected_edit_version: 3 })).result.isError, undefined);
+        assert.equal(mcp.writes[0].link, link);
+    }
+    for (const link of ["-ab", "ab_", "ABC", "a".repeat(65), "account"]) {
+        const web = editor();
+        await web.update({ id: "room", title: "Updated", link }, 3);
+        assert.equal(web.writes[0].title, "Updated");
+        assert.ok(!("link" in web.writes[0]));
+
+        for (const name of ["create_room", "update_room"]) {
+            const mcp = editor();
+            assert.equal((await mcp.mcp({ room_id: "room", link, expected_edit_version: 3 }, name)).result.isError, true);
+            assert.equal(mcp.writes.length, 0);
+        }
+    }
+
+    const response = await editor().listTools();
+    for (const name of ["create_room", "update_room"]) {
+        const schema = response.result.tools.find((tool) => tool.name === name).inputSchema.properties.link;
+        assert.equal(schema.minLength, 3);
+        assert.equal(schema.maxLength, 64);
+        assert.equal(schema.pattern, ROOM_LINK_PATTERN);
+    }
+});
+
+test("editor and MCP write valid restrictions, preserve omissions and reject invalid arrays", async () => {
+    const valid = editor();
+    assert.equal((await valid.update({ id: "room", disabledFormats: ["typing"] }, 3)).status, "saved");
+    assert.deepEqual(Array.from(valid.writes[0].disabled_formats), ["typing"]);
+    assert.ok(valid.calls.some((call) => call.startsWith("invalidate-room:room,custom-room")));
+    assert.equal((await valid.update({ id: "room", title: "Unrelated edit" }, 3)).status, "saved");
+    assert.equal("disabled_formats" in valid.writes[1], false);
+
+    const created = await valid.mcp({ disabled_formats: ["multiple_choice"] }, "create_room");
+    assert.equal(created.result.isError, undefined);
+    assert.deepEqual(Array.from(created.result.structuredContent.room.disabled_formats), ["multiple_choice"]);
+
+    const updated = await valid.mcp({ room_id: "room", disabled_formats: [] });
+    assert.equal(updated.result.isError, undefined);
+    assert.deepEqual(Array.from(updated.result.structuredContent.room.disabled_formats), []);
+    const loaded = await valid.mcp({ room_identifier: "custom-room" }, "get_room");
+    assert.deepEqual(loaded.result.structuredContent.room.disabled_formats, ["typing"]);
+
+    for (const value of [null, "typing", ["flashcard"], ["typing", "typing"], [null]]) {
+        const invalid = editor();
+        assert.equal((await invalid.update({ id: "room", disabledFormats: value }, 3)).status, "error");
+        assert.equal((await invalid.mcp({ room_id: "room", disabled_formats: value })).result.isError, true);
+        assert.equal(invalid.writes.length, 0);
+    }
+});
+
+test("MCP refuses to create a room without a profile before hashing or writing", async () => {
+    const h = editor({ profile: null });
+    const response = await h.mcp({ visibility: "private", password: "password123" }, "create_room");
+    assert.equal(response.result.isError, true);
+    assert.match(response.result.content[0].text, /https:\/\/ei-typebomb\.com\/sign-up\/profile/);
+    assert.equal(h.telemetry[0].properties.$etb_error_code, "PROFILE_REQUIRED");
+    assert.ok(!h.calls.includes("hash"));
+    assert.equal(h.writes.length, 0);
+});
+
+
+test("MCP list search forwards only the authenticated identity to the shared AI search", async () => {
+    const publicRooms = [
+        { id: "one", title: "English vocabulary", visibility: "public" },
+        { id: "two", title: "English grammar", visibility: "public" },
+        { id: "hidden", title: "English private", visibility: "private" },
+    ];
+    const collections = { publicRooms, myRooms: [], savedRoomIds: [], savedRooms: [] };
+    const h = editor({ collections, searchResult: { ids: ["hidden", "two", "one"] } });
+    const result = (await h.mcp({ view: "recommended", query: " English ", limit: 1,
+        userId: "forged" }, "list_rooms")).result;
+    assert.equal(result.isError, undefined);
+    assert.deepEqual(h.searches, [{ query: "English", userId: "owner", ipHash: null }]);
+    assert.equal(result.structuredContent.total, 2);
+    assert.equal(result.structuredContent.next_offset, 1);
+    assert.equal(result.structuredContent.rooms[0].id, "two");
+    const token = result.structuredContent.search_token;
+    assert.ok(token);
+    const second = (await h.mcp({ view: "recommended", query: "English", limit: 1, offset: 1, search_token: token }, "list_rooms")).result;
+    assert.equal(second.structuredContent.rooms[0].id, "one");
+    assert.equal(h.searches.length, 1);
+    assert.equal((await h.mcp({ view: "recommended", query: "other", offset: 1, search_token: token }, "list_rooms")).result.isError, true);
+    assert.equal((await h.mcp({ view: "recommended", query: "English", offset: 1 }, "list_rooms")).result.isError, true);
+    publicRooms[0].visibility = "private";
+    const removed = (await h.mcp({ view: "recommended", query: "English", limit: 1, offset: 1, search_token: token }, "list_rooms")).result;
+    assert.equal(removed.structuredContent.rooms.length, 0);
+    assert.equal(h.searches.length, 1);
+
+    const guest = editor({ user: null, collections });
+    assert.equal((await guest.mcp({ view: "recommended", query: "English" }, "list_rooms")).unauthorized, true);
+    assert.equal(guest.searches.length, 0);
+});
+
+test("MCP list search validates queries and skips AI for blank and keyword-only views", async () => {
+    const room = { id: "mine", title: "English vocabulary", visibility: "private", userId: "owner" };
+    const h = editor({ collections: { publicRooms: [], myRooms: [room], savedRoomIds: [], savedRooms: [] } });
+    const schema = (await h.listTools()).result.tools.find(tool => tool.name === "list_rooms").inputSchema;
+    assert.equal(schema.properties.query.type, "string");
+    assert.ok(!schema.required?.includes("query"));
+    for (const query of [123, "x".repeat(1024)]) {
+        assert.equal((await h.mcp({ view: "recommended", query }, "list_rooms")).result.isError, true);
+    }
+    for (const query of ["", "English"]) {
+        const result = (await h.mcp({ view: "mine", query }, "list_rooms")).result;
+        assert.equal(result.isError, undefined);
+        assert.equal(result.structuredContent.rooms[0].id, "mine");
+    }
+    assert.equal(h.searches.length, 0);
 });

@@ -43,12 +43,15 @@ for (const transport of ["node", "worker"])
                 id: roomId,
                 max_players: 6,
                 game_duration: 120,
+                disabled_formats: ["typing", "multiple_choice"],
                 items: [
                     { id: "q", type: "typed_recall", prompt: "q", answer: "a" },
                 ],
             };
+            let roomAccessRevoked = false;
+            let releaseRoomAccess;
             const broker = createServer((req, res) => {
-                if (!req.url.startsWith("/rest/v1/ei_typebomb_rooms")) {
+                if (!req.url.startsWith("/rest/v1/playable_rooms")) {
                     res.writeHead(500).end();
                     return;
                 }
@@ -56,7 +59,11 @@ for (const transport of ["node", "worker"])
                     .get("id")
                     ?.slice(3);
                 res.setHeader("Content-Type", "application/json");
-                res.end(JSON.stringify([{ ...row, id: id ?? roomId }]));
+                if (roomAccessRevoked) {
+                    releaseRoomAccess = () => res.end("[]");
+                } else {
+                    res.end(JSON.stringify([{ ...row, id: id ?? roomId }]));
+                }
             });
             await new Promise((resolve) =>
                 broker.listen(0, "127.0.0.1", resolve),
@@ -205,7 +212,7 @@ for (const transport of ["node", "worker"])
             }
             const clients = [];
             t.after(() => clients.forEach((client) => client.close()));
-            async function connect(index) {
+            async function connect(index, expectDenied = false) {
                 const events = [];
                 const client = {
                     room: undefined,
@@ -257,6 +264,10 @@ for (const transport of ["node", "worker"])
                     });
                     socket.on("close", () => (client.closed = true));
                 }
+                if (expectDenied) {
+                    await until(() => client.errors.length > 0, "revoked room authorization denied");
+                    return client;
+                }
                 await until(
                     () => client.id && client.room,
                     `authenticate ${index}`,
@@ -300,6 +311,25 @@ for (const transport of ["node", "worker"])
                 const resumed = await connect(0);
                 assert.equal(resumed.room.gameId, gameId);
                 assert.equal(resumed.room.users.length, 2);
+                assert.deepEqual(resumed.room.disabledFormats, row.disabled_formats);
+                await until(
+                    () => resumed.room.bombs?.[0]?.wordIndex !== undefined,
+                    "card shown after countdown",
+                );
+                const { id: bombId, turn, at, holder } = resumed.room.bombs[0];
+                const isResumedHolder = resumed.room.users[holder].id === identities[0];
+                const cardHolder = isResumedHolder ? resumed : b;
+                const submission = { gameId, bombId, turn, format: "flashcard" };
+                (isResumedHolder ? b : resumed).send("word:success", submission);
+                cardHolder.send("word:success", { ...submission, format: "typing", value: "a" });
+                await delay(100);
+                assert.equal(spectator.room.bombs[0].turn, turn);
+                cardHolder.send("word:success", submission);
+                await until(
+                    () => spectator.room.bombs[0].turn === turn + 1,
+                    "card completion synchronized to spectator",
+                );
+                assert.equal(spectator.room.bombs[0].at, at);
                 const authCount = resumed.events.filter(
                     (p) => p.event === "auth:session",
                 ).length;
@@ -323,6 +353,26 @@ for (const transport of ["node", "worker"])
                     "rejected identity change cannot replace another player's connection",
                 );
                 resumed.errors.length = 0;
+                roomAccessRevoked = true;
+                const pendingDenial = connect(0, true);
+                try {
+                    await until(() => releaseRoomAccess, "room access request is pending");
+                    const ping = randomUUID();
+                    spectator.send("health:ping", ping);
+                    await until(
+                        () => spectator.events.some(({ event, data }) => event === "health:pong" && data === ping),
+                        "existing socket heartbeat while another socket's access check is pending",
+                    );
+                } finally {
+                    releaseRoomAccess?.();
+                    await pendingDenial;
+                }
+                const denied = await pendingDenial;
+                assert.equal(denied.errors.length, 1);
+                assert.equal(denied.id, undefined);
+                assert.equal(denied.room, undefined);
+                denied.close();
+                roomAccessRevoked = false;
                 const requestId = randomUUID();
                 resumed.send("room:leave", { requestId });
                 await until(
@@ -410,8 +460,9 @@ for (const transport of ["node", "worker"])
                     0,
                     "reopened room has a fresh runtime",
                 );
-                for (const client of clients)
-                    assert.deepEqual(client.errors, []);
+                for (const client of clients) {
+                    if (client !== denied) assert.deepEqual(client.errors, []);
+                }
             } catch (error) {
                 t.diagnostic(output);
                 throw error;

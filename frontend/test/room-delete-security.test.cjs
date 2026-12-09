@@ -12,7 +12,7 @@ function fixture({ concurrentRename = false, deletedAlias = "old-link", visibili
     let deleteAttempted = false;
     const db = {
         from(table) {
-            assert.equal(table, "ei_typebomb_rooms");
+            assert.equal(table, "rooms");
             let action = "read";
             const filters = {};
             const query = {

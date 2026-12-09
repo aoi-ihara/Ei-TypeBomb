@@ -1,0 +1,673 @@
+import { expect, test, type Page } from "@playwright/test";
+import { getRoomPath, type RoomSubroute } from "../../lib/room/urls";
+import { fixtureRoomAddress } from "./room-app/room-address";
+
+type Frame = {
+    timestamp: number;
+    pathname: string;
+    scroll: number;
+    overlay: string | null;
+    origin: number | null;
+    clip: string | null;
+    header: number | null;
+    sidebar: { x: number; y: number } | null;
+    snapshotContainsChrome: boolean;
+    insideContentViewport: boolean;
+    selectedAboveNeighbor?: boolean;
+    layers: { x: number; y: number; contentY: number; height: number }[];
+};
+
+const feed = "http://127.0.0.1:3102/latest";
+const roomPath = (id: number, mode?: RoomSubroute) => getRoomPath(fixtureRoomAddress("room-" + id), mode);
+const roomUrl = (id: number, mode?: RoomSubroute) => new URL(roomPath(id, mode), feed).href;
+type TransitionWindow = Window & { roomTransitions: { pathname: string; mode: string; target?: string }[] };
+
+async function openList(page: Page, {
+    path = "/latest",
+    waitForViewer = () => new Promise<void>(resolve => setTimeout(resolve, 170)),
+} = {}) {
+    await page.addInitScript(() => {
+        const windowWithTransitions = window as unknown as TransitionWindow;
+        windowWithTransitions.roomTransitions = [];
+        new MutationObserver(records => {
+            for (const record of records) {
+                if (record.type === "attributes" && record.target instanceof HTMLElement
+                    && record.target.hasAttribute("data-navigation-morphing")) {
+                    windowWithTransitions.roomTransitions.push({
+                        pathname: location.pathname,
+                        mode: "morph",
+                        target: record.target.dataset.navigationMorphTarget,
+                    });
+                }
+                for (const node of record.addedNodes) {
+                    if (!(node instanceof HTMLElement) || !node.dataset.roomNavigationOverlay) continue;
+                    windowWithTransitions.roomTransitions.push({
+                        pathname: location.pathname, mode: node.dataset.roomNavigationOverlay,
+                    });
+                }
+            }
+        }).observe(document, { childList: true, subtree: true, attributeFilter: ["data-navigation-morphing"] });
+    });
+    await page.route("**/api/room-list-viewer", async route => {
+        if (route.request().isNavigationRequest()) return route.continue();
+        await waitForViewer();
+        await route.fulfill({ json: {
+            currentUser: { id: "fixture", email: null, displayName: null },
+            ownedRoomIds: Array.from({ length: 85 }, (_, i) => "room-" + i),
+            savedRoomIds: [],
+        } });
+    });
+    await page.goto(new URL(path, feed).href);
+    await expect(page.getByRole("button", { name: "ユーザー", exact: true })).toBeVisible();
+}
+
+const card = (page: Page, id: number) => page.locator(`[data-room-list-card="room-${id}"]`);
+const overlay = (page: Page) => page.locator("[data-room-navigation-overlay]");
+
+async function sample(page: Page, overlap?: { selected: number; neighbor: number }) {
+    await page.evaluate(overlap => {
+        const state = window as typeof window & { roomFrames: Frame[]; roomFrameId: number };
+        cancelAnimationFrame(state.roomFrameId);
+        state.roomFrames = [];
+        const frame = (timestamp: number) => {
+            const overlay = document.querySelector<HTMLElement>("[data-room-navigation-overlay]");
+            const header = document.querySelector("[data-site-frame] > [data-navigation-header]");
+            const sidebar = document.querySelector("[data-sidebar-navigation]")?.getBoundingClientRect();
+            const morphLayer = overlay?.dataset.roomNavigationOverlay === "morph" ? overlay.children[1] : undefined;
+            let selectedAboveNeighbor: boolean | undefined;
+            if (overlap && morphLayer) {
+                const surface = (id: number) => document.querySelector<HTMLElement>(
+                    `[data-room-list-card="room-${id}"] .room-card-surface`,
+                );
+                const selected = surface(overlap.selected);
+                const neighbor = surface(overlap.neighbor);
+                if (selected && neighbor && Number(getComputedStyle(selected).opacity) > 0) {
+                    const moving = morphLayer.getBoundingClientRect();
+                    const lower = neighbor.getBoundingClientRect();
+                    const left = Math.max(moving.left, lower.left);
+                    const top = Math.max(moving.top, lower.top);
+                    const right = Math.min(moving.right, lower.right, window.innerWidth);
+                    const bottom = Math.min(moving.bottom, lower.bottom, window.innerHeight);
+                    if (right - left > 8 && bottom - top > 8) {
+                        // The surfaces normally pass pointer events to the card links.
+                        // Include both surfaces in hit-testing to read their paint order.
+                        selected.style.pointerEvents = neighbor.style.pointerEvents = "auto";
+                        const hits = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2);
+                        selected.style.removeProperty("pointer-events");
+                        neighbor.style.removeProperty("pointer-events");
+                        if (hits.includes(selected) && hits.includes(neighbor)) {
+                            selectedAboveNeighbor = hits.indexOf(selected) < hits.indexOf(neighbor);
+                        }
+                    }
+                }
+            }
+            state.roomFrames.push({
+                timestamp,
+                selectedAboveNeighbor,
+                pathname: location.pathname,
+                scroll: window.scrollY,
+                overlay: overlay?.dataset.roomNavigationOverlay ?? null,
+                origin: overlay?.children[1]?.getBoundingClientRect().top ?? null,
+                clip: overlay && overlay.dataset.roomNavigationOverlay === "morph"
+                    ? getComputedStyle(overlay.children[1].firstElementChild!).clipPath
+                    : null,
+                header: header?.getBoundingClientRect().top ?? null,
+                sidebar: sidebar ? { x: sidebar.x, y: sidebar.y } : null,
+                snapshotContainsChrome: Boolean(overlay?.querySelector("[data-navigation-header], [data-sidebar-navigation]")),
+                insideContentViewport: Boolean(overlay?.parentElement?.matches("[data-navigation-viewport]")),
+                layers: Array.from(overlay?.querySelectorAll(".room-navigation-slide-layer") ?? []).map(layer => {
+                    const rect = layer.getBoundingClientRect();
+                    return {
+                        x: rect.x, y: rect.y, contentY: layer.firstElementChild!.getBoundingClientRect().y,
+                        height: rect.height,
+                    };
+                }),
+            });
+            state.roomFrameId = requestAnimationFrame(frame);
+        };
+        state.roomFrameId = requestAnimationFrame(frame);
+    }, overlap);
+    return () => page.evaluate(() => {
+        const state = window as typeof window & { roomFrames: Frame[]; roomFrameId: number };
+        cancelAnimationFrame(state.roomFrameId);
+        return state.roomFrames;
+    });
+}
+
+async function finish(page: Page, path: string, mode: "slide" | "morph", target?: string) {
+    await expect(page).toHaveURL(new URL(path, feed).href);
+    await page.waitForFunction(({ path, mode, target }) =>
+        (window as unknown as TransitionWindow).roomTransitions.some(entry =>
+            entry.pathname === path && entry.mode === mode && (!target || entry.target === target)),
+    { path, mode, target });
+    await expect(overlay(page)).toHaveCount(0);
+    await page.evaluate(() => {
+        (window as unknown as TransitionWindow).roomTransitions.length = 0;
+    });
+}
+
+async function expectCentered(page: Page, id: number) {
+    const delta = await card(page, id).evaluate(element => {
+        const r = element.getBoundingClientRect();
+        const screen = window.visualViewport!;
+        const expected = Math.max(0, Math.min(
+            window.scrollY + r.top + r.height / 2 - screen.height / 2 - screen.offsetTop,
+            document.documentElement.scrollHeight - window.innerHeight,
+        ));
+        return Math.abs(expected - window.scrollY);
+    });
+    expect(delta).toBeLessThanOrEqual(1);
+}
+
+function expectLiveChrome(frames: Frame[]) {
+    expect(frames.length).toBeGreaterThan(2);
+    const first = frames[0];
+    for (const frame of frames) {
+        expect(frame.snapshotContainsChrome).toBe(false);
+        expect(frame.insideContentViewport).toBe(true);
+        expect(frame.header).toBe(first.header);
+        expect(frame.sidebar).toEqual(first.sidebar);
+    }
+}
+
+function expectSlide(frames: Frame[], destinationTop: number) {
+    const playing = frames.filter(frame => frame.layers.length === 2);
+    expectLiveChrome(playing);
+    const start = playing[0];
+    expect(new Set(playing.map(frame => Math.round(frame.scroll)))).toEqual(new Set([Math.round(destinationTop)]));
+    for (const frame of playing) {
+        frame.layers.forEach((layer, index) => {
+            expect(layer.y).toBe(start.layers[index].y);
+            expect(layer.contentY).toBe(start.layers[index].contentY);
+            expect(layer.height).toBeLessThanOrEqual(900);
+        });
+    }
+    expect(playing.some(frame => Math.abs(frame.layers[0].x - start.layers[0].x) > 5)).toBe(true);
+}
+
+for (const [name, viewport] of [
+    ["desktop", { width: 1360, height: 900 }],
+    ["mobile", { width: 390, height: 760 }],
+] as const) {
+    test.describe(name, () => {
+        test.use({ viewport, isMobile: name === "mobile", hasTouch: name === "mobile" });
+
+        test("morphs from a searched list, centers before the reverse morph and survives back/forward", async ({ page }) => {
+            await openList(page, { path: "/mine" });
+            const search = page.getByRole("textbox", { name: "ルームを検索" });
+            await search.fill("Match");
+            await expect(card(page, 0)).toHaveCount(0);
+            await card(page, 45).scrollIntoViewIfNeeded();
+            await card(page, 45).evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+            const from = await card(page, 45).boundingBox();
+            const top = await page.evaluate(() => window.scrollY);
+            await page.locator("[data-navigation-header]").evaluate(el =>
+                el.setAttribute("data-test-persistent-header", "true"),
+            );
+            const readEntry = await sample(page);
+            await card(page, 45).locator(".room-card-link").click();
+            await finish(page, roomPath(45), "morph");
+            await expect(page.locator("[data-navigation-header]")).toHaveAttribute("data-test-persistent-header", "true");
+            await expect(page.locator('[data-sidebar-navigation] a[href="/mine"]')).toBeVisible();
+            const enter = await readEntry();
+            const playing = enter.filter(frame => frame.overlay === "morph");
+            expectLiveChrome(playing);
+            expect(Math.abs(playing[0].origin! - from!.y)).toBeLessThan(35);
+            expect(playing.every(frame => frame.scroll === 0)).toBe(true);
+            expect(enter.filter(frame => frame.pathname === "/mine").every(frame => frame.scroll === top)).toBe(true);
+
+            const readReturn = await sample(page, { selected: 45, neighbor: name === "mobile" ? 47 : 51 });
+            await page.getByRole("link", { name: "戻る", exact: true }).click();
+            await finish(page, "/mine", "morph");
+            await expect(search).toHaveValue("Match");
+            await expectCentered(page, 45);
+            const resolvedTop = await page.evaluate(() => window.scrollY);
+            const returning = (await readReturn()).filter(frame => frame.overlay === "morph");
+            expectLiveChrome(returning);
+            expect(returning.every(frame => frame.scroll === resolvedTop)).toBe(true);
+            expect(returning[0].clip).toMatch(/^inset\(/);
+            const overlapping = returning.flatMap(frame => frame.selectedAboveNeighbor ?? []);
+            expect(overlapping.length).toBeGreaterThan(0);
+            expect(overlapping).not.toContain(false);
+            await expect(page.locator("[data-navigation-morphing]")).toHaveCount(0);
+
+            await page.evaluate(() => history.forward());
+            await finish(page, roomPath(45), "morph");
+            expect(await page.evaluate(() => window.scrollY)).toBe(0);
+            await page.evaluate(() => history.back());
+            await finish(page, "/mine", "morph");
+            await expect(search).toHaveValue("Match");
+            await expectCentered(page, 45);
+        });
+
+        test("slides from the searched list into a slow editor and returns without vertical motion", async ({ page }) => {
+            await openList(page, { path: "/mine" });
+            const search = page.getByRole("textbox", { name: "ルームを検索" });
+            await search.fill("Match");
+            await card(page, 47).scrollIntoViewIfNeeded();
+            await expect(card(page, 63)).toBeAttached();
+            await card(page, 63).evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+            const top = await page.evaluate(() => window.scrollY);
+            const readEntry = await sample(page);
+            await card(page, 63).getByRole("link", { name: "ルームを編集" }).click();
+            await finish(page, roomPath(63, "edit"), "slide");
+            const frames = await readEntry();
+            const waiting = frames.filter(frame => frame.pathname === "/mine");
+            expect(waiting.at(-1)!.timestamp - waiting[0].timestamp).toBeGreaterThan(500);
+            expect(waiting.every(frame => frame.scroll === top)).toBe(true);
+            expectSlide(frames, 0);
+            await expect(page.locator("[data-sidebar-navigation]")).toHaveCount(0);
+
+            const readReturn = await sample(page);
+            await page.getByRole("button", { name: "Return from editor" }).click();
+            await finish(page, "/mine", "slide");
+            await expect(search).toHaveValue("Match");
+            await expectCentered(page, 63);
+            expectSlide(await readReturn(), await page.evaluate(() => window.scrollY));
+        });
+
+        test("restores a long detail's exact scroll and clamps a short room's list return", async ({ page }) => {
+            await openList(page);
+            await card(page, 0).locator(".room-card-link").click();
+            await finish(page, roomPath(0), "morph");
+            await page.getByRole("link", { name: "戻る", exact: true }).click();
+            await finish(page, "/latest", "morph");
+            await expectCentered(page, 0);
+            if (name === "desktop") expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+            await card(page, 10).locator(".room-card-link").click();
+            await finish(page, roomPath(10), "morph");
+            const edit = page.getByRole("link", { name: "Edit detail" });
+            await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+            await expect(edit).toBeInViewport();
+            const detailTop = await page.evaluate(() => window.scrollY);
+            expect(detailTop).toBeGreaterThan(4000);
+            const readEntry = await sample(page);
+            await edit.click();
+            await finish(page, roomPath(10, "edit"), "slide");
+            expectSlide(await readEntry(), 0);
+            const readReturn = await sample(page);
+            await page.evaluate(() => history.back());
+            await finish(page, roomPath(10), "slide");
+            expect(await page.evaluate(() => window.scrollY)).toBe(detailTop);
+            expectSlide(await readReturn(), detailTop);
+        });
+
+        test("clamps a return at the actual end of a searched list", async ({ page }) => {
+            await openList(page, { path: "/mine" });
+            // Remove Shell's generous bottom padding to exercise a layout
+            // where a last card physically cannot reach the viewport center.
+            await page.addStyleTag({ content: "[data-navigation-shell-width]:has(> [data-room-list]) { padding-bottom: 0; }" });
+            await page.getByRole("textbox", { name: "ルームを検索" }).fill("Other");
+            await card(page, 46).scrollIntoViewIfNeeded();
+            await expect(card(page, 84)).toBeAttached();
+            await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+            await card(page, 84).locator(".room-card-link").click();
+            await finish(page, roomPath(84), "morph");
+            const readReturn = await sample(page);
+            await page.getByRole("link", { name: "戻る", exact: true }).click();
+            await finish(page, "/mine", "morph");
+            const scroll = await page.evaluate(() => ({
+                top: window.scrollY,
+                max: document.documentElement.scrollHeight - window.innerHeight,
+            }));
+            expect(scroll.top).toBeGreaterThan(0);
+            expect(Math.abs(scroll.max - scroll.top)).toBeLessThanOrEqual(1);
+            const playing = (await readReturn()).filter(frame => frame.overlay === "morph");
+            expect(playing.length).toBeGreaterThan(2);
+            expect(playing.every(frame => frame.scroll === scroll.top)).toBe(true);
+        });
+    });
+}
+
+test("supersedes a slow editor navigation and accepts a back action during a slide", async ({ page }) => {
+    await openList(page);
+    await card(page, 0).getByRole("link", { name: "ルームを編集" }).click();
+    await card(page, 1).locator(".room-card-link").click();
+    await finish(page, roomPath(1), "morph");
+    await page.getByRole("link", { name: "Edit detail" }).click();
+    await expect(overlay(page)).toHaveAttribute("data-room-navigation-overlay", "slide");
+    await page.getByRole("button", { name: "Return from editor" }).evaluate((button: HTMLButtonElement) => button.click());
+    await finish(page, roomPath(1), "slide");
+    await expect(overlay(page)).toHaveCount(0);
+});
+
+test("a slow viewer response cannot move the list after the outgoing cover times out", async ({ page }) => {
+    let returning = false;
+    const viewer = Promise.withResolvers<void>();
+    await openList(page, { waitForViewer: () => returning ? viewer.promise : Promise.resolve() });
+    await card(page, 20).getByRole("link", { name: "ルームを編集" }).click();
+    await finish(page, roomPath(20, "edit"), "slide");
+
+    returning = true;
+    await page.getByRole("button", { name: "Return from editor" }).click();
+    await expect(page).toHaveURL(/\/latest$/);
+    await expect(page.locator("[data-room-list]")).toHaveAttribute("data-room-list", "pending");
+    await expect(overlay(page)).toHaveCount(0);
+    await expectCentered(page, 20);
+    const top = await page.evaluate(() => window.scrollY);
+
+    viewer.resolve();
+    await expect(page.locator("[data-room-list]")).toHaveAttribute("data-room-list", "ready");
+    expect(await page.evaluate(() => window.scrollY)).toBe(top);
+    await expect(overlay(page)).toHaveCount(0);
+});
+
+test("the whole room card opens the detail and its independent copy button remains local", async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, "clipboard", {
+            value: { writeText: async (text: string) => { document.body.dataset.copiedRoom = text; } },
+        });
+    });
+    await openList(page);
+    const room = card(page, 0);
+    const copy = room.getByRole("button", { name: "ルームのリンクをコピー" });
+    const surface = room.locator(".room-card-surface");
+    await copy.hover();
+    await page.mouse.down();
+    await expect(surface).toHaveCSS("transform", "none");
+    await page.mouse.up();
+    await expect(page.locator("body")).toHaveAttribute("data-copied-room", /\/room-0$/);
+    await expect(page).toHaveURL(/\/latest$/);
+
+    // This point is on the outer article, away from text and action buttons.
+    await room.hover({ position: { x: 5, y: 8 } });
+    await page.mouse.down();
+    await expect.poll(() => surface.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).a)).toBeCloseTo(0.95);
+    await page.mouse.up();
+    await finish(page, roomPath(0), "morph");
+});
+
+test("reduced motion keeps the same scrolling policy", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openList(page);
+    await card(page, 20).scrollIntoViewIfNeeded();
+    await card(page, 20).locator(".room-card-link").click();
+    await expect(page).toHaveURL(roomUrl(20));
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/latest$/);
+    await expectCentered(page, 20);
+    await card(page, 20).getByRole("link", { name: "ルームを編集" }).click();
+    await expect(page).toHaveURL(roomUrl(20, "edit"));
+    await expect(page.locator("[data-sidebar-navigation]")).toHaveCount(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.getByRole("button", { name: "Return from editor" }).click();
+    await expect(page).toHaveURL(/\/latest$/);
+    await expect(page.locator("[data-room-list]")).toHaveAttribute("data-room-list", "ready");
+    await expectCentered(page, 20);
+    expect(await page.evaluate(() => (window as unknown as TransitionWindow).roomTransitions)).toEqual([]);
+});
+
+test("a pending editor return keeps the live sidebar outside the outgoing cover", async ({ page }) => {
+    let returning = false;
+    const viewer = Promise.withResolvers<void>();
+    await openList(page, { waitForViewer: () => returning ? viewer.promise : Promise.resolve() });
+    await card(page, 20).getByRole("link", { name: "ルームを編集" }).click();
+    await finish(page, roomPath(20, "edit"), "slide");
+
+    returning = true;
+    await page.getByRole("button", { name: "Return from editor" }).click();
+    const cover = overlay(page);
+    await expect(cover).toHaveAttribute("data-room-navigation-overlay", "slide");
+    await expect(cover.locator(".room-navigation-slide-layer")).toHaveCount(1);
+    await expect(cover.locator("[data-navigation-header], [data-sidebar-navigation]")).toHaveCount(0);
+    const sidebar = page.getByRole("navigation", { name: "ページナビゲーション" });
+    await expect(sidebar).toBeInViewport();
+    expect(await sidebar.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    })).toBe(true);
+    viewer.resolve();
+    await finish(page, "/latest", "slide");
+    await expectCentered(page, 20);
+});
+
+
+test("Escape uses the Shell back control and Return dismisses the QR overlay", async ({ page }) => {
+    await openList(page);
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/latest$/);
+
+    await card(page, 0).locator(".room-card-link").click();
+    await finish(page, roomPath(0), "morph");
+    const back = page.getByRole("link", { name: "戻る", exact: true });
+    await expect(back).toHaveAttribute("aria-keyshortcuts", "Escape");
+    const qrButton = page.getByRole("button", { name: "QRコード", exact: true });
+    const qrDialog = page.getByRole("dialog", { name: "ルームのQRコード" });
+    await qrButton.click();
+    await expect(qrDialog).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(qrDialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/room-0$/);
+
+    await page.evaluate(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", repeat: true, bubbles: true, cancelable: true }));
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true }));
+    });
+    await expect(page).toHaveURL(/\/room-0$/);
+    await qrButton.click();
+    await page.keyboard.press("Escape");
+    await finish(page, "/latest", "morph");
+    await expectCentered(page, 0);
+});
+
+test("Escape triggers the editor's custom Shell back control", async ({ page }) => {
+    await openList(page);
+    await card(page, 20).getByRole("link", { name: "ルームを編集" }).click();
+    await finish(page, roomPath(20, "edit"), "slide");
+    await expect(page.getByRole("button", { name: "Return from editor" })).toHaveAttribute("aria-keyshortcuts", "Escape");
+    await page.keyboard.press("Escape");
+    await finish(page, "/latest", "slide");
+    await expectCentered(page, 20);
+});
+
+test("direct room details load the viewer's saved state", async ({ page }) => {
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: { id: "fixture", email: null, displayName: null },
+        ownedRoomIds: [],
+        savedRoomIds: ["room-0"],
+    } }));
+    await page.goto(roomUrl(0));
+    await expect(page.getByRole("button", { name: "保存を解除", exact: true })).toBeEnabled();
+});
+
+test("direct room details show save for an unsaved room", async ({ page }) => {
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: { id: "fixture", email: null, displayName: null },
+        ownedRoomIds: [],
+        savedRoomIds: [],
+    } }));
+    await page.goto(roomUrl(0));
+    await expect(page.getByRole("button", { name: "ルームを保存", exact: true })).toBeEnabled();
+});
+
+test("direct room details hide saving for a guest", async ({ page }) => {
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: null,
+        ownedRoomIds: [],
+        savedRoomIds: [],
+    } }));
+    const viewerResponse = page.waitForResponse(response =>
+        response.url().endsWith("/api/room-list-viewer") && response.ok(),
+    );
+    await page.goto(roomUrl(0));
+    await viewerResponse;
+    await expect(page.getByRole("button", { name: "読み込み中…", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "ルームを保存", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "保存を解除", exact: true })).toHaveCount(0);
+});
+
+test("mobile browse navigation keeps the same sidebar DOM and horizontal offset", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 760 });
+    await openList(page);
+    const sidebar = page.locator("[data-sidebar-navigation]");
+    const mine = sidebar.getByRole("link", { name: "自分のルーム" });
+    const saved = sidebar.getByRole("link", { name: "保存済み" });
+    await expect(saved).toBeVisible();
+    const original = await sidebar.elementHandle();
+    if (!original) throw new Error("Missing sidebar");
+    const offset = await sidebar.evaluate(element => {
+        element.scrollLeft = element.scrollWidth - element.clientWidth;
+        return element.scrollLeft;
+    });
+    expect(offset).toBeGreaterThan(0);
+
+    const expectSidebar = async (href: string) => {
+        await expect(page).toHaveURL(new URL(href, feed).href);
+        await expect(sidebar.locator(`a[href="${href}"]`)).toHaveAttribute("aria-current", "page");
+        expect(await original.evaluate(element =>
+            element === document.querySelector("[data-sidebar-navigation]")
+        )).toBe(true);
+        await expect.poll(() => sidebar.evaluate(element => element.scrollLeft))
+            .toBeCloseTo(offset, 0);
+    };
+
+    await mine.click();
+    await expectSidebar("/mine");
+    await saved.click();
+    await expectSidebar("/saved");
+
+    await page.goBack();
+    await expectSidebar("/mine");
+    await page.goBack();
+    await expectSidebar("/latest");
+    await page.goForward();
+    await expectSidebar("/mine");
+    await page.goForward();
+    await expectSidebar("/saved");
+});
+
+
+test("related room history still works with reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openList(page, { path: roomPath(70) });
+    const back = page.getByRole("link", { name: "戻る", exact: true });
+    await card(page, 71).locator(".room-card-link").click();
+    await expect(page).toHaveURL(roomUrl(71));
+    await expect(back).toHaveAttribute("href", roomPath(70));
+    await card(page, 72).getByRole("link", { name: "ルームを開く" }).click();
+    await expect(page).toHaveURL(roomUrl(72));
+    await expect(back).toHaveAttribute("href", roomPath(71));
+    await back.click();
+    await expect(page).toHaveURL(roomUrl(71));
+    await expect(back).toHaveAttribute("href", roomPath(70));
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(roomUrl(70));
+    await page.goForward();
+    await expect(page).toHaveURL(roomUrl(71));
+    await expect(back).toHaveAttribute("href", roomPath(70));
+    await page.goBack();
+    await expect(page).toHaveURL(roomUrl(70));
+    expect(await page.evaluate(() => (window as unknown as TransitionWindow).roomTransitions)).toEqual([]);
+});
+
+test("related room history morphs between the correct cards and restores scroll", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openList(page);
+    // RoomGrid renders 24 cards at a time; reveal the third page before opening room 70.
+    for (const last of [23, 47]) {
+        await card(page, last).evaluate(element =>
+            element.scrollIntoView({ block: "end", behavior: "instant" }),
+        );
+        await expect(card(page, last + 1)).toBeAttached();
+    }
+    await expect(card(page, 70)).toBeAttached();
+    await card(page, 70).locator(".room-card-link").click();
+    await finish(page, roomPath(70), "morph", "room-70");
+    const back = page.getByRole("link", { name: "戻る", exact: true });
+
+    await card(page, 71).evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    const firstScroll = await page.evaluate(() => window.scrollY);
+    expect(firstScroll).toBeGreaterThan(0);
+    await card(page, 71).locator(".room-card-link").click();
+    await finish(page, roomPath(71), "morph", "room-71");
+    await expect(back).toHaveAttribute("href", roomPath(70));
+
+    await card(page, 72).evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    const secondScroll = await page.evaluate(() => window.scrollY);
+    await card(page, 72).getByRole("link", { name: "ルームを開く" }).click();
+    await finish(page, roomPath(72), "morph", "room-72");
+    await expect(back).toHaveAttribute("href", roomPath(71));
+
+    await back.click();
+    await finish(page, roomPath(71), "morph", "room-72");
+    expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(secondScroll, 0);
+    await expect(back).toHaveAttribute("href", roomPath(70));
+    await page.keyboard.press("Escape");
+    await finish(page, roomPath(70), "morph", "room-71");
+    expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(firstScroll, 0);
+
+    await page.goForward();
+    await finish(page, roomPath(71), "morph", "room-71");
+    expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(secondScroll, 0);
+    await page.goBack();
+    await finish(page, roomPath(70), "morph", "room-71");
+    expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(firstScroll, 0);
+    await back.click();
+    await finish(page, "/latest", "morph", "room-70");
+    await expectCentered(page, 70);
+});
+
+test("related room back waits for a card behind Suspense", async ({ page }) => {
+    await openList(page, { path: roomPath(70) });
+    await card(page, 71).evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    const scroll = await page.evaluate(() => window.scrollY);
+    await card(page, 71).locator(".room-card-link").click();
+    await finish(page, roomPath(71), "morph", "room-71");
+
+    await page.evaluate(() => {
+        let release!: () => void;
+        const ready = new Promise<void>(resolve => { release = resolve; });
+        window.fixtureRelatedRoomsGate = { roomId: "room-70", ready, release };
+    });
+    await page.goBack();
+    await expect(page.locator("[data-related-rooms-pending]")).toHaveCount(1);
+    await expect(card(page, 71)).toHaveCount(0);
+    await expect(overlay(page)).toHaveAttribute("data-room-navigation-overlay", "morph");
+    await page.evaluate(() => window.fixtureRelatedRoomsGate?.release());
+    await finish(page, roomPath(70), "morph", "room-71");
+    expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(scroll, 0);
+});
+
+
+test("author link morphs into a profile and reverses to the original room", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openList(page, { path: roomPath(10) });
+    const profile = "/@fixture_owner.test";
+    const key = "profile:fixture_owner.test";
+    const author = page.getByRole("link", { name: "@fixture_owner.test", exact: true });
+    const back = page.getByRole("link", { name: "戻る", exact: true });
+
+    await author.click();
+    await finish(page, profile, "morph", key);
+    await expect(back).toHaveAttribute("href", roomPath(10));
+    await back.click();
+    await finish(page, roomPath(10), "morph", key);
+    await expect(author).toBeVisible();
+
+    await page.goForward();
+    await finish(page, profile, "morph", key);
+    await expect(back).toHaveAttribute("href", roomPath(10));
+    await page.goBack();
+    await finish(page, roomPath(10), "morph", key);
+
+    await author.click();
+    await finish(page, profile, "morph", key);
+    await page.keyboard.press("Escape");
+    await finish(page, roomPath(10), "morph", key);
+});
+
+test("author link returns to an existing profile visit with the room card morph", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const profile = "/@fixture_owner.test";
+    await openList(page, { path: profile });
+    const back = page.getByRole("link", { name: "戻る", exact: true });
+    await expect(back).toHaveCount(0);
+
+    await card(page, 10).locator(".room-card-link").click();
+    await finish(page, roomPath(10), "morph", "room-10");
+    await page.getByRole("link", { name: "@fixture_owner.test", exact: true }).click();
+    await finish(page, profile, "morph", "room-10");
+    await expect(back).toHaveCount(0);
+});

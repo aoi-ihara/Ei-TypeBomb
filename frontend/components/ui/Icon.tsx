@@ -1,4 +1,5 @@
 import {
+    Activity,
     Heart,
     MessageCircle,
     Share,
@@ -53,9 +54,17 @@ import {
     SquareArrowOutUpRight,
     Clock,
     ClipboardPen,
+    BookOpen,
+    ChevronRight,
+    ChevronDown,
+    ChevronLeft,
+    ChevronUp,
+    Volume2,
+    Palette,
 } from "lucide-react";
 
 const icons: Record<string, LucideIcon> = {
+    activity: Activity,
     heart: Heart,
     comment: MessageCircle,
     share: Share,
@@ -109,6 +118,13 @@ const icons: Record<string, LucideIcon> = {
     squareArrowOutUpRight: SquareArrowOutUpRight,
     clock: Clock,
     clipboardPen: ClipboardPen,
+    bookOpen: BookOpen,
+    chevronRight: ChevronRight,
+    chevronDown: ChevronDown,
+    chevronLeft: ChevronLeft,
+    chevronUp: ChevronUp,
+    volume2: Volume2,
+    palette: Palette,
 };
 
 export type IconName = keyof typeof icons;

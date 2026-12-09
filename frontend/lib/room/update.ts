@@ -1,4 +1,5 @@
 "use server";
+import { isDisabledFormats, orderedDisabledFormats } from "../../../backend/shared/study-formats";
 import { prepareRoomUpdate } from "./prepare-update";
 import { revalidateRoomContent } from "./revalidate";
 import { invalidatePublicRooms } from "./get";
@@ -25,7 +26,7 @@ import {
 export type RoomUpdateResult =
     | { status: "saved"; editVersion: number }
     | { status: "conflict" }
-    | { status: "error"; message: string };
+    | { status: "error"; message: string; field?: "link" };
 
 export const updateRoomFromId = async (
     room: Room,
@@ -72,6 +73,12 @@ export const updateRoomFromId = async (
                 "爆弾数は1〜4個、かつ最大プレイヤー数以下で選択してください。",
             );
         } else updateData.bomb_count = room.bombCount;
+    }
+
+    if (room.disabledFormats !== undefined) {
+        if (!isDisabledFormats(room.disabledFormats))
+            validationErrors.push("学習形式の設定が不正です。");
+        else updateData.disabled_formats = orderedDisabledFormats(room.disabledFormats);
     }
 
     if (room.gameDuration !== undefined) {
@@ -170,13 +177,12 @@ export const updateRoomFromId = async (
         }
     }
     const { data, error: updateError } = await supabase
-        .from("ei_typebomb_rooms")
-        .update(updateData)
-        .eq("id", room.id)
-        .eq("user_id", userId)
-        .eq("edit_version", expectedEditVersion)
-        .select("id, edit_version")
-        .maybeSingle();
+        .rpc("write_room", {
+            p_room_id: room.id,
+            p_user_id: userId,
+            p_expected_version: expectedEditVersion,
+            p_patch: updateData,
+        });
 
     if (restrictsAccess && (updateError || !data)) {
         // The DB update did not commit; release the temporary cache fence.
@@ -188,6 +194,7 @@ export const updateRoomFromId = async (
         if (updateError.code === "23505") {
             return {
                 status: "error",
+                field: "link",
                 message: "このリンクはすでに使用されています。",
             };
         }
@@ -204,7 +211,7 @@ export const updateRoomFromId = async (
     }
     if (!data) {
         const { data: existing, error: lookupError } = await supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select("id")
             .eq("id", room.id)
             .eq("user_id", userId)
@@ -230,7 +237,7 @@ export const updateRoomFromId = async (
     posthog.capture({
         distinctId: userId,
         event: "room_updated",
-        properties: { room_id: room.id },
+        properties: { room_id: room.id, visibility: room.visibility ?? prepared.previousVisibility, app: "ei-typebomb" },
     });
     await posthog.shutdown();
 

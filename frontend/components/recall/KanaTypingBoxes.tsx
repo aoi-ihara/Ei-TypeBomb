@@ -1,5 +1,7 @@
 "use client";
 
+import { useMemo } from "react";
+import { kanaSurfaceSegments } from "@/lib/kana-surface";
 import {
     isHiragana,
     isJapaneseTypingCharacter,
@@ -9,6 +11,7 @@ import {
 
 type Props = {
     answer: string;
+    surface: string;
     confirmed: string;
     cells?: string[];
     composing: string;
@@ -24,6 +27,7 @@ type Props = {
  */
 export default function KanaTypingBoxes({
     answer,
+    surface,
     confirmed,
     cells,
     composing,
@@ -41,6 +45,32 @@ export default function KanaTypingBoxes({
         hintLength,
     );
 
+    const segments = useMemo(
+        () => kanaSurfaceSegments(surface, answer),
+        [surface, answer],
+    );
+    const values = cells ?? filled;
+    const converted = new Map<number, string>();
+    for (const { start, end, text } of segments) {
+        if (text === answer.slice(start, end)) continue;
+        if (!readonly && activeIndex >= start && activeIndex < end) continue;
+        if (composing && compositionStart >= start && compositionStart < end)
+            continue;
+        if (values.slice(start, end).join("") !== answer.slice(start, end))
+            continue;
+        const glyphs = Array.from(text);
+        for (let index = start; index < end; index++) {
+            // Keep each reading cell mounted as its width changes, including
+            // when a short reading expands into several written characters.
+            converted.set(
+                index,
+                index === end - 1
+                    ? glyphs.slice(index - start).join("")
+                    : (glyphs[index - start] ?? ""),
+            );
+        }
+    }
+
     return (
         <>
             {Array.from(answer).map((char, index) => {
@@ -55,21 +85,25 @@ export default function KanaTypingBoxes({
                     composing.length > 0 &&
                     index > compositionStart &&
                     index < compositionStart + layout.occupies;
-                const width = occupiedByPrevious
+                const surfaceText = converted.get(index);
+                const hidden = occupiedByPrevious || surfaceText === "";
+                const width = hidden
                     ? 0
-                    : composingHere
-                      ? layout.slots * 32
-                      : char === " "
-                        ? 16
-                        : isJapaneseTypingCharacter(char)
-                          ? 40
-                          : 32;
+                    : surfaceText !== undefined
+                      ? Array.from(surfaceText).length * 40
+                      : composingHere
+                        ? layout.slots * 32
+                        : char === " "
+                          ? 16
+                          : isJapaneseTypingCharacter(char)
+                            ? 40
+                            : 32;
 
                 return (
                     <div
                         key={index}
-                        aria-hidden={occupiedByPrevious}
-                        className={`relative z-20 h-16 shrink-0 overflow-hidden transition-[width] duration-200 ease-etb motion-reduce:transition-none ${occupiedByPrevious ? "pointer-events-none" : ""}`}
+                        aria-hidden={hidden}
+                        className={`relative z-20 h-16 shrink-0 overflow-hidden transition-[width] duration-200 ease-etb motion-reduce:transition-none ${hidden ? "pointer-events-none" : ""}`}
                         style={{ width }}
                     >
                         {composingHere ? (
@@ -111,17 +145,20 @@ export default function KanaTypingBoxes({
                                 data-cursor-shape={readonly ? "2" : "1"}
                                 onClick={() => onSelect?.(index)}
                                 className={`relative h-16 cursor-text rounded-sm p-1 font-bold transition-colors duration-150 ease-etb ${char === " " ? "w-4 text-2xl" : isJapaneseTypingCharacter(char) ? "w-10 text-3xl" : "w-8 font-serif text-3xl"} ${isActive ? "bg-(--color-border)" : ""}`}
+                                style={surfaceText ? { width } : undefined}
                                 aria-label={`文字 ${index + 1}`}
                             >
-                                {index < hintLength && (
-                                    <div className="pointer-events-none absolute inset-1 flex items-center justify-center border-b border-(--color-border) opacity-25">
-                                        {displayTypingCharacter(char)}
-                                    </div>
-                                )}
-                                <div className="relative flex h-full w-full items-center justify-center border-b border-(--color-border)">
-                                    {displayTypingCharacter(
-                                        cells?.[index] ?? filled[index] ?? "",
+                                {surfaceText === undefined &&
+                                    index < hintLength && (
+                                        <div className="pointer-events-none absolute inset-1 flex items-center justify-center border-b border-(--color-border) opacity-25">
+                                            {displayTypingCharacter(char)}
+                                        </div>
                                     )}
+                                <div className="relative flex h-full w-full items-center justify-center border-b border-(--color-border)">
+                                    {surfaceText ??
+                                        displayTypingCharacter(
+                                            values[index] ?? "",
+                                        )}
                                 </div>
                             </button>
                         )}

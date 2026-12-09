@@ -5,17 +5,16 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import { Turnstile } from "@marsidev/react-turnstile";
 import { submitAccountForm } from "@/lib/auth/account";
-import { safeReturnPath } from "@/lib/auth/return-path";
+import { getSignInReturnPath } from "@/lib/auth/return-path";
+import Shell from "@/components/layout/Shell";
+import { useNavigation } from "@/components/layout/Navigation";
 
-type Mode = "sign-in" | "sign-up" | "recovery" | "password-link" | "email" | "password";
-export default function AuthForm({
-    mode,
-    next,
-}: {
-    mode: Mode;
-    next?: string;
-}) {
+type Mode =
+    "sign-in" | "sign-up" | "recovery" | "password-link" | "email" | "password";
+export default function AuthForm({ mode }: { mode: Mode }) {
     const router = useRouter();
+    const navigate = useNavigation();
+    const signup = mode === "sign-up";
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [confirmation, setConfirmation] = useState("");
@@ -27,10 +26,11 @@ export default function AuthForm({
     const lock = useRef(false);
     const captcha =
         useRef<import("@marsidev/react-turnstile").TurnstileInstance>(null);
-    const needsCaptcha = ["sign-in", "sign-up", "recovery", "password-link"].includes(mode);
+    const needsCaptcha =
+        ["sign-in", "sign-up", "recovery", "password-link"].includes(mode);
     const needsPassword = ["sign-in", "sign-up", "password"].includes(mode);
 
-    return (
+    const form = (
         <form
             className="flex w-full flex-col gap-4 items-center"
             onSubmit={async (event) => {
@@ -49,6 +49,10 @@ export default function AuthForm({
                 lock.current = true;
                 setBusy(true);
                 try {
+                    const returnTo =
+                        mode === "sign-in"
+                            ? getSignInReturnPath(window.location.search)
+                            : "/mine";
                     const result = await submitAccountForm(
                         mode,
                         email,
@@ -57,12 +61,16 @@ export default function AuthForm({
                     );
                     if (result) setError(result);
                     else if (mode === "sign-in")
-                        window.location.assign(
-                            next ? safeReturnPath(next) : "/mine",
-                        );
-                    else if (mode === "sign-up")
-                        router.replace("/sign-up/check-email");
-                    else {
+                        window.location.assign(returnTo);
+                    else if (mode === "sign-up") {
+                        setPassword("");
+                        setConfirmation("");
+                        let handled = false;
+                        navigate?.("/sign-up/check-email", "push", () => {
+                            handled = true;
+                        });
+                        if (!handled) router.replace("/sign-up/check-email");
+                    } else {
                         setPassword("");
                         setConfirmation("");
                         if (mode === "password") setPasswordUpdated(true);
@@ -88,23 +96,26 @@ export default function AuthForm({
             }}
         >
             {mode === "password-link" && !message && (
-                <p>登録済みのメールアドレスに、パスワードの再設定リンクを送信します。</p>
+                <p>
+                    登録済みのメールアドレスに、パスワードの再設定リンクを送信します。
+                </p>
             )}
-            {mode !== "password" && mode !== "password-link" && (
-                <Input
-                    label={
-                        mode === "email"
-                            ? "新しいメールアドレス"
-                            : "メールアドレス"
-                    }
-                    value={email}
-                    type="email"
-                    autoComplete="email"
-                    font="mono"
-                    disabled={busy}
-                    onChange={(e) => setEmail(e.target.value)}
-                />
-            )}
+            {mode !== "password" &&
+                mode !== "password-link" && (
+                    <Input
+                        label={
+                            mode === "email"
+                                ? "新しいメールアドレス"
+                                : "メールアドレス"
+                        }
+                        value={email}
+                        type="email"
+                        autoComplete="email"
+                        font="mono"
+                        disabled={busy}
+                        onChange={(e) => setEmail(e.target.value)}
+                    />
+                )}
             {needsPassword && !passwordUpdated && (
                 <Input
                     label="パスワード"
@@ -117,16 +128,18 @@ export default function AuthForm({
                     onChange={(e) => setPassword(e.target.value)}
                 />
             )}
-            {needsPassword && mode !== "sign-in" && !passwordUpdated && (
-                <Input
-                    label="パスワードの確認"
-                    value={confirmation}
-                    type="password"
-                    autoComplete="new-password"
-                    disabled={busy}
-                    onChange={(e) => setConfirmation(e.target.value)}
-                />
-            )}
+            {needsPassword &&
+                mode !== "sign-in" &&
+                !passwordUpdated && (
+                    <Input
+                        label="パスワードの確認"
+                        value={confirmation}
+                        type="password"
+                        autoComplete="new-password"
+                        disabled={busy}
+                        onChange={(e) => setConfirmation(e.target.value)}
+                    />
+                )}
             {needsCaptcha &&
                 (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? (
                     <Turnstile
@@ -156,27 +169,37 @@ export default function AuthForm({
                     type="submit"
                     className="w-full"
                     variant="primary"
-                    iconName={{
-                        "sign-in": "logIn",
-                        "sign-up": "userRoundPlus",
-                        recovery: "arrowRight",
-                        "password-link": "mail",
-                        email: "arrowRight",
-                        password: "rotateCcw",
-                    }[mode]}
+                    iconName={
+                        {
+                            "sign-in": "logIn",
+                            "sign-up": "chevronRight",
+                            recovery: "chevronRight",
+                            "password-link": "mail",
+                            email: "chevronRight",
+                            password: "rotateCcw",
+                        }[mode]
+                    }
                     loading={busy}
                     disabled={busy || (needsCaptcha && !token)}
                 >
-                    {{
-                        "sign-in": "サインイン",
-                        "sign-up": "サインアップ",
-                        recovery: "続ける",
-                        "password-link": message ? "リンクを再送信" : "リンクを送信",
-                        email: "続ける",
-                        password: "変更",
-                    }[mode]}
+                    {
+                        {
+                            "sign-in": "サインイン",
+                            "sign-up": "続ける",
+                            recovery: "続ける",
+                            "password-link": "続ける",
+                            email: "続ける",
+                            password: "変更",
+                        }[mode]
+                    }
+                </Button>
+            )}
+            {signup && (
+                <Button href="/sign-in" variant="text" iconName="logIn">
+                    サインイン
                 </Button>
             )}
         </form>
     );
+    return signup ? <Shell title="サインアップ">{form}</Shell> : form;
 }

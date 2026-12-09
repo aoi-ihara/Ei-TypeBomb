@@ -4,13 +4,22 @@ import React, { useRef } from "react";
 import { IconName } from "./Icon";
 import { Icon } from "./Icon";
 import Link from "next/link";
-import { useNavigation, type NavigationDirection, type NavigationTransition } from "../layout/Navigation";
+import {
+    useNavigation,
+    type NavigationDirection,
+    type NavigationTransition,
+} from "../layout/Navigation";
 
 type ButtonVariant = "default" | "primary" | "text" | "danger";
 
 type ButtonProps = Pick<
     React.ButtonHTMLAttributes<HTMLButtonElement>,
-    "aria-haspopup" | "aria-expanded" | "aria-controls" | "aria-label" | "aria-current"
+    | "aria-haspopup"
+    | "aria-expanded"
+    | "aria-controls"
+    | "aria-label"
+    | "aria-current"
+    | "aria-keyshortcuts"
 > & {
     children?: React.ReactNode;
     onClick?: React.MouseEventHandler<HTMLButtonElement>;
@@ -35,11 +44,12 @@ type ButtonProps = Pick<
     navigationScope?: "local" | "root";
     navigationTransition?: NavigationTransition;
     navigationMorphSource?: React.RefObject<HTMLElement | null>;
+    navigationMorphKey?: string;
     font?: "default" | "mono" | "serif";
 };
 
 const baseStyles =
-    "font-bold transition-all duration-(--duration-etb) ease-etb cursor-pointer";
+    "font-bold transition-transform duration-(--duration-etb) ease-etb cursor-pointer";
 
 const variantStyles = (
     variant: ButtonVariant,
@@ -49,10 +59,10 @@ const variantStyles = (
     return variant === "text"
         ? `w-full flex rounded-md active:scale-95`
         : variant === "default" || loading
-          ? `w-full bg-(--color-background-secondary) text-(--color-foreground) flex justify-center transform ${!(loading || disabled) && "active:scale-95"} transition-all`
+          ? `w-full bg-(--color-background-secondary) text-(--color-foreground) flex justify-center transform ${!(loading || disabled) && "active:scale-95"}`
           : variant === "danger"
-            ? `w-full bg-red-500/25 text-red-500 flex justify-center transform ${!(loading || disabled) && "active:scale-95"} transition-all`
-            : `w-full bg-cyan-600 text-white flex justify-center transform ${!(loading || disabled) && "active:scale-95"} transition-all`;
+            ? `w-full bg-red-500/25 text-red-500 flex justify-center transform ${!(loading || disabled) && "active:scale-95"}`
+            : `w-full bg-cyan-600 text-white flex justify-center transform ${!(loading || disabled) && "active:scale-95"}`;
 };
 
 export default function Button({
@@ -79,6 +89,7 @@ export default function Button({
     navigationScope = "local",
     navigationTransition = "slide",
     navigationMorphSource,
+    navigationMorphKey,
     font,
     ...ariaProps
 }: ButtonProps) {
@@ -105,12 +116,18 @@ export default function Button({
             >
                 <Link
                     ref={linkRef}
+                    data-navigation-morph-target={navigationMorphKey}
                     href={href}
                     prefetch={prefetch}
                     onNavigate={(event) => {
                         if (navigation && !disabled && !loading) {
-                            const source = navigationMorphSource?.current ?? linkRef.current;
-                            navigate?.(href, navigation, event.preventDefault,
+                            const source =
+                                navigationMorphSource?.current ??
+                                linkRef.current;
+                            navigate?.(
+                                href,
+                                navigation,
+                                event.preventDefault,
                                 navigationTransition === "morph" && source
                                     ? { transition: "morph", source }
                                     : undefined,

@@ -1,6 +1,6 @@
 -- Adds fa / fi regression items only to the designated integration-test room.
 -- Idempotent: leaves the room unchanged if either fixture ID already exists.
-update public.ei_typebomb_rooms
+update public.rooms
 set items = items || '[
   {
     "id": "64a2dd10-03aa-40ea-8a8a-000000000011",

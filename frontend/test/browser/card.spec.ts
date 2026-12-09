@@ -39,7 +39,7 @@ for (const rating of ["wrong", "unknown"] as const) {
             await unknown(page).click();
             await expect(page.getByText(answer, { exact: true })).toBeVisible();
             await expect(correct(page)).toHaveCount(0);
-            await page.getByRole("button", { name: "次へ", exact: true }).click();
+            await page.getByRole("button", { name: "続ける", exact: true }).click();
         } else {
             await mask(page).click();
             await wrong(page).click();
@@ -86,7 +86,7 @@ test("card double Space uses the same physical key sequence as selection", async
     await page.keyboard.press("Space");
     await expect(page.getByText(answer, { exact: true })).toBeVisible();
     await expect(correct(page)).toHaveCount(0);
-    const next = page.getByRole("button", { name: "次へ", exact: true });
+    const next = page.getByRole("button", { name: "続ける", exact: true });
     await expect(next).toBeEnabled();
     await expect(next).toBeFocused();
     await page.keyboard.press("Enter");
@@ -107,7 +107,7 @@ test("card double Space handles remapped Shift release and interruption", async 
     await tap();
     await expect(mask(page)).toBeEnabled();
     await tap();
-    await expect(page.getByRole("button", { name: "次へ", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "続ける", exact: true })).toBeEnabled();
 });
 
 for (const [key, remembered] of [["ArrowLeft", false], ["1", false], ["2", true]] as const) {
@@ -146,7 +146,7 @@ test("card focused buttons keep native Enter activation", async ({ page }) => {
     await page.keyboard.press("Enter");
     await expect(page.getByText(answer, { exact: true })).toBeVisible();
     await expect(correct(page)).toHaveCount(0);
-    const next = page.getByRole("button", { name: "次へ", exact: true });
+    const next = page.getByRole("button", { name: "続ける", exact: true });
     await expect(next).toBeEnabled();
     await next.focus();
     await page.keyboard.press("Enter");

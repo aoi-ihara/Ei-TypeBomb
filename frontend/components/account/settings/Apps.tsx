@@ -76,23 +76,20 @@ export default function Apps() {
 
     return (
         <section
-            className="flex w-full flex-col gap-4"
+            className="flex w-full flex-col items-center gap-4"
             aria-label="連携済みアプリ"
         >
             {error && (
-                <div
-                    role="alert"
-                    className="rounded-xl bg-red-500/10 p-3 text-sm text-red-500"
-                >
-                    {error}
-                    <button
-                        type="button"
-                        className="ml-3 underline"
+                <>
+                    <div role="alert">{error}</div>
+                    <Button
+                        className="w-full"
+                        iconName="rotateCcw"
                         onClick={() => void loadApps()}
                     >
                         再試行
-                    </button>
-                </div>
+                    </Button>
+                </>
             )}
             {loading ? (
                 <div className="w-full flex justify-center">

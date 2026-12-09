@@ -36,7 +36,7 @@ test("database probe applies a server-side statement timeout", async () => {
     assert.deepEqual(probe.queries, [
         "BEGIN",
         `SET LOCAL statement_timeout = ${DATABASE_HEALTH_TIMEOUT_MS}`,
-        "SELECT id FROM public.ei_typebomb_rooms LIMIT 1",
+        "SELECT id FROM public.rooms LIMIT 1",
         "ROLLBACK",
     ]);
     assert.equal(probe.wasReleased(), true);

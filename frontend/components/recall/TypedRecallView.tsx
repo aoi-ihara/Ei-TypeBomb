@@ -13,8 +13,12 @@ type Props = {
     currentInput: string | null;
     bombStatus: number;
     hasDuplicatePrompt?: boolean;
-    onSuccess: () => void;
-    onChangeInput: (input: string, failed?: boolean) => void;
+    onSuccess: (value: string) => void;
+    onChangeInput: (
+        input: string,
+        failed?: boolean,
+        feedback?: "timed-hint-reset",
+    ) => void;
     enableRemoteTypingSync?: boolean;
     remoteHintLength?: number;
     onHintChange?: (length: number) => void;
@@ -52,6 +56,7 @@ export default function TypedRecallView({
         <TypingView
             hasDuplicateMeaning={hasDuplicatePrompt}
             japanese={item.prompt}
+            surface={item.answer}
             english={typingAnswer}
             bombStatus={bombStatus}
             onSuccess={onSuccess}

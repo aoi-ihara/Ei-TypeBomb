@@ -1,3 +1,9 @@
+import {
+    DISABLABLE_FORMATS,
+    isDisabledFormats,
+    orderedDisabledFormats,
+} from "../../../../../backend/shared/study-formats";
+import { ROOM_ITEMS_SELECT } from "../../../../../backend/shared/room";
 import { PostHogMCP } from "@posthog/mcp";
 import { getMcpPresentation } from "@/lib/mcp/descriptions";
 import {
@@ -5,7 +11,9 @@ import {
     MAX_ANSWER_LENGTH,
 } from "@/lib/room/item-limits.mjs";
 import { getEtbUrl } from "@/lib/config/base-url";
-import { canAccessBeta } from "@/lib/beta-access";
+import { getRoomPath, parseRoomPath } from "@/lib/room/urls";
+import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
+import { PROFILE_SETUP_PATH } from "@/lib/profile/setup-path";
 import {
     authenticateMcpRequest,
     unauthorizedMcpResponse,
@@ -14,6 +22,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
 import { hashPassword } from "@/lib/auth/hash";
 import {
+    MAX_LINK_LENGTH,
+    MIN_LINK_LENGTH,
+    ROOM_LINK_PATTERN,
     validateExplanation,
     validateGameDuration,
     validateItems,
@@ -30,6 +41,10 @@ import { revalidateRoomContent } from "@/lib/room/revalidate";
 import type { Item, Room, View } from "@/type";
 import { getRoomCollectionsForUser } from "@/lib/room/list-data";
 import { selectRoomsForView } from "@/lib/room/list-view";
+import { parseRankedRoomIds, searchRoomsForView } from "@/lib/room/list-search";
+import { MAX_ROOM_SEARCH_BODY_BYTES, searchPublicRooms } from "@/lib/room/search-server";
+import { readSearchPage, saveSearchPage } from "@/lib/room/mcp-search-pages";
+import { getSavedRoomsForUser } from "@/lib/room/list-queries";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,8 +79,11 @@ async function flushAnalytics() {
 }
 
 const MAX_BODY_BYTES = 32 * 1024;
-const ROOM_FIELDS =
-    "id, link, title, explanation, max_players, bomb_count, game_duration, visibility, items, password, created_at, updated_at, edit_version";
+const ROOM_FIELDS = [
+    "id", "link", "title", "explanation", "max_players", "bomb_count",
+    "disabled_formats", "game_duration", "visibility", "created_at", "updated_at", "edit_version",
+] as const;
+const ROOM_READ_FIELDS = `${ROOM_FIELDS.join(", ")}, ${ROOM_ITEMS_SELECT}`;
 
 type JsonRpcId = string | number;
 type JsonRecord = Record<string, unknown>;
@@ -151,21 +169,20 @@ function publicToolResult(result: ToolResult): ToolResult {
     };
 }
 
-function normalizeRoomIdentifier(value: string): string | null {
+function normalizeRoomIdentifier(value: string) {
     const identifier = value.trim();
     if (!identifier) return null;
-    if (!/^https?:\/\//i.test(identifier) && !identifier.startsWith("/")) {
-        return identifier;
+    if (!identifier.startsWith("@") && !/^https?:\/\//i.test(identifier) && !identifier.startsWith("/")) {
+        return { link: identifier, username: null };
     }
     try {
-        const url = new URL(identifier, getEtbUrl("/"));
+        const url = new URL(identifier.startsWith("@") ? "/" + identifier : identifier, getEtbUrl("/"));
         const canonical = new URL(getEtbUrl("/"));
         if (url.origin !== canonical.origin || url.username || url.password) {
             return null;
         }
-        const segments = url.pathname.split("/").filter(Boolean);
-        if (segments.length !== 1) return null;
-        return decodeURIComponent(segments[0]) || null;
+        const room = parseRoomPath(url.pathname);
+        return room && !room.subroute ? room : null;
     } catch {
         return null;
     }
@@ -193,9 +210,21 @@ const roomProperties = {
     },
     max_players: { type: "integer", minimum: 2, maximum: 16 },
     bomb_count: { type: "integer", minimum: 1, maximum: 4 },
+    disabled_formats: {
+        type: "array",
+        items: { type: "string", enum: DISABLABLE_FORMATS },
+        uniqueItems: true,
+        description: "無効にする学習形式。カードは常に有効。空配列ですべて有効。",
+    },
     game_duration: { type: "integer", minimum: 1, maximum: 2147473 },
     password: { type: "string", minLength: 8, maxLength: 64 },
-    link: { type: "string", minLength: 3, maxLength: 64 },
+    link: {
+        type: "string",
+        minLength: MIN_LINK_LENGTH,
+        maxLength: MAX_LINK_LENGTH,
+        pattern: ROOM_LINK_PATTERN,
+        description: "3〜64文字の半角英小文字・数字・ピリオド・アンダースコア・ハイフン。先頭と末尾は英小文字または数字。予約語は使用不可。",
+    },
     items: {
         type: "array",
         maxItems: 512,
@@ -208,7 +237,7 @@ const tools = [
     {
         name: "list_rooms",
         description:
-            "おすすめ・自分のルーム・保存済みルームを一覧取得します。view省略時は自分のルーム。おすすめは公開ルームのみ、保存済みはWeb版と同じ閲覧可能なルームのみ返します。",
+            "おすすめ・自分のルーム・保存済みルームを一覧取得・検索します。view省略時は自分のルーム。おすすめは公開ルームのみ、保存済みは公開・限定公開および自分の非公開ルームのみ返します。",
         inputSchema: {
             type: "object",
             properties: {
@@ -217,6 +246,14 @@ const tools = [
                     enum: ["recommended", "mine", "saved"],
                     description:
                         "recommended=おすすめ、mine=自分のルーム、saved=保存済み。省略時はmine。",
+                },
+                query: {
+                    type: "string",
+                    description: "検索ワード。公開教材を探す場合はviewをrecommendedに指定。Web版と同じ検索・利用回数制限を使用。空欄は一覧取得。",
+                },
+                search_token: {
+                    type: "string",
+                    description: "検索の続きでは前回返されたsearch_tokenを同じquery・view・next_offsetとともに指定。5分間有効。",
                 },
                 limit: {
                     type: "integer",
@@ -366,6 +403,12 @@ function validateRoomPatch(input: JsonRecord): {
         patch.bomb_count = value;
     }
 
+    if (input.disabled_formats !== undefined) {
+        if (!isDisabledFormats(input.disabled_formats))
+            return { patch, error: "学習形式の設定が不正です。" };
+        patch.disabled_formats = orderedDisabledFormats(input.disabled_formats);
+    }
+
     if (input.visibility !== undefined) {
         if (
             !["public", "unlisted", "private"].includes(
@@ -409,9 +452,17 @@ function validateRoomPatch(input: JsonRecord): {
     return { patch, error: null };
 }
 
-function presentRoom(room: JsonRecord): JsonRecord {
-    const { password, ...safeRoom } = room;
-    return { ...safeRoom, has_password: Boolean(password) };
+function presentWrittenRoom(room: JsonRecord): JsonRecord {
+    const fields = [...ROOM_FIELDS, "items", "has_password"];
+    return Object.fromEntries(fields.map((field) => [field, room[field]]));
+}
+
+function getOwnedRoomUrl(room: JsonRecord, ownerUsername?: string) {
+    return getEtbUrl(getRoomPath({
+        id: room.id as string,
+        link: room.link as string | null,
+        ownerUsername,
+    }));
 }
 
 async function callTool(
@@ -425,6 +476,13 @@ async function callTool(
             return toolError(
                 "viewはrecommended、mine、savedのいずれかを指定してください。",
             );
+        }
+        if (args.query !== undefined && typeof args.query !== "string") {
+            return toolError("queryは文字列を指定してください。");
+        }
+        const query = typeof args.query === "string" ? args.query.trim() : "";
+        if (Buffer.byteLength(JSON.stringify({ query }), "utf8") > MAX_ROOM_SEARCH_BODY_BYTES) {
+            return toolError("検索ワードが長すぎます。");
         }
         const limit = args.limit ?? 50;
         const offset = args.offset ?? 0;
@@ -444,25 +502,67 @@ async function callTool(
             return toolError("offsetは0以上の整数を指定してください。");
         }
 
-        const { publicRooms, myRooms, savedRoomIds } =
-            await getRoomCollectionsForUser(userId, { strict: true });
-        const selected = selectRoomsForView({
+        const token = args.search_token;
+        if (token !== undefined && (typeof token !== "string" || !query)) {
+            return toolError("search_tokenには検索ワードと有効なトークンを指定してください。");
+        }
+        if (query && offset > 0 && token === undefined) {
+            return toolError("検索の続きには前回のsearch_tokenが必要です。");
+        }
+        const previousIds = typeof token === "string" ? await readSearchPage(userId, view, query, token) : null;
+        if (typeof token === "string" && previousIds === null) {
+            return toolError("検索結果の有効期限が切れたか無効です。offsetを0にして検索し直してください。", "SEARCH_EXPIRED");
+        }
+
+        const { publicRooms, myRooms, savedRoomIds, savedRooms } =
+            await getRoomCollectionsForUser(userId, { strict: true, view });
+        const roomsInView = selectRoomsForView({
             view: view as View,
             publicRooms,
             myRooms,
             savedRoomIds,
+            savedRooms,
             currentUserId: userId,
+        });
+        const selected = previousIds !== null ? [] : await searchRoomsForView(view, roomsInView, query, async (searchQuery) => {
+            try {
+                // principal.userId is derived from the verified MCP OAuth token.
+                // The same reservation RPC and cooldown as the web route apply.
+                const response = await searchPublicRooms(searchQuery, { userId, ipHash: null });
+                return response.ok ? parseRankedRoomIds(await response.json()) : null;
+            } catch {
+                return null;
+            }
         });
         const ownIds = new Set(myRooms.map((room) => room.id));
         const savedIds = new Set(savedRoomIds);
+        const ids = previousIds ?? selected.map(room => room.id);
+        const nextOffset = offset + limit < ids.length ? offset + limit : null;
+        let searchToken = typeof token === "string" ? token : null;
+        if (query && nextOffset !== null && !searchToken) {
+            searchToken = await saveSearchPage(userId, view, query, ids);
+        }
+        let page = selected.slice(offset, offset + limit);
+        if (query) {
+            // Slice the immutable ranking first, then recheck current access.
+            // Removed rooms leave holes rather than shifting subsequent offsets.
+            const pageIds = ids.slice(offset, offset + limit);
+            const fresh = await getSavedRoomsForUser(userId, pageIds);
+            if (fresh === null) return toolError("ルームの取得に失敗しました。", "DATABASE_ERROR", true);
+            const visible = new Map(fresh.filter(room => view === "recommended"
+                ? room.visibility === "public"
+                : view === "mine" ? room.userId === userId : savedIds.has(room.id))
+                .map(room => [room.id, room]));
+            page = pageIds.flatMap(id => visible.get(id) ?? []);
+        }
         return toolResult({
             view,
-            total: selected.length,
+            total: ids.length,
             offset,
             limit,
-            next_offset:
-                offset + limit < selected.length ? offset + limit : null,
-            rooms: selected.slice(offset, offset + limit).map((room) => ({
+            next_offset: nextOffset,
+            ...(query ? { search_token: searchToken } : {}),
+            rooms: page.map((room) => ({
                 id: room.id,
                 link: room.link ?? room.id,
                 title: room.title ?? null,
@@ -476,22 +576,26 @@ async function callTool(
                 updated_at: room.updatedAt ?? null,
                 is_owner: ownIds.has(room.id),
                 is_saved: savedIds.has(room.id),
-                url: getEtbUrl(`/${encodeURIComponent(room.link ?? room.id)}`),
+                url: getEtbUrl(getRoomPath(room)),
             })),
         });
     }
 
     const supabase = await createAdminClient();
+    const getOwnerProfile = () => getRoomOwnerProfile(userId);
 
     if (name === "create_room") {
         const { patch, error } = validateRoomPatch(args);
         if (error) return toolError(error);
 
+        const profile = await getOwnerProfile();
+        if (!profile) return toolError(
+            "ルームを作成する前にプロフィールを設定してください: " + getEtbUrl(PROFILE_SETUP_PATH),
+            "PROFILE_REQUIRED",
+        );
+
         const id = crypto.randomUUID();
         const insert: JsonRecord = {
-            id,
-            user_id: userId,
-            link: id,
             items: [],
             visibility: "unlisted",
             ...patch,
@@ -512,10 +616,12 @@ async function callTool(
 
         insert.items = await prepareItemReadings(insert.items as Item[]);
         const { data, error: insertError } = await supabase
-            .from("ei_typebomb_rooms")
-            .insert(insert)
-            .select(ROOM_FIELDS)
-            .single();
+            .rpc("write_room", {
+                p_room_id: id,
+                p_user_id: userId,
+                p_expected_version: null,
+                p_patch: insert,
+            });
 
         if (insertError || !data) {
             console.error("MCP room creation failed", insertError?.code);
@@ -531,8 +637,8 @@ async function callTool(
         ]);
         revalidateRoomContent();
         return toolResult({
-            room: presentRoom(data as unknown as JsonRecord),
-            url: getEtbUrl(`/${data.link}`),
+            room: presentWrittenRoom(data as unknown as JsonRecord),
+            url: getOwnedRoomUrl(data, profile.username),
         });
     }
 
@@ -541,10 +647,11 @@ async function callTool(
         if (typeof rawIdentifier !== "string" || !rawIdentifier.trim()) {
             return toolError("room_identifierを指定してください。");
         }
-        const identifier = normalizeRoomIdentifier(rawIdentifier);
-        if (!identifier) {
+        const address = normalizeRoomIdentifier(rawIdentifier);
+        if (!address) {
             return toolError("有効なEi-TypeBombのルームIDまたは共有リンクを指定してください。");
         }
+        const { link: identifier, username } = address;
         // The id column is UUID-typed, while custom room links are arbitrary strings.
         // Avoid sending non-UUID links to the id filter (which causes a Postgres cast error).
         const isUuid =
@@ -555,8 +662,8 @@ async function callTool(
 
         if (isUuid) {
             const { data, error } = await supabase
-                .from("ei_typebomb_rooms")
-                .select(ROOM_FIELDS)
+                .from("rooms")
+                .select(ROOM_READ_FIELDS)
                 .eq("user_id", userId)
                 .eq("id", identifier)
                 .maybeSingle();
@@ -573,8 +680,8 @@ async function callTool(
 
         if (!room) {
             const { data, error } = await supabase
-                .from("ei_typebomb_rooms")
-                .select(ROOM_FIELDS)
+                .from("rooms")
+                .select(ROOM_READ_FIELDS)
                 .eq("user_id", userId)
                 .eq("link", identifier)
                 .maybeSingle();
@@ -589,12 +696,24 @@ async function callTool(
             if (data) room = data as unknown as JsonRecord;
         }
 
-        if (!room)
+        const profile = room
+            ? await (username ? getOwnerProfile() : getOwnerProfile().catch(() => null))
+            : null;
+        if (!room || (username && profile?.username !== username))
             return toolError(
                 "ルームが見つからないか、アクセス権限がありません。",
                 "ROOM_NOT_FOUND",
             );
-        return toolResult({ room: presentRoom(room) });
+        const { data: hasPassword, error: passwordError } = await supabase
+            .rpc("room_has_password", { p_room_id: room.id });
+        if (passwordError) {
+            console.error("MCP room password status lookup failed", passwordError.code);
+            return toolError("ルームを取得できませんでした。", "DATABASE_ERROR", true);
+        }
+        return toolResult({
+            room: { ...room, has_password: hasPassword === true },
+            url: getOwnedRoomUrl(room, profile?.username),
+        });
     }
 
     if (name === "update_room") {
@@ -651,13 +770,12 @@ async function callTool(
         }
 
         const { data, error: updateError } = await supabase
-            .from("ei_typebomb_rooms")
-            .update(patch)
-            .eq("edit_version", prepared.editVersion)
-            .eq("id", roomId)
-            .eq("user_id", userId)
-            .select(ROOM_FIELDS)
-            .maybeSingle();
+            .rpc("write_room", {
+                p_room_id: roomId,
+                p_user_id: userId,
+                p_expected_version: prepared.editVersion,
+                p_patch: patch,
+            });
 
         if (restrictsAccess && (updateError || !data))
             await releaseRoomDataCache(privacyFence, roomId, prepared.previousLink, patch.link as string | undefined);
@@ -673,7 +791,7 @@ async function callTool(
                 : invalidateRoomDataCache(roomId, prepared.previousLink, data.link),
         ]);
         revalidateRoomContent();
-        return toolResult({ room: presentRoom(data as unknown as JsonRecord) });
+        return toolResult({ room: presentWrittenRoom(data), url: getOwnedRoomUrl(data, (await getOwnerProfile().catch(() => null))?.username) });
     }
 
     return toolError(`未対応のToolです: ${name}`);
@@ -682,18 +800,6 @@ async function callTool(
 export async function POST(request: NextRequest) {
     const principal = await authenticateMcpRequest(request);
     if (!principal) return unauthorizedMcpResponse(request);
-    if (!(await canAccessBeta(principal.userId))) {
-        return NextResponse.json(
-            { error: "Beta tester access required" },
-            {
-                status: 403,
-                headers: {
-                    "Access-Control-Allow-Origin": "*",
-                    "Cache-Control": "no-store",
-                },
-            },
-        );
-    }
 
     const contentType = request.headers.get("content-type") ?? "";
     if (!contentType.toLowerCase().includes("application/json")) {
@@ -834,18 +940,6 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
     const principal = await authenticateMcpRequest(request);
     if (!principal) return unauthorizedMcpResponse(request);
-    if (!(await canAccessBeta(principal.userId))) {
-        return NextResponse.json(
-            { error: "Beta tester access required" },
-            {
-                status: 403,
-                headers: {
-                    "Access-Control-Allow-Origin": "*",
-                    "Cache-Control": "no-store",
-                },
-            },
-        );
-    }
 
     return new NextResponse(null, {
         status: 405,
@@ -856,18 +950,6 @@ export async function GET(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
     const principal = await authenticateMcpRequest(request);
     if (!principal) return unauthorizedMcpResponse(request);
-    if (!(await canAccessBeta(principal.userId))) {
-        return NextResponse.json(
-            { error: "Beta tester access required" },
-            {
-                status: 403,
-                headers: {
-                    "Access-Control-Allow-Origin": "*",
-                    "Cache-Control": "no-store",
-                },
-            },
-        );
-    }
 
     return new NextResponse(null, {
         status: 405,

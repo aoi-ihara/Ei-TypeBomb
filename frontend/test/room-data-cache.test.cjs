@@ -44,6 +44,7 @@ function fixture(env = {}) {
         explanation: null,
         max_players: 2,
         bomb_count: null,
+        disabled_formats: ["typing"],
         created_at: null,
         updated_at: null,
         items: [{ id: "word", prompt: "hello", answer: "こんにちは" }],
@@ -133,6 +134,8 @@ function fixture(env = {}) {
         exports: exported,
         require(id) {
             if (id === "server-only") return {};
+            if (id === "../../../backend/shared/study-formats")
+                return require("../../backend/shared/study-formats.ts");
             if (id === "./upstash-rest") return loadUpstashRest(runtime);
             if (id === "node:crypto") return require("node:crypto");
             if (id === "next/navigation") return {
@@ -212,6 +215,20 @@ test("cache is optional, falls back on errors, and supports TTL override", async
     assert.equal((await disabled.cache.readRoomDataCache("slug-a")).status, "disabled");
     await disabled.cache.writeRoomDataCache("slug-a", disabled.source, "0");
     assert.equal(disabled.commands.length, 0);
+});
+
+test("beta bypasses room data Redis and its privacy fences even with credentials configured", async () => {
+    const f = fixture({ NEXT_PUBLIC_BETA_ENVIRONMENT: "true" });
+    const read = await f.cache.readRoomDataCache("slug-a");
+    assert.equal(read.status, "disabled");
+    assert.equal(read.room, null);
+    assert.equal(read.generation, null);
+    await f.cache.writeRoomDataCache("slug-a", f.source, "0");
+    await f.cache.invalidateRoomDataCache("room-a", "slug-a");
+    assert.equal(await f.cache.blockRoomDataCache("room-a", "slug-a"), null);
+    await f.cache.releaseRoomDataCache("blocked:old-token", "room-a", "slug-a");
+    assert.deepEqual(f.commands, []);
+    assert.deepEqual(f.errors, []);
 });
 
 test("namespaces keep unrelated deployments apart", async () => {
@@ -325,4 +342,20 @@ test("shortening room-data TTL never releases a fence before old 24h payloads ex
     f.advanceSeconds(86400 - 121 + 61);
     assert.equal((await f.cache.readRoomDataCache("old-alias")).status, "miss");
     assert.equal((await f.cache.readRoomDataCache("room-a")).status, "miss");
+});
+
+test("old room payloads are cache misses and can be replaced under the same generation", async () => {
+    const f = fixture();
+    const first = await f.cache.readRoomDataCache("slug-a");
+    await f.cache.writeRoomDataCache("slug-a", f.source, first.generation);
+    const key = [...f.keys.keys()].find((key) => key.includes(":data:"));
+    const { disabled_formats, ...old } = f.source;
+    f.keys.set(key, JSON.stringify(old));
+    const miss = await f.cache.readRoomDataCache("slug-a");
+    assert.equal(miss.status, "miss");
+    assert.equal(miss.generation, first.generation);
+    await f.cache.writeRoomDataCache("slug-a", f.source, miss.generation);
+    const refreshed = await f.cache.readRoomDataCache("slug-a");
+    assert.equal(refreshed.status, "hit");
+    assert.deepEqual(Array.from(refreshed.room.disabled_formats), disabled_formats);
 });

@@ -1,3 +1,4 @@
+import type { WordSubmission } from "./study-formats";
 import type { Room, GameLoser } from "./types";
 export type ClientPayloads = {
     "game:command": import("./distributed/types").Command;
@@ -11,7 +12,7 @@ export type ClientPayloads = {
     "room:join": undefined;
     "room:leave": { requestId: string } | undefined;
     "game:start": undefined;
-    "word:success": undefined;
+    "word:success": WordSubmission | undefined;
     "item:recommend": { itemId: string };
     "hint:update": { length: number };
     currentInput: string | { input: string; failed: true };

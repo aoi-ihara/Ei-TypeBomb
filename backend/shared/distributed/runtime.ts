@@ -1,3 +1,4 @@
+import { parseWordSubmission } from "../validation";
 import {
     applyGameEvent,
     nextGameDeadline,
@@ -17,6 +18,16 @@ import {
     type ControlResult,
     type DurableRoom,
 } from "./types";
+
+const MAX_RETAINED_EVENTS = 4096;
+// A JSON event entry contains a 36-character ID, up to 16 revision
+// digits (a safe integer), quotes, colon and a comma.
+const EVENT_HISTORY_RESERVE = MAX_RETAINED_EVENTS * 56;
+const LIVE_STATE_RESERVE = 64 * 1024;
+
+function snapshotBytes(value: DurableRoom): number {
+    return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+}
 
 export function resumeDeadlines(game: GameState, pauseMs: number): GameState {
     const next = structuredClone(game);
@@ -70,6 +81,16 @@ export class DistributedRoom {
                       events: {},
                   }
                 : undefined;
+            // Reserve room for sessions, live game state, the final outcome,
+            // and the full retained command history.
+            if (
+                value?.game.room.distractorConfig &&
+                snapshotBytes(value) >
+                    MAX_SNAPSHOT_BYTES - LIVE_STATE_RESERVE - EVENT_HISTORY_RESERVE
+            ) {
+                const { distractorConfig, ...room } = value.game.room;
+                value.game.room = room;
+            }
             const result = await this.control.call("open", {
                 roomId: this.roomId,
                 initial: value,
@@ -165,10 +186,16 @@ export class DistributedRoom {
         );
         // revision is the durable commit sequence, including typing/session changes.
         value.game.revision = own.revision + 1;
+        // Older checkpoints may have been opened with a smaller reserve.
+        // Prefer losing optional enrichment over losing command deduplication.
         if (
-            new TextEncoder().encode(JSON.stringify(value)).byteLength >
-            MAX_SNAPSHOT_BYTES
-        )
+            value.game.room.distractorConfig &&
+            snapshotBytes(value) > MAX_SNAPSHOT_BYTES
+        ) {
+            const { distractorConfig, ...room } = value.game.room;
+            value.game.room = room;
+        }
+        if (snapshotBytes(value) > MAX_SNAPSHOT_BYTES)
             throw new Error("Checkpoint too large");
         let result: ControlResult;
         try {
@@ -279,7 +306,7 @@ export class DistributedRoom {
                 command.instance !== own.instance ||
                 !Number.isSafeInteger(command.originRevision) ||
                 command.originRevision > own.revision ||
-                command.originRevision < own.revision - 4096
+                command.originRevision < own.revision - MAX_RETAINED_EVENTS
             )
                 return "rejected";
             if (
@@ -300,20 +327,22 @@ export class DistributedRoom {
                 event.type === "word:success" &&
                 (command.gameId !== current.game.room.gameId ||
                     command.bombId !== heldBomb?.id ||
-                    command.turn !==
-                        current.game.room.bombs?.find(
-                            (bomb) =>
-                                current.game.room.users[bomb.holder]?.id ===
-                                playerId,
-                        )?.turn)
+                    command.turn !== heldBomb?.turn)
             )
                 return "rejected";
             // Ignore any client-provided player identity or game configuration.
             let verified: GameEvent;
             switch (event.type) {
-                case "word:success":
-                    verified = { type: event.type, playerId };
+                case "word:success": {
+                    const submission = parseWordSubmission(event.submission);
+                    if (event.submission !== undefined && !submission) return "rejected";
+                    verified = {
+                        type: event.type,
+                        playerId,
+                        submission: submission ?? undefined,
+                    };
                     break;
+                }
                 case "room:join":
                     verified = {
                         type: event.type,
@@ -346,13 +375,15 @@ export class DistributedRoom {
             }
             const value = structuredClone(current);
             const result = this.reduce(value, verified);
+            if (verified.type === "word:success" && result.state === value.game)
+                return "rejected";
             value.game = result.state;
             if (verified.type === "game:start" && value.game.room.isStart)
                 delete value.outcome;
             value.events[command.id] = own.revision + 1;
             // Old IDs fall outside the accepted revision window and stay rejected.
             const ids = Object.keys(value.events);
-            for (const id of ids.slice(0, Math.max(0, ids.length - 4096)))
+            for (const id of ids.slice(0, Math.max(0, ids.length - MAX_RETAINED_EVENTS)))
                 delete value.events[id];
             await this.save(value, result.effects, "event");
             return "accepted";

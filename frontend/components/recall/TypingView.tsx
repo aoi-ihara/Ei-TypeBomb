@@ -20,14 +20,16 @@ import KanaTypingBoxes from "@/components/recall/KanaTypingBoxes";
 import {
     decodeKanaProgress,
     editKanaCell,
+    normalizeKanaKey,
     hasHiragana,
     nextKanaCursor,
-    normalizeHyphenInput,
+    normalizeTypingInput,
     displayTypingCharacter,
     shouldIgnoreNonSpaceAtSpace,
     shouldClearForTimedHint,
     shouldIgnoreIncorrectHintKey,
 } from "@/lib/romaji-input.mjs";
+import { flushSync } from "react-dom";
 import { io } from "@/lib/room/socket";
 import { getAuthToken } from "@/lib/room/auth";
 import type {
@@ -54,6 +56,7 @@ const isSoundEffectsEnabled = () => {
 function TypingAttempt({
     japanese,
     english,
+    surface,
     onSuccess,
     onChangeInput,
     currentInput,
@@ -73,8 +76,13 @@ function TypingAttempt({
 }: {
     japanese: string;
     english: string | null;
-    onSuccess: () => void;
-    onChangeInput: (input: string, failed?: boolean) => void;
+    surface: string;
+    onSuccess: (value: string) => void;
+    onChangeInput: (
+        input: string,
+        failed?: boolean,
+        feedback?: "timed-hint-reset",
+    ) => void;
     currentInput: string | null;
     bombStatus?: number | null;
     hasDuplicateMeaning?: boolean;
@@ -116,7 +124,7 @@ function TypingAttempt({
     const onHintChangeRef = useRef(onHintChange);
     const [currentSelection, setCurrentSelection] = useState(0);
     const inputRef = useRef<HTMLInputElement | null>(null);
-    const [charInput, setCharInput] = useState("");
+    const imeActive = useRef(false);
     const [syncedInput, setSyncedInput] = useState("");
     const wordKey = JSON.stringify([japanese, english]);
     const recallStartedAtRef = useRef(0);
@@ -299,8 +307,9 @@ function TypingAttempt({
                     setKanaComposing("");
                     kanaCommitSpansRef.current = [];
                     setCurrentSelection(0);
-                    setCharInput("");
-                    onChangeInputRef.current("");
+                    // A timed hint clears the attempt, but is not a separate
+                    // submitted wrong answer for learning statistics.
+                    onChangeInputRef.current("", false, "timed-hint-reset");
                 }
 
                 if (nextLength < english.length) schedule();
@@ -369,16 +378,15 @@ function TypingAttempt({
         };
     }, [enableRemoteTypingSync, isReadonly, isPaused]);
 
-    const resetInput = () => {
+    const resetInput = (cells = input, pending = kanaComposing) => {
         if (!english) return;
-        if (kanaComposing || input.some((character) => character !== "")) {
+        if (pending || cells.some((character) => character !== "")) {
             attemptCountRef.current += 1;
         }
         setInput(Array(english.length).fill(""));
         setKanaComposing("");
         kanaCommitSpansRef.current = [];
         setCurrentSelection(0);
-        setCharInput("");
         onChangeInput("", true);
     };
 
@@ -396,7 +404,7 @@ function TypingAttempt({
             ? Math.max(0, Math.min(english?.length ?? 0, remoteHintLength))
             : localHintLength;
 
-    const requestHint = () => {
+    const requestHint = (cells = input, cursor = currentSelection, pending = kanaComposing) => {
         if (!manualHints || !english || answerRevealed || completedRef.current)
             return;
         hintEventsRef.current.push({
@@ -404,7 +412,7 @@ function TypingAttempt({
             source: "manual",
             atMs: getActiveElapsedMs(),
             position: null,
-            correctBefore: input.filter(
+            correctBefore: cells.filter(
                 (char, i) => char === english[i] && english[i] !== " ",
             ).length,
         });
@@ -418,13 +426,13 @@ function TypingAttempt({
         if (
             shouldClearForTimedHint(
                 english,
-                input,
+                cells,
                 english.length,
-                currentSelection,
-                kanaComposing,
+                cursor,
+                pending,
             )
         ) {
-            resetInput();
+            resetInput(cells, pending);
         }
     };
 
@@ -467,25 +475,25 @@ function TypingAttempt({
 
     if (!english) return null;
 
-    const moveToNext = (next: string[], advance = 1, pendingRoman = "") => {
+    const moveToNext = (next: string[], cursor: number, advance: number, pendingRoman: string) => {
         if (completedRef.current) return;
         if (!manualHints)
             recordAutomaticHintInput(
                 automaticHintEvidenceRef.current,
                 english,
                 next,
-                currentSelection,
+                cursor,
                 advance,
             );
         // Kana combinations such as ちゃ may confirm two cells at once.
         for (let offset = 0; offset < advance; offset++) {
             if (
-                next[currentSelection + offset] !==
-                english[currentSelection + offset]
+                next[cursor + offset] !==
+                english[cursor + offset]
             )
                 incorrectInputCountRef.current += 1;
         }
-        const nextIndex = currentSelection + advance;
+        const nextIndex = cursor + advance;
         const nextCorrectPrefixLength = correctPrefixLength(next, english);
         if (nextCorrectPrefixLength > maxCorrectPrefixRef.current) {
             maxCorrectPrefixRef.current = nextCorrectPrefixLength;
@@ -504,6 +512,7 @@ function TypingAttempt({
         if (needsMoreInput) {
             setCurrentSelection(Math.min(english.length - 1, nextIndex));
             onChangeInput(next.join("") + pendingRoman);
+            return true;
         } else {
             const result = next.join("");
             if (result === english) {
@@ -558,17 +567,26 @@ function TypingAttempt({
                     elapsedMs: getActiveElapsedMs(),
                     ...automaticEvidence,
                 };
+                // The outgoing slide snapshots the DOM before the next question mounts.
+                if (isKanaAnswer && surface !== english) {
+                    flushSync(() => {
+                        setInput(next);
+                        setKanaComposing("");
+                        setCurrentSelection(-1);
+                    });
+                }
                 onRecallComplete?.(observation);
-                onSuccess();
-                const next = Array(english.length).fill("");
-                setInput(next);
+                onSuccess(result);
+                if (!isKanaAnswer || surface === english) {
+                    setInput(Array(english.length).fill(""));
+                    setCurrentSelection(0);
+                }
                 setKanaComposing("");
                 kanaCommitSpansRef.current = [];
-                setCurrentSelection(0);
                 console.log("bombStatus", bombStatus);
                 setTimedHintCount(0);
                 setRevealedHintLength(initialCueLength);
-                onChangeInput(next.join(""));
+                onChangeInput("");
 
                 if (isSoundEffectsEnabled()) {
                     const audio = new Audio("/Blip_select_36.wav");
@@ -581,7 +599,7 @@ function TypingAttempt({
                 }
             } else {
                 if (isKanaAnswer) {
-                    resetInput();
+                    resetInput(next, pendingRoman);
                     return;
                 }
                 console.log("Wrong answer. Query:", result);
@@ -599,12 +617,68 @@ function TypingAttempt({
         }
     };
 
+    function consumeInput(element: HTMLInputElement) {
+        const text = element.value;
+        element.value = "";
+        if (!english || completedRef.current || isPaused) return;
+
+        let cells = input;
+        let cursor = currentSelection;
+        let pending = kanaComposing;
+        for (const character of text) {
+            const key = normalizeKanaKey(character, english[cursor]);
+            if (shouldIgnoreNonSpaceAtSpace(english, cursor, key)) continue;
+            if (manualHints) {
+                if (key === " " && lastKeyWasSpaceRef.current) {
+                    requestHint(cells, cursor, pending);
+                    return;
+                }
+                lastKeyWasSpaceRef.current = key === " ";
+                if (key === " " && isKanaAnswer && english[cursor] !== " ") continue;
+            }
+
+            const hint = manualHints
+                ? (answerRevealed ? english.length : 0)
+                : Math.max(hintLength, revealedHintLengthRef.current);
+            if (shouldIgnoreIncorrectHintKey(english, cursor, pending, key, hint)) continue;
+            firstKeyAtRef.current ??= getActiveElapsedMs();
+
+            let advance = 1;
+            if (isKanaAnswer) {
+                const edit = editKanaCell(english, cells, cursor, pending, key);
+                if (!edit.accepted) {
+                    resetInput(cells, pending);
+                    return;
+                }
+                pending = edit.composing;
+                setKanaComposing(pending);
+                if (!edit.advance) {
+                    onChangeInput(cells.join("") + pending);
+                    continue;
+                }
+                cells = edit.cells;
+                advance = edit.advance;
+            } else {
+                if (key === " " && english[cursor] !== " ") continue;
+                cells = [...cells];
+                cells[cursor] = normalizeTypingInput(english[cursor], key);
+            }
+            setInput(cells);
+            if (!moveToNext(cells, cursor, advance, pending)) return;
+            cursor = Math.min(english.length - 1, cursor + advance);
+        }
+    }
+
     const displayInput = isReadonly
         ? enableRemoteTypingSync && currentInput === ""
             ? syncedInput
             : currentInput
         : input.join("");
-    const displayChars = isReadonly ? [...displayInput] : input;
+    const displayChars = isReadonly
+        ? [...displayInput].map((char, index) =>
+              normalizeTypingInput(english[index], char),
+          )
+        : input;
     const remoteKanaProgress =
         isKanaAnswer && isReadonly
             ? decodeKanaProgress(english, displayInput)
@@ -613,7 +687,7 @@ function TypingAttempt({
     const composingKana = remoteKanaProgress?.composing ?? kanaComposing;
 
     const selectKanaIndex = (index: number) => {
-        if (isReadonly || index < 0 || index >= english.length) return;
+        if (completedRef.current || isReadonly || index < 0 || index >= english.length) return;
         if (index !== currentSelection) {
             setCurrentSelection(index);
             // The roman prefix belongs to its original cell. Changing the
@@ -647,6 +721,8 @@ function TypingAttempt({
                         if (!isReadonly) inputRef.current?.focus();
                     }}
                     onKeyDown={(e) => {
+                        if (imeActive.current || e.nativeEvent.isComposing) return;
+                        if (completedRef.current) return;
                         if (isKanaAnswer) {
                             if (
                                 e.key === "ArrowLeft" ||
@@ -721,6 +797,7 @@ function TypingAttempt({
                     {isKanaAnswer ? (
                         <KanaTypingBoxes
                             answer={english}
+                            surface={surface}
                             confirmed={confirmedKana}
                             cells={isReadonly ? undefined : input}
                             composing={composingKana}
@@ -782,126 +859,14 @@ function TypingAttempt({
                     {!isReadonly && (
                         <input
                             ref={inputRef}
-                            value={charInput}
-                            onChange={(e) => {
-                                const value = e.target.value;
-                                if (!value) return;
-                                const char = value.slice(-1);
-                                if (
-                                    shouldIgnoreNonSpaceAtSpace(
-                                        english,
-                                        currentSelection,
-                                        char,
-                                    )
-                                ) {
-                                    // The narrow w-4 space cell accepts only a space.
-                                    // Wrong keys do not reset, shake, or advance.
-                                    setCharInput("");
-                                    return;
-                                }
-                                if (manualHints) {
-                                    if (char === " ") {
-                                        if (lastKeyWasSpaceRef.current) {
-                                            setCharInput("");
-                                            requestHint();
-                                            return;
-                                        }
-                                        lastKeyWasSpaceRef.current = true;
-                                        // In kana mode, the first Space of the
-                                        // double-Space hint shortcut must not be
-                                        // passed to the roman parser as an error.
-                                        // A real space in the answer still works.
-                                        if (
-                                            isKanaAnswer &&
-                                            english[currentSelection] !== " "
-                                        ) {
-                                            setCharInput("");
-                                            return;
-                                        }
-                                    } else {
-                                        lastKeyWasSpaceRef.current = false;
-                                    }
-                                }
-                                const activeHintLength = manualHints
-                                    ? answerRevealed
-                                        ? english.length
-                                        : 0
-                                    : Math.max(
-                                          hintLength,
-                                          revealedHintLengthRef.current,
-                                      );
-                                if (
-                                    shouldIgnoreIncorrectHintKey(
-                                        english,
-                                        currentSelection,
-                                        kanaComposing,
-                                        char,
-                                        activeHintLength,
-                                    )
-                                ) {
-                                    // Ignore wrong keys without changing
-                                    // composition, progress, or mistake counts.
-                                    setCharInput("");
-                                    return;
-                                }
-                                if (firstKeyAtRef.current === null) {
-                                    firstKeyAtRef.current =
-                                        getActiveElapsedMs();
-                                }
-                                if (isKanaAnswer) {
-                                    const edit = editKanaCell(
-                                        english,
-                                        input,
-                                        currentSelection,
-                                        kanaComposing,
-                                        char,
-                                    );
-                                    if (!edit.accepted) {
-                                        // An impossible roman sequence (e.g. zz)
-                                        // fails immediately, even with no hints.
-                                        resetInput();
-                                        return;
-                                    }
-                                    if (edit.accepted) {
-                                        setKanaComposing(edit.composing);
-                                        if (edit.advance > 0) {
-                                            setInput(edit.cells);
-                                            moveToNext(
-                                                edit.cells,
-                                                edit.advance,
-                                                edit.composing,
-                                            );
-                                        } else {
-                                            // Invalid or incomplete roman prefixes stay visible
-                                            // for Backspace correction; no premature failure.
-                                            onChangeInput(
-                                                edit.cells.join("") +
-                                                    edit.composing,
-                                            );
-                                        }
-                                    }
-                                    setCharInput("");
-                                    return;
-                                }
-                                const targetChar = english[currentSelection];
-                                if (targetChar === " ") {
-                                    if (char === " ") {
-                                        const next = [...input];
-                                        next[currentSelection] = " ";
-                                        setInput(next);
-                                        moveToNext(next);
-                                    }
-                                    setCharInput("");
-                                    return;
-                                }
-                                if (char !== " ") {
-                                    const next = [...input];
-                                    next[currentSelection] =
-                                        normalizeHyphenInput(targetChar, char);
-                                    setInput(next);
-                                    moveToNext(next);
-                                }
-                                setCharInput("");
+                            onCompositionStart={() => { imeActive.current = true; }}
+                            onCompositionEnd={(event) => {
+                                imeActive.current = false;
+                                consumeInput(event.currentTarget);
+                            }}
+                            onChange={(event) => {
+                                if (!imeActive.current && !(event.nativeEvent as InputEvent).isComposing)
+                                    consumeInput(event.currentTarget);
                             }}
                             onFocus={() => {
                                 setTimeout(() => {

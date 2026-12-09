@@ -5,10 +5,12 @@ import {
     createInitialMemory,
     evaluateRecall,
     getExposureGap,
+    getRecallQuality,
     recordAnswerModeResult,
     type ItemMemoryState,
 } from "../../lib/playground/memory";
 import {
+    SHORT_RETRY_GAP,
     chooseNextUserItem,
     createScheduler,
     recordRecognitionAnswer,
@@ -115,133 +117,104 @@ for (const mode of ["input", "selection"] as const) {
     });
 }
 
-test("corrected typing mistake schedules a finite confirmation without marking recall as failure", () => {
-    const state = createScheduler(ids, () => 0.5);
-    const selected = chooseNextUserItem(state, {}, () => 0.5, start)!;
-    const correction = {
-        ...clean, firstAttemptCorrect: false, incorrectInputCount: 1,
-        attemptCount: 2, elapsedSincePresentationMs: 60_000,
-    };
-    const evaluation = evaluateRecall(correction);
-    assert.equal(evaluation.memoryEvidence, "recall");
-    assert.equal(evaluation.retryNeed, "confirm");
-    assert.equal(evaluation.reason, "uncertain_recall");
-    assert.equal(evaluation.minorCorrection, true);
-    assert((evaluation.quality ?? 0) >= 0.8);
-
-    const original: ItemMemoryState = {
-        ...createInitialMemory("u", "r", selected.itemId), reviewCount: 2,
-        stability: 0.3,
-        lastReviewedAt: new Date(start - 3 * 60 * 60_000).toISOString(),
-        lastPresentedAt: new Date(start - 60_000).toISOString(),
-    };
-    const updated = applyRecallObservation({
-        memory: original, observation: correction,
-        userId: "u", roomId: "r", itemId: selected.itemId,
-        now: new Date(start),
-    });
-    assert(updated.stability >= original.stability,
-        "a corrected spelling error is still unaided recall");
-    assert.equal(updated.lastReviewedAt, original.lastReviewedAt,
-        "a very recent correction does not reset the spaced anchor");
-
-    recordUserAnswer(state, evaluation, start);
-    assert(state.retries[selected.itemId], "a correction requests a near-term revisit");
-    assert.equal(state.retries[selected.itemId].successCount, 1);
-    assert.equal(state.retries[selected.itemId].earliestTurn, state.turn + 5);
-    let confirmations = 0;
-    for (let i = 1; i <= 18; i++) {
-        const next = chooseNextUserItem(state, {}, () => 0.5,
-            start + i * 10_000)!;
-        if (next.itemId === selected.itemId) {
-            assert.equal(next.reason, "retry");
-            confirmations++;
-        }
-        recordUserAnswer(state, evaluateRecall({
-            ...clean, elapsedSincePresentationMs: 10_000,
-        }), start + i * 10_000);
+test("corrected typing errors have a bounded continuous effect on recall quality", () => {
+    const baseline = getRecallQuality(clean);
+    let previous = baseline;
+    for (const errors of [0, 1, 2, 5, 10, 100, 1000]) {
+        const correction = {
+            ...clean, incorrectInputCount: errors, firstAttemptCorrect: errors === 0,
+        };
+        const quality = getRecallQuality(correction);
+        assert(Math.abs(quality / baseline - (0.85 + 0.15 * Math.exp(-0.2 * errors))) < 1e-12);
+        assert(quality <= previous && quality >= baseline * 0.85 - 1e-12);
+        previous = quality;
     }
-    assert.equal(confirmations, 1,
-        "one confident typo plus one clean confirmation finishes the retry");
-    assert.equal(state.retries[selected.itemId], undefined);
-    assert.equal(state.struggles[selected.itemId], undefined);
+    // A reset/deletion alone does not reduce quality when the actual error count is zero.
+    assert.equal(getRecallQuality({ ...clean, firstAttemptCorrect: false, attemptCount: 5 }), baseline);
 });
 
-test("an immediately corrected typo is not strong recall, but still requests confirmation", () => {
+test("corrected typing mistakes do not request confirmation or reset the spaced anchor", () => {
+    for (const errors of [0, 1, 5, 20]) {
+        const state = createScheduler(ids, () => 0.5);
+        const selected = chooseNextUserItem(state, {}, () => 0.5, start)!;
+        const correction = {
+            ...clean, firstAttemptCorrect: false, incorrectInputCount: errors,
+            attemptCount: errors + 2, elapsedSincePresentationMs: 60_000,
+        };
+        const evaluation = evaluateRecall(correction);
+        assert.equal(evaluation.memoryEvidence, "recall");
+        assert.equal(evaluation.retryNeed, "none");
+        assert.equal(evaluation.reason, null);
+        const original: ItemMemoryState = {
+            ...createInitialMemory("u", "r", selected.itemId), reviewCount: 2,
+            stability: 0.3,
+            lastReviewedAt: new Date(start - 3 * 60 * 60_000).toISOString(),
+            lastPresentedAt: new Date(start - 60_000).toISOString(),
+        };
+        const updated = applyRecallObservation({
+            memory: original, observation: correction,
+            userId: "u", roomId: "r", itemId: selected.itemId, now: new Date(start),
+        });
+        assert(updated.stability >= original.stability);
+        assert.equal(updated.lastReviewedAt, original.lastReviewedAt);
+        recordUserAnswer(state, evaluation, start);
+        assert.equal(state.retries[selected.itemId], undefined);
+        assert.equal(state.struggles[selected.itemId], undefined);
+    }
+});
+
+test("a recent corrected answer resolves practice without claiming independent recall", () => {
     const evaluation = evaluateRecall({
-        ...clean, firstAttemptCorrect: false, incorrectInputCount: 1,
-        attemptCount: 2, elapsedSincePresentationMs: 500,
+        ...clean, firstAttemptCorrect: false, incorrectInputCount: 5,
+        attemptCount: 6, elapsedSincePresentationMs: 500,
     });
     assert.equal(evaluation.independent, false);
     assert.equal(evaluation.memoryEvidence, "insufficient_evidence");
-    assert.equal(evaluation.retryNeed, "confirm");
+    assert.equal(evaluation.retryNeed, "none");
 });
 
-
-test("another independent one-typo recall finishes confirmation without resetting", () => {
+test("actual failures still require two confirmations; corrected answers advance both", () => {
     const state = createScheduler(ids, () => 0.5);
     const first = chooseNextUserItem(state, {}, () => 0.5, start)!;
-    const typo = evaluateRecall({
-        ...clean, firstAttemptCorrect: false, incorrectInputCount: 1,
-        attemptCount: 2, elapsedSincePresentationMs: 60_000,
-    });
-    recordUserAnswer(state, typo, start);
-    assert.equal(state.retries[first.itemId].successCount, 1);
-    let retryCount = 0;
-    for (let i = 1; i <= 24; i++) {
-        const next = chooseNextUserItem(state, {}, () => 0.5, start + i * 10_000)!;
-        if (next.itemId === first.itemId && next.reason === "retry") retryCount++;
-        recordUserAnswer(state, next.itemId === first.itemId && next.reason === "retry"
-            ? typo : evaluateRecall({ ...clean, elapsedSincePresentationMs: 10_000 }),
-            start + i * 10_000);
-    }
-    assert.equal(retryCount, 1);
-    assert.equal(state.retries[first.itemId], undefined);
-});
-
-test("slow one-typo recall starts at zero and needs two successful confirmations", () => {
-    const state = createScheduler(ids, () => 0.5);
-    const first = chooseNextUserItem(state, {}, () => 0.5, start)!;
-    const slow = evaluateRecall({
-        ...clean, firstAttemptCorrect: false, incorrectInputCount: 1,
-        attemptCount: 2, recallLatencyMs: 24_000, elapsedMs: 32_000,
-        elapsedSincePresentationMs: 60_000,
-    });
-    assert.equal(slow.minorCorrection, true);
-    assert((slow.quality ?? 1) < 0.8);
-    recordUserAnswer(state, slow, start);
+    recordUserAnswer(state, evaluateRecall({ ...clean, success: false }), start);
     assert.equal(state.retries[first.itemId].successCount, 0);
-    assert.equal(state.retries[first.itemId].earliestTurn, state.turn + 2);
-    let retryCount = 0;
-    for (let i = 1; i <= 25; i++) {
-        const next = chooseNextUserItem(state, {}, () => 0.5, start + i * 10_000)!;
-        if (next.itemId === first.itemId && next.reason === "retry") retryCount++;
-        recordUserAnswer(state, evaluateRecall({ ...clean, elapsedSincePresentationMs: 10_000 }),
-            start + i * 10_000);
+    assert.equal(state.retries[first.itemId].earliestTurn, state.turn + SHORT_RETRY_GAP);
+    let confirmations = 0;
+    for (let i = 1; i <= 24; i++) {
+        const now = start + i * 10_000;
+        const next = chooseNextUserItem(state, {}, () => 0.5, now)!;
+        const retry = next.itemId === first.itemId && next.reason === "retry";
+        recordUserAnswer(state, evaluateRecall(retry ? {
+            ...clean, firstAttemptCorrect: false, incorrectInputCount: 8,
+            attemptCount: 9, recallLatencyMs: 24_000, elapsedMs: 32_000,
+            elapsedSincePresentationMs: confirmations === 0 ? 60_000 : 500,
+        } : clean), now);
+        if (retry) {
+            confirmations++;
+            if (confirmations === 1)
+                assert.equal(state.retries[first.itemId].successCount, 1);
+        }
     }
-    assert.equal(retryCount, 2);
+    assert.equal(confirmations, 2);
     assert.equal(state.retries[first.itemId], undefined);
 });
 
-test("multiple errors, hint assistance, and failure do not earn typo credit", () => {
+test("hints, full reveals and actual failure still request retries", () => {
     const attempts = [
-        { ...clean, firstAttemptCorrect: false, incorrectInputCount: 3,
-            attemptCount: 4, elapsedSincePresentationMs: 60_000 },
-        { ...clean, firstAttemptCorrect: false, incorrectInputCount: 1,
-            attemptCount: 2, hintCount: 1, revealedHintChars: 1,
-            elapsedSincePresentationMs: 60_000 },
-        { ...clean, success: false, firstAttemptCorrect: false,
-            incorrectInputCount: 1, attemptCount: 2,
-            elapsedSincePresentationMs: 60_000 },
+        { ...clean, hintCount: 1, revealedHintChars: 1 },
+        { ...clean, hintCount: 1, revealedHintChars: 6, answerWasFullyRevealed: true },
+        { ...clean, success: false, firstAttemptCorrect: false },
     ];
     for (const observation of attempts) {
-        const evaluation = evaluateRecall(observation);
-        assert.notEqual(evaluation.minorCorrection, true);
+        const evaluation = evaluateRecall({
+            ...observation, incorrectInputCount: 3, elapsedSincePresentationMs: 60_000,
+        });
+        assert.notEqual(evaluation.retryNeed, "none");
         const state = createScheduler(ids, () => 0.5);
         const first = chooseNextUserItem(state, {}, () => 0.5, start)!;
         recordUserAnswer(state, evaluation, start);
         assert.equal(state.retries[first.itemId].successCount, 0);
-        assert.equal(state.retries[first.itemId].earliestTurn, state.turn + 2);
+        assert.equal(state.retries[first.itemId].earliestTurn, state.turn + SHORT_RETRY_GAP);
     }
 });
 
@@ -267,8 +240,8 @@ test("150 known words and 1000 turns: one typo-prone word does not dominate", ()
         const observation = {
             ...clean,
             ...(id === target ? {
-                firstAttemptCorrect: false, incorrectInputCount: 1,
-                attemptCount: 2, recallLatencyMs: 921, elapsedMs: 3935,
+                firstAttemptCorrect: false, incorrectInputCount: 8,
+                attemptCount: 9, recallLatencyMs: 921, elapsedMs: 3935,
             } : {}),
             elapsedSincePresentationMs: getExposureGap(memories[id], "input", now),
         };
@@ -284,7 +257,7 @@ test("150 known words and 1000 turns: one typo-prone word does not dominate", ()
     const median = counts[Math.floor(counts.length / 2)];
     assert((state.userAnswered[target] ?? 0) <= median * 3,
         `target repeats ${state.userAnswered[target]} times vs median ${median}`);
-    assert(targetRetries < 20, "typo confirmation must not monopolize practice");
+    assert.equal(targetRetries, 0, "typing errors alone never create retries");
     assert(maxRetries <= 4);
 });
 

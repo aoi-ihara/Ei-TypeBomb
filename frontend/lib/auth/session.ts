@@ -9,7 +9,9 @@ const currentUser = cache(async () => {
     const { data, error } = await supabase.auth.getUser();
 
     if (error) {
-        serverError("failed to get user", error, "AUTH");
+        if (error.name !== "AuthSessionMissingError") {
+            serverError("failed to get user", error, "AUTH", "auth.get_user");
+        }
         return null;
     }
     return data.user ?? null;
@@ -21,7 +23,9 @@ export const getSession = async () => {
     });
     const { data, error } = await supabase.auth.getSession();
     if (error) {
-        serverError("failed to get session", error, "AUTH");
+        if (error.name !== "AuthSessionMissingError") {
+            serverError("failed to get session", error, "AUTH", "auth.get_session");
+        }
         return;
     }
     if (!data.session?.user) return null;
@@ -30,14 +34,25 @@ export const getSession = async () => {
 
 // Only for public/unlisted page presentation. Do not use this lightweight
 // JWT check to authorize private data, service-role queries or mutations.
-const claimedViewerId = cache(async (): Promise<string | null> => {
+const verifiedClaims = cache(async () => {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.getClaims();
-    if (error) return null;
-    return typeof data?.claims?.sub === "string" ? data.claims.sub : null;
+    return error ? null : data?.claims ?? null;
 });
 
-export const getClaimedViewerId = async () => claimedViewerId();
+export const getClaimedViewerId = async () => {
+    const claims = await verifiedClaims();
+    return typeof claims?.sub === "string" ? claims.sub : null;
+};
+
+// Call only with the ID returned by getUser(), so the claims are tied to the
+// account verified by the Auth service as well as to this browser session.
+export const getVerifiedSessionIdForUser = async (userId: string) => {
+    const claims = await verifiedClaims();
+    return claims?.sub === userId && typeof claims.session_id === "string"
+        ? claims.session_id
+        : null;
+};
 
 export const getUser = async () => (await currentUser())?.id ?? null;
 

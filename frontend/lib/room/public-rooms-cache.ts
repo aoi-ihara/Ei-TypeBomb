@@ -31,7 +31,7 @@ const getPrefix = () => {
 const warn = (error: unknown) => {
     if (Date.now() - lastWarningAt < 60_000) return;
     lastWarningAt = Date.now();
-    serverError("Upstash public-room cache unavailable; using Supabase", error);
+    serverError("Upstash public-room cache unavailable; using Supabase", error, "SERVER", "cache.public_rooms");
 };
 
 const generationKey = () => getPrefix() + ":generation";

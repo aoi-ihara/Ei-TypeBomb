@@ -1,3 +1,4 @@
+import { MAX_SUBMITTED_TYPING_LENGTH, type WordSubmission } from "./study-formats";
 import type { ClientGameEvent, ClientPayloads } from "./protocol";
 import type { Room } from "./types";
 export class ClientError extends Error {}
@@ -43,6 +44,39 @@ export function requireRoomItems(room: Pick<Room, "items">): void {
         );
     }
 }
+export function parseWordSubmission(data: unknown): WordSubmission | null {
+    if (!data || typeof data !== "object") return null;
+    const word = data as Record<string, unknown>;
+    const { gameId, bombId, turn, format, value, option } = word;
+    if (
+        typeof gameId !== "string" ||
+        gameId.length > 100 ||
+        typeof bombId !== "string" ||
+        bombId.length > 32 ||
+        typeof turn !== "number" ||
+        !Number.isSafeInteger(turn) ||
+        turn < 0
+    )
+        return null;
+    const target = { gameId, bombId, turn };
+    if (format === "flashcard") return { ...target, format };
+    if (
+        format === "typing" &&
+        typeof value === "string" &&
+        value.length <= MAX_SUBMITTED_TYPING_LENGTH
+    )
+        return { ...target, format, value };
+    if (
+        format === "multiple_choice" &&
+        typeof option === "number" &&
+        Number.isInteger(option) &&
+        option >= 0 &&
+        option < 4
+    )
+        return { ...target, format, option };
+    return null;
+}
+
 // No-payload actions intentionally ignore extra data, as the existing clients do.
 export function parseClientEvent(
     event: unknown,
@@ -52,9 +86,13 @@ export function parseClientEvent(
         case "room:join":
         case "room:leave":
         case "game:start":
-        case "word:success":
         case "ping":
             return { event, data: undefined };
+        case "word:success": {
+            if (data === undefined) return { event, data };
+            const submission = parseWordSubmission(data);
+            return submission ? { event, data: submission } : null;
+        }
         case "hint:update":
             return data &&
                 typeof data === "object" &&

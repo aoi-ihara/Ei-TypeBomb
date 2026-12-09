@@ -6,7 +6,7 @@
 
 ## 保存先と接続
 
-ゲーム状態・プレイヤー・トポロジー・所有権・確認状態にPostgreSQL/Supabaseを使いません。DBへのアクセスは担当Primaryが**新しいルームインスタンス**を作成するときの設定・問題取得だけです。移行時はレプリカの確定checkpointを使います。ルームが不明で必要なサーバーに接続できない場合、DBから作り直さず停止します。フロントエンドの既存のルーム編集・認証・オンライン記憶機能は変更しません。
+ゲーム状態・プレイヤー・トポロジー・所有権・確認状態にPostgreSQL/Supabaseを使いません。担当Primaryは**新しいルームインスタンス**を作成するときに設定と問題をDBから取得します。各サーバーはプレイヤーの新規接続・再接続で、現在のDB権限を確認してからゲーム状態を返します。移行時はレプリカの確定checkpointを使います。ルームが不明で必要なサーバーに接続できない場合、DBから作り直さず停止します。フロントエンドの既存のルーム編集・認証・オンライン記憶機能は変更しません。
 
 Nodeはリポジトリ外の `CLUSTER_STATE_DIR` に、現在のクラスタ構成に紐づくSQLiteを作り、boot ID・投票記録・promise・checkpoint・非投票ミラー・tombstone・レジストリを保存します。指定がなければ `~/.local/state/ei-typebomb/cluster`（絶対パスの `XDG_STATE_HOME` 指定時はその配下）です。Mac miniとRenderで同じプログラムを動かします。Node.js 22.13以降が必要です。Workerは `ClusterDO` が接続とトポロジー、ルーム別 `ReplicaDO` が投票状態・checkpoint・tombstoneを保持します。既存 `GameRoom` はゲーム通信/タイマーのアダプターです。ゲームルールは `shared/game.ts`、複製・所有権確認は `shared/distributed/` に共通化しています。
 
@@ -123,7 +123,7 @@ PostgreSQL、DB資格情報、外部サービスへの接続はテストに不�
 
 ## 2026-10-20 障害の再現・修正検証
 
-実プロセスの検証は `npm run test:integration --prefix backend/cloudflare` で実行します。プレイヤー認証にはテスト用ES256鍵と実際の検証コードを使用し、ゲーム通信は実Socket.IO／workerd WebSocketです。Supabaseの設定取得だけはローカルHTTP fixtureです。本番サーバー・本番データを停止／更新しません。
+実プロセスの検証は `npm run test:integration --prefix backend/cloudflare` で実行します。プレイヤー認証にはテスト用ES256鍵と実際の検証コードを使用し、ゲーム通信は実Socket.IO／workerd WebSocketです。Supabaseによるアクセス判定とルーム設定取得にはローカルHTTP fixtureを使用します。本番サーバー・本番データを停止／更新しません。
 
 - Primary停止→Worker単独で対戦と入力継続。
 - Primaryとworkerd停止→Render単独で同じgameId・instance・プレイヤーを復元。

@@ -1,5 +1,6 @@
 "use client";
 
+import type { StudyAnswer } from "../../../backend/shared/study-formats";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import SlideTransition from "@/components/layout/SlideTransition";
 import { getQuestionSlideDistance } from "@/components/game/question-slide-distance";
@@ -14,10 +15,7 @@ import type {
     RecallObservation,
     RecallProgress,
 } from "@/lib/playground/memory";
-import {
-    toLearningAnswerMode,
-    type OfflineAnswerMode,
-} from "@/lib/answer-mode";
+import type { OfflineAnswerMode } from "@/lib/answer-mode";
 import { getRoomItems } from "@/lib/item";
 import GameNotice, { type GameNoticeProps } from "@/components/game/GameNotice";
 
@@ -50,8 +48,12 @@ type Props = {
     resultExtraActions?: ReactNode;
     preGameContent?: ReactNode;
     masteryProgress?: ReactNode;
-    onSuccess: () => void;
-    onChangeInput: (input: string, failed?: boolean) => void;
+    onSuccess: (answer: StudyAnswer) => void;
+    onChangeInput: (
+        input: string,
+        failed?: boolean,
+        feedback?: "timed-hint-reset",
+    ) => void;
     onPlayAgain: () => void;
     onCreateRoom: () => void;
     onJoin?: () => void;
@@ -69,6 +71,7 @@ type Props = {
     soloMode?: boolean;
     isPaused?: boolean;
     answerMode: OfflineAnswerMode;
+    choiceOptions?: string[];
     onSelectionAnswer?: (
         correct: boolean,
         hadMistake: boolean,
@@ -127,6 +130,7 @@ export default function GameView({
     soloMode = false,
     isPaused = false,
     answerMode,
+    choiceOptions,
     onSelectionAnswer,
     onResume,
     onStop,
@@ -229,9 +233,9 @@ export default function GameView({
                     key={`${currentItem.id}:${currentTurn}:${itemPresentationKey}`}
                     item={currentItem}
                     items={getRoomItems(room)}
-                    answerMode={
-                        soloMode ? answerMode : toLearningAnswerMode(answerMode)
-                    }
+                    answerMode={answerMode}
+                    choiceOptions={choiceOptions}
+                    distractorConfig={room?.distractorConfig}
                     allowSelectionHint={soloMode}
                     onSelectionAnswer={(
                         correct,
@@ -253,10 +257,11 @@ export default function GameView({
                     hasDuplicatePrompt={hasDuplicatePrompt}
                     bombStatus={bombStatus}
                     onSuccess={onSuccess}
-                    onChangeInput={(input, failed) => {
+                    onChangeInput={(input, failed, feedback) => {
                         if (userId !== currentTurnUser?.id) return;
-                        if (failed) triggerFailAnimation();
-                        onChangeInput(input, failed);
+                        if (failed || feedback === "timed-hint-reset")
+                            triggerFailAnimation();
+                        onChangeInput(input, failed, feedback);
                     }}
                     currentInput={
                         result !== null
