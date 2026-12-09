@@ -1380,7 +1380,50 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         className={`flex z-2 ${showGenerationInput ? "mb-4" : "scale-y-0 py-0 opacity-0 blur-md pointer-events-none"} flex-col rounded-3xl sm:-mx-4 bg-(--color-background) gap-4 origin-top ease-etb transition-all duration-(--duration-etb)`}
                         childrenClassName="flex p-4 flex-col gap-4 items-center"
                     >
-                        <div className="flex gap-4 w-full">
+                        <form
+                            className="flex gap-4 w-full"
+                            onSubmit={async (event) => {
+                                event.preventDefault();
+                                if (
+                                    !generationPrompt ||
+                                    isGenerating ||
+                                    !showGenerationInput
+                                ) return;
+                                setIsGenerating(true);
+                                setGenerationError("");
+
+                                try {
+                                    const generatedWords =
+                                        await generateWordsAction(
+                                            generationPrompt,
+                                        );
+
+                                    if ("error" in generatedWords) {
+                                        setGeneratedWords([]);
+                                        setGenerationError(
+                                            generatedWords.error,
+                                        );
+                                    } else {
+                                        setGeneratedWords(
+                                            generatedWords.words,
+                                        );
+                                    }
+                                } catch (error) {
+                                    console.error(
+                                        "Failed to generate words:",
+                                        error,
+                                    );
+
+                                    setGeneratedWords([]);
+                                    setGenerationError(
+                                        "単語の生成に失敗しました。もう一度お試しください。",
+                                    );
+                                } finally {
+                                    setIsGenerating(false);
+                                    await refreshGeminiUsage();
+                                }
+                            }}
+                        >
                             <Input
                                 value={generationPrompt}
                                 label="テーマ"
@@ -1390,48 +1433,14 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                                 className="w-full"
                             />
                             <Button
+                                type="submit"
                                 loading={isGenerating}
                                 disabled={!generationPrompt}
-                                onClick={async () => {
-                                    setIsGenerating(true);
-                                    setGenerationError("");
-
-                                    try {
-                                        const generatedWords =
-                                            await generateWordsAction(
-                                                generationPrompt,
-                                            );
-
-                                        if ("error" in generatedWords) {
-                                            setGeneratedWords([]);
-                                            setGenerationError(
-                                                generatedWords.error,
-                                            );
-                                        } else {
-                                            setGeneratedWords(
-                                                generatedWords.words,
-                                            );
-                                        }
-                                    } catch (error) {
-                                        console.error(
-                                            "Failed to generate words:",
-                                            error,
-                                        );
-
-                                        setGeneratedWords([]);
-                                        setGenerationError(
-                                            "単語の生成に失敗しました。もう一度お試しください。",
-                                        );
-                                    } finally {
-                                        setIsGenerating(false);
-                                        await refreshGeminiUsage();
-                                    }
-                                }}
                                 iconName="chevronRight"
                                 variant="primary"
                                 padding="large"
                             />
-                        </div>
+                        </form>
 
                         {generatedWords.length !== 0 && (
                             <div
