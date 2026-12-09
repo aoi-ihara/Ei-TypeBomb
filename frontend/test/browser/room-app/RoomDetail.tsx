@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import RoomBrowser from "@/components/layout/RoomBrowser";
 import RoomDetailShell from "@/components/rooms/detail/RoomDetailShell";
 import { fixtureRoomAddress } from "./room-address";
@@ -5,6 +6,8 @@ import Button from "@/components/ui/Button";
 import { getRoomPath } from "@/lib/room/urls";
 import RoomShareActions from "@/components/rooms/detail/RoomShareActions";
 import RoomSaveAction from "@/components/rooms/detail/RoomSaveAction";
+import FixtureRelatedRooms from "./FixtureRelatedRooms";
+import { rooms } from "./room-list";
 
 export default async function Detail({ params }: { params: Promise<{ link: string }> }) {
     const { link } = await params;
@@ -25,6 +28,14 @@ export default async function Detail({ params }: { params: Promise<{ link: strin
                 <Button href={getRoomPath(room, "edit")} prefetch={false} navigation="push" navigationScope="root">
                     Edit detail
                 </Button>
+                {["room-70", "room-71", "room-72"].includes(link) && (
+                    <Suspense fallback={<span hidden data-related-rooms-pending />}>
+                        <FixtureRelatedRooms
+                            roomId={link}
+                            rooms={rooms.filter(room => ["room-70", "room-71", "room-72"].includes(room.id) && room.id !== link)}
+                        />
+                    </Suspense>
+                )}
             </RoomDetailShell>
         </RoomBrowser>
     );

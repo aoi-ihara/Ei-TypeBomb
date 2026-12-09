@@ -706,7 +706,10 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                             (await refreshRoomData()) &&
                             linkToApply !== undefined
                         ) {
-                            if (syncedSnapshotRef.current.roomLink === linkToApply)
+                            if (
+                                syncedSnapshotRef.current.roomLink ===
+                                linkToApply
+                            )
                                 return true;
                             setLinkSaveError({
                                 value: linkToApply,
@@ -783,7 +786,10 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         if (
             !saved ||
             syncedSnapshotRef.current.roomLink !== roomLink ||
-            !sameEditorSnapshot(roomDataRef.current, syncedSnapshotRef.current) ||
+            !sameEditorSnapshot(
+                roomDataRef.current,
+                syncedSnapshotRef.current,
+            ) ||
             window.location.pathname !== submittedPath
         ) {
             setIsApplyingLink(false);
@@ -1388,7 +1394,8 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                                     !generationPrompt ||
                                     isGenerating ||
                                     !showGenerationInput
-                                ) return;
+                                )
+                                    return;
                                 setIsGenerating(true);
                                 setGenerationError("");
 
@@ -1404,9 +1411,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                                             generatedWords.error,
                                         );
                                     } else {
-                                        setGeneratedWords(
-                                            generatedWords.words,
-                                        );
+                                        setGeneratedWords(generatedWords.words);
                                     }
                                 } catch (error) {
                                     console.error(

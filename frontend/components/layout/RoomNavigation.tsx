@@ -30,6 +30,7 @@ type Request = {
     direction: NavigationDirection;
     from: Entry;
     history?: Entry;
+    relatedRoomKey?: string;
     selection?: RoomListSelection;
     center?: boolean;
     source?: HTMLElement;
@@ -139,9 +140,16 @@ export default class RoomNavigation extends Component<Props> {
     };
 
     listBackPath = (path: string | null) => {
-        const entry = this.request?.path === normalize(path ?? "/")
-            ? this.request.history ?? this.request.from
-            : this.current;
+        const normalized = normalize(path ?? "/");
+        const request = this.request?.path === normalized ? this.request : undefined;
+        const entry = request ? request.history ?? request.from : this.current;
+        // During a push the destination has not been recorded yet. During a
+        // history traversal, use the restored entry's own predecessor instead.
+        const previousVisit = request && !request.history
+            ? request.from
+            : entry?.previous;
+        if (previousVisit?.kind === "detail") return previousVisit.path;
+
         for (let previous = entry; previous?.kind; previous = previous.previous) {
             if (previous.kind === "list") return previous.path;
         }
@@ -208,9 +216,15 @@ export default class RoomNavigation extends Component<Props> {
             return;
         }
         const center = history.kind === "list" && from.previous === history && !!from.selectedRoom?.roomId;
+        const direction = from.id > history.id ? "pop" : "push";
+        // For adjacent detail visits the newer room's ID is the shared key
+        // between its detail shell and the card on the older room's page.
+        const relatedRoomKey = from.kind === "detail" && history.kind === "detail"
+            && (direction === "pop" ? from.previous === history : history.previous === from)
+            ? (direction === "pop" ? from : history).roomKey
+            : undefined;
         this.request = {
-            path, from, history, center,
-            direction: from.id > history.id ? "pop" : "push",
+            path, from, history, center, direction, relatedRoomKey,
             selection: history.kind === "list"
                 ? center ? from.selectedRoom : history.selection ?? history.returnSelection
                 : undefined,
@@ -283,7 +297,7 @@ export default class RoomNavigation extends Component<Props> {
         if (!viewport.hasAttribute("data-room-browse")) return;
         const key = request.from.kind === "list"
             ? request.history?.selectedRoom?.roomId
-            : request.center ? request.from.roomKey : undefined;
+            : request.center ? request.from.roomKey : request.relatedRoomKey;
         const source = request.source ?? morphTarget(viewport, key);
         if (!source || !viewport.contains(source)) return;
         const animation = capturePageMorph(viewport, source);
@@ -314,7 +328,52 @@ export default class RoomNavigation extends Component<Props> {
 
         // Scroll also on reduced motion and when a redirect prevents capture.
         window.scrollTo({ top: matches ? request?.history?.top ?? 0 : 0, behavior: "instant" });
-        if (matches) this.play(commit);
+        if (matches && !this.waitForRelatedCard(commit)) this.play(commit);
+    }
+
+    private waitForRelatedCard(commit: Commit) {
+        const { request, visual } = commit;
+        const key = request.relatedRoomKey;
+        const viewport = this.contentViewport();
+        const detail = viewport?.querySelector("[data-room-detail]");
+        const pending = "[data-related-rooms-pending]";
+        if (!key || !viewport || request.direction !== "pop" || !detail?.querySelector(pending)
+            || morphTarget(viewport, key)) return false;
+
+        // The restored page can commit its shell before the card streams in.
+        // Keep the outgoing frame visible until we can measure the live card.
+        const animation = visual?.kind === "morph" ? visual.animation : undefined;
+        const initialTop = window.scrollY;
+        const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const onMotion = () => {
+            if (motion.matches) animation?.dispose();
+        };
+        const stopWaiting = () => {
+            observer.disconnect();
+            window.clearTimeout(timeout);
+            motion.removeEventListener("change", onMotion);
+        };
+        const finish = () => {
+            stopWaiting();
+            this.disposeAnimation = undefined;
+            // The shorter fallback may have clamped the first restoration.
+            if (window.scrollY === initialTop) {
+                window.scrollTo({ top: request.history?.top ?? 0, behavior: "instant" });
+            }
+            this.play(commit);
+        };
+        const observer = new MutationObserver(() => {
+            if (morphTarget(viewport, key) || !detail.querySelector(pending)) finish();
+        });
+        const timeout = window.setTimeout(finish, 1500);
+        this.disposeAnimation = () => {
+            stopWaiting();
+            animation?.dispose();
+        };
+        observer.observe(viewport, { childList: true, subtree: true });
+        motion.addEventListener("change", onMotion);
+        animation?.hold(viewport);
+        return true;
     }
 
     private holdSlide(viewport: HTMLElement, animation: ReturnType<typeof capturePageSlide>) {
@@ -348,7 +407,10 @@ export default class RoomNavigation extends Component<Props> {
     private play({ request, visual }: Commit) {
         this.clearVisual();
         const viewport = this.contentViewport();
-        if (!viewport || !visual || prefersReducedMotion()) return;
+        if (!viewport || !visual || prefersReducedMotion()) {
+            visual?.animation.dispose();
+            return;
+        }
         const { animation } = visual;
         const finish = () => {
             if (this.disposeAnimation === animation.dispose) this.clearVisual();
