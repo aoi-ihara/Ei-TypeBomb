@@ -30,7 +30,7 @@ type ShellProps = {
 export default function Shell({
     title,
     children,
-    className = "flex flex-col button-group items-center px-4",
+    className = "button-group-col items-center px-4",
     size = "medium",
     loading,
     animateAppear = false,
