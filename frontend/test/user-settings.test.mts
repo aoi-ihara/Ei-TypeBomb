@@ -48,3 +48,41 @@ test("offline browser fixture uses shared settings instead of removed initial pr
     assert.match(server, /path === "@\/lib\/db\/client"/);
     assert.match(server, /guest fixture must not query settings/);
 });
+
+test("account settings use protected nested pages with directional navigation", () => {
+    const readRoute = (path: string) => readFileSync(
+        new URL("../app/(auth)/account/settings/" + path, import.meta.url),
+        "utf8",
+    );
+    const index = readRoute("page.tsx");
+    assert.doesNotMatch(index, /<UserSettings\b/);
+    for (const section of ["audio", "appearance"]) {
+        assert.ok(index.includes('href="/account/settings/' + section + '"'));
+        const link = index.split('href="/account/settings/' + section + '"')[1];
+        assert.match(link, /^\s+navigation="push"/);
+        const page = readRoute(section + "/page.tsx");
+        assert.match(page, /<AccountPage[^>]+backLink="\/account\/settings"/);
+        assert.ok(page.includes('<UserSettings section="' + section + '" />'));
+    }
+});
+
+test("account settings sections partition all existing settings without duplication", () => {
+    const source = readFileSync(
+        new URL("../components/account/settings/UserSettings.tsx", import.meta.url),
+        "utf8",
+    );
+    const keys = (section: string) => {
+        const group = source.match(new RegExp(section + ": \\[([\\s\\S]*?)\\]"));
+        assert.ok(group);
+        return [...group[1].matchAll(/key: "([^"]+)"/g)].map(match => match[1]);
+    };
+    const audio = keys("audio");
+    const appearance = keys("appearance");
+    assert.deepEqual(audio, [
+        "background_musics", "sound_effects", "read_question_aloud", "read_answer_aloud",
+    ]);
+    assert.deepEqual(appearance, ["custom_cursor"]);
+    assert.deepEqual([...audio, ...appearance].sort(), Object.keys(DEFAULT_USER_SETTINGS).sort());
+    assert.match(source, /rows\[section\]\.map/);
+    assert.match(source, /setSetting\(key, value\)/);
+});
