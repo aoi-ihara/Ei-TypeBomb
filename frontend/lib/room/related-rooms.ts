@@ -7,6 +7,9 @@ import { getPublicRoomsByIds } from "./list-queries";
 import { matchScore, roomTagMasterSchema, roomTagScoresSchema } from "./search";
 import { hasActiveTagScores } from "../../../backend/shared/tag-similarity";
 import type { Room } from "@/type";
+import { unstable_cache } from "next/cache";
+import { createHash } from "node:crypto";
+import type { RoomTagScores } from "./search";
 
 const LIMIT = 4;
 const PAGE_SIZE = 500;
@@ -24,32 +27,46 @@ export async function getRelatedRooms(roomId: string): Promise<Room[]> {
         const master = roomTagMasterSchema.safeParse(masterResult.data);
         if (!query.success || !hasActiveTagScores(query.data) || !master.success || !master.data.length) return [];
         const weights = Object.fromEntries(master.data.map(({ category, weight }) => [category, weight]));
-        const matches: { id: string; score: number }[] = [];
-        type Candidate = { id: string; tags: unknown };
-        const fetchPage = async (cursor: string | null): Promise<Candidate[]> => {
-            const page = supabase.from("rooms").select("id,tags")
-                .eq("visibility", "public").neq("id", roomId).order("id").limit(PAGE_SIZE);
-            const result = await (cursor === null ? page : page.gt("id", cursor));
-            if (result.error || !result.data) throw new Error("Failed to load related room candidates");
-            return result.data;
-        };
-        let cursor: string | null = null;
-        for (;;) {
-            const rows = await fetchPage(cursor);
-            for (const row of rows) {
-                const candidate = roomTagScoresSchema.safeParse(row.tags);
-                if (!candidate.success || !hasActiveTagScores(candidate.data)) continue;
-                matches.push({ id: row.id, score: matchScore(query.data, candidate.data, weights) });
-            }
-            if (rows.length < PAGE_SIZE) break;
-            cursor = rows[rows.length - 1].id;
-        }
-        const ids = matches.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-            .slice(0, LIMIT).map(({ id }) => id);
+        // The cache key includes current source tags and category weights; changes
+        // to other candidates expire within five minutes. Only ranked IDs are cached.
+        const fingerprint = createHash("sha256")
+            .update(JSON.stringify([query.data, weights])).digest("hex");
+        const ids = await unstable_cache(
+            () => rankRelatedRoomIds(roomId, query.data, weights),
+            ["related-room-ids-v1", roomId, fingerprint],
+            { revalidate: 300 },
+        )();
         return await getPublicRoomsByIds(ids);
     } catch (error) {
         unstable_rethrow(error);
         serverError("failed to load related rooms", error, "DB");
         return [];
     }
+}
+
+async function rankRelatedRoomIds(roomId: string, query: RoomTagScores, weights: Record<string, number>): Promise<string[]> {
+    const supabase = await createAdminClient();
+    const matches: { id: string; score: number }[] = [];
+    type Candidate = { id: string; tags: unknown };
+    const fetchPage = async (cursor: string | null): Promise<Candidate[]> => {
+        const page = supabase.from("rooms").select("id,tags")
+            .eq("visibility", "public").neq("id", roomId).order("id").limit(PAGE_SIZE);
+        const result = await (cursor === null ? page : page.gt("id", cursor));
+        if (result.error || !result.data) throw new Error("Failed to load related room candidates");
+        return result.data;
+    };
+    let cursor: string | null = null;
+    for (;;) {
+        const rows = await fetchPage(cursor);
+        for (const row of rows) {
+            const candidate = roomTagScoresSchema.safeParse(row.tags);
+            if (!candidate.success || !hasActiveTagScores(candidate.data)) continue;
+            matches.push({ id: row.id, score: matchScore(query, candidate.data, weights) });
+        }
+        if (rows.length < PAGE_SIZE) break;
+        cursor = rows[rows.length - 1].id;
+    }
+    return matches.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+        .slice(0, LIMIT).map(({ id }) => id);
+
 }
