@@ -44,6 +44,7 @@ type ButtonProps = Pick<
     navigationScope?: "local" | "root";
     navigationTransition?: NavigationTransition;
     navigationMorphSource?: React.RefObject<HTMLElement | null>;
+    navigationMorphKey?: string;
     font?: "default" | "mono" | "serif";
 };
 
@@ -88,6 +89,7 @@ export default function Button({
     navigationScope = "local",
     navigationTransition = "slide",
     navigationMorphSource,
+    navigationMorphKey,
     font,
     ...ariaProps
 }: ButtonProps) {
@@ -114,6 +116,7 @@ export default function Button({
             >
                 <Link
                     ref={linkRef}
+                    data-navigation-morph-target={navigationMorphKey}
                     href={href}
                     prefetch={prefetch}
                     onNavigate={(event) => {

@@ -6,12 +6,12 @@ import PlayRoom from "./PlayRoom";
 import RoomShareActions from "./RoomShareActions";
 import RoomSaveAction from "./RoomSaveAction";
 import { getAnswerModeOptions } from "@/lib/answer-mode";
-import { getProfilePath, getRoomPath, withRoomQuery } from "@/lib/room/urls";
+import { getRoomPath, withRoomQuery } from "@/lib/room/urls";
 import Shell from "@/components/layout/Shell";
 import RoomPasswordGate from "./RoomPasswordGate";
 import RoomExplanation from "./RoomExplanation";
 import type { RoomRequest } from "@/lib/room/user-route";
-import Button from "@/components/ui/Button";
+import RoomAuthorLink from "./RoomAuthorLink";
 import { Suspense } from "react";
 import RelatedRooms from "./RelatedRooms";
 import { getRelatedRooms } from "@/lib/room/related-rooms";
@@ -113,16 +113,7 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                     </div>
                 </div>
                 {author && (
-                    <Button
-                        variant="text"
-                        font="mono"
-                        href={getProfilePath(author.username)}
-                        navigation="pop"
-                        navigationScope="root"
-                        className="self-start underline"
-                    >
-                        @{author.username}
-                    </Button>
+                    <RoomAuthorLink username={author.username} />
                 )}
                 <RoomShareActions
                     roomPath={canonicalPath}

@@ -9,6 +9,7 @@ export const getProfileUsername = (handle: string): string | null => {
 };
 
 export const getProfilePath = (username: string): `/@${string}` => `/@${username}`;
+export const getProfileMorphKey = (username: string) => `profile:${username}`;
 
 export type RoomAddress = {
     id: string;

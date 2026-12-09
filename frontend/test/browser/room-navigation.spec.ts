@@ -621,3 +621,45 @@ test("related room back waits for a card behind Suspense", async ({ page }) => {
     await finish(page, roomPath(70), "morph", "room-71");
     expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(scroll, 0);
 });
+
+
+test("author link morphs into a profile and reverses to the original room", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openList(page, { path: roomPath(10) });
+    const profile = "/@fixture_owner.test";
+    const key = "profile:fixture_owner.test";
+    const author = page.getByRole("link", { name: "@fixture_owner.test", exact: true });
+    const back = page.getByRole("link", { name: "戻る", exact: true });
+
+    await author.click();
+    await finish(page, profile, "morph", key);
+    await expect(back).toHaveAttribute("href", roomPath(10));
+    await back.click();
+    await finish(page, roomPath(10), "morph", key);
+    await expect(author).toBeVisible();
+
+    await page.goForward();
+    await finish(page, profile, "morph", key);
+    await expect(back).toHaveAttribute("href", roomPath(10));
+    await page.goBack();
+    await finish(page, roomPath(10), "morph", key);
+
+    await author.click();
+    await finish(page, profile, "morph", key);
+    await page.keyboard.press("Escape");
+    await finish(page, roomPath(10), "morph", key);
+});
+
+test("author link returns to an existing profile visit with the room card morph", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const profile = "/@fixture_owner.test";
+    await openList(page, { path: profile });
+    const back = page.getByRole("link", { name: "戻る", exact: true });
+    await expect(back).toHaveCount(0);
+
+    await card(page, 10).locator(".room-card-link").click();
+    await finish(page, roomPath(10), "morph", "room-10");
+    await page.getByRole("link", { name: "@fixture_owner.test", exact: true }).click();
+    await finish(page, profile, "morph", "room-10");
+    await expect(back).toHaveCount(0);
+});
