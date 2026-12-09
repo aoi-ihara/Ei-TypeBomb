@@ -565,6 +565,14 @@ test("related room history still works with reduced motion", async ({ page }) =>
 test("related room history morphs between the correct cards and restores scroll", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openList(page);
+    // RoomGrid renders 24 cards at a time; reveal the third page before opening room 70.
+    for (const last of [23, 47]) {
+        await card(page, last).evaluate(element =>
+            element.scrollIntoView({ block: "end", behavior: "instant" }),
+        );
+        await expect(card(page, last + 1)).toBeAttached();
+    }
+    await expect(card(page, 70)).toBeAttached();
     await card(page, 70).locator(".room-card-link").click();
     await finish(page, roomPath(70), "morph", "room-70");
     const back = page.getByRole("link", { name: "戻る", exact: true });
