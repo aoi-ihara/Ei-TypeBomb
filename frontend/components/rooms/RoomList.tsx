@@ -28,6 +28,7 @@ import {
 import type { RoomListSelection } from "@/lib/room/list-return";
 import { applyRoomSearch, parseRankedRoomIds, usesSemanticRoomSearch } from "@/lib/room/list-search";
 import ProfileHeader from "@/components/profile/ProfileHeader";
+import { getProfileMorphKey } from "@/lib/room/urls";
 
 const EMPTY_SAVED_ROOM_IDS: string[] = [];
 
@@ -337,7 +338,11 @@ function RoomListContent({
     };
 
     return (
-        <Shell size="xlarge">
+        <Shell
+            size="xlarge"
+            morphTarget={profile ? getProfileMorphKey(profile.username) : false}
+            morphTargetKind="profile"
+        >
             {profile && (
                 <ProfileHeader
                     profile={profile}

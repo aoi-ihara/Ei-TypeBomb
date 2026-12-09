@@ -1,15 +1,40 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { unstable_rethrow } from "next/navigation";
+import { useActionState, useState, type ReactNode } from "react";
+import { unstable_rethrow, usePathname } from "next/navigation";
+import { ShellBackButton } from "@/components/layout/Shell";
+import { useRoomNavigation } from "@/components/layout/RoomNavigation";
 import ApplyChanges from "@/components/ui/ApplyChanges";
 import { updateProfile } from "@/lib/profile/update";
 
 type Profile = { username: string; displayName: string; bio: string };
 
-const displayNameClass = "mb-4 min-w-0 truncate text-2xl font-bold";
+const displayNameClass = "min-w-0 truncate text-2xl font-bold";
 const usernameClass = "mb-4 min-w-0 font-mono text-xl";
 const bioClass = "min-h-[1lh] min-w-0 whitespace-pre-wrap break-words";
+
+function ProfileNameRow({ children }: { children: ReactNode }) {
+    const pathname = usePathname();
+    const backHref = useRoomNavigation()?.profileBackPath(pathname);
+    return (
+        <div className="mb-4 flex min-w-0 items-center gap-2">
+            {backHref && (
+                <ShellBackButton
+                    variant="text"
+                    aria-label="戻る"
+                    iconName="chevronLeft"
+                    padding="small"
+                    className="w-fit shrink-0"
+                    href={backHref}
+                    navigation="pop"
+                    navigationScope="root"
+                    navigationTransition="morph"
+                />
+            )}
+            {children}
+        </div>
+    );
+}
 
 export default function ProfileHeader({
     profile,
@@ -34,7 +59,9 @@ export default function ProfileHeader({
 
     return (
         <div className="flex w-full min-w-0 flex-col">
-            <h1 className={displayNameClass}>{profile.displayName}</h1>
+            <ProfileNameRow>
+                <h1 className={displayNameClass}>{profile.displayName}</h1>
+            </ProfileNameRow>
             <p
                 className={`${usernameClass} truncate`}
             >{`@${profile.username}`}</p>
@@ -86,15 +113,17 @@ function ProfileForm({
                 className="flex min-w-0 flex-col"
                 onChange={() => setError(null)}
             >
-                <input
-                    className={`${displayNameClass} outline-none`}
-                    value={displayName}
-                    onChange={(event) => setDisplayName(event.target.value)}
-                    placeholder="表示名"
-                    aria-label="表示名"
-                    autoComplete="nickname"
-                    data-cursor="text"
-                />
+                <ProfileNameRow>
+                    <input
+                        className={`${displayNameClass} w-full flex-1 outline-none`}
+                        value={displayName}
+                        onChange={(event) => setDisplayName(event.target.value)}
+                        placeholder="表示名"
+                        aria-label="表示名"
+                        autoComplete="nickname"
+                        data-cursor="text"
+                    />
+                </ProfileNameRow>
                 <div className={`${usernameClass} flex items-center`}>
                     @
                     <input

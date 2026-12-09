@@ -4,6 +4,7 @@ import RoomDetailShell from "@/components/rooms/detail/RoomDetailShell";
 import { fixtureRoomAddress } from "./room-address";
 import Button from "@/components/ui/Button";
 import { getRoomPath } from "@/lib/room/urls";
+import RoomAuthorLink from "@/components/rooms/detail/RoomAuthorLink";
 import RoomShareActions from "@/components/rooms/detail/RoomShareActions";
 import RoomSaveAction from "@/components/rooms/detail/RoomSaveAction";
 import FixtureRelatedRooms from "./FixtureRelatedRooms";
@@ -16,6 +17,7 @@ export default async function Detail({ params }: { params: Promise<{ link: strin
     return (
         <RoomBrowser>
             <RoomDetailShell title={link} roomId={link}>
+                {room.ownerUsername && <RoomAuthorLink username={room.ownerUsername} />}
                 {link === "room-0" && <RoomShareActions roomPath={getRoomPath(room)} roomId={link} visibility="public" />}
                 {link === "room-0" && <RoomSaveAction roomId={link} visibility="public" />}
                 <div className="col-span-full flex flex-col gap-2" data-detail-words>
