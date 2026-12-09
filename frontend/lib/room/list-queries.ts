@@ -193,3 +193,25 @@ export async function addPublicRoomUsernames(rooms: Room[]): Promise<Room[]> {
         ownerUsername: usernames.get(ownerIds.get(room.id) ?? ""),
     }));
 }
+
+/** Resolve only currently public summaries, preserving the caller's ranking. */
+export async function getPublicRoomsByIds(ids: string[]): Promise<Room[]> {
+    if (!ids.length) return [];
+    const supabase = await createAdminClient();
+    const { data, error } = await supabase
+        .from("rooms")
+        .select(ROOM_LIST_FIELDS)
+        .eq("visibility", "public")
+        .in("id", ids);
+    if (error || !data) throw new Error("Failed to load related room summaries");
+    const usernames = await getUsernamesByUserId(data.map(row => row.user_id));
+    const byId = new Map(data.map(row => [row.id, {
+        ...toRoomSummary(row),
+        userId: row.user_id,
+        ownerUsername: usernames.get(row.user_id),
+    }]));
+    return ids.flatMap(id => {
+        const room = byId.get(id);
+        return room ? [room] : [];
+    });
+}
