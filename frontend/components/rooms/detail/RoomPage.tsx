@@ -12,6 +12,7 @@ import RoomPasswordGate from "./RoomPasswordGate";
 import RoomExplanation from "./RoomExplanation";
 import type { RoomRequest } from "@/lib/room/user-route";
 import Button from "@/components/ui/Button";
+import { Suspense } from "react";
 import RelatedRooms from "./RelatedRooms";
 import { getRelatedRooms } from "@/lib/room/related-rooms";
 
@@ -44,7 +45,6 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
         redirect(withRoomQuery(canonicalPath, query));
     }
 
-    const relatedRooms = await getRelatedRooms(result.id);
     const title = room.title || "ルーム";
     const items = room.items ?? [];
     const availableAnswerModes = getAnswerModeOptions(
@@ -182,12 +182,20 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
             />
 
                 </div>
-                {relatedRooms.length > 0 && (
-                    <div className="order-4 w-full">
-                        <RelatedRooms rooms={relatedRooms} />
-                    </div>
-                )}
+                <Suspense fallback={null}>
+                    <RelatedRoomSection roomId={result.id} />
+                </Suspense>
             </div>
         </RoomDetailShell>
+    );
+}
+
+async function RelatedRoomSection({ roomId }: { roomId: string }) {
+    const rooms = await getRelatedRooms(roomId);
+    if (!rooms.length) return null;
+    return (
+        <div className="order-4 w-full">
+            <RelatedRooms rooms={rooms} />
+        </div>
     );
 }
