@@ -1,0 +1,55 @@
+import "server-only";
+
+import { unstable_rethrow } from "next/navigation";
+import { createAdminClient } from "@/lib/db/server";
+import { serverError } from "@/lib/server-console";
+import { getPublicRoomsByIds } from "./list-queries";
+import { matchScore, roomTagMasterSchema, roomTagScoresSchema } from "./search";
+import { hasActiveTagScores } from "../../../backend/shared/tag-similarity";
+import type { Room } from "@/type";
+
+const LIMIT = 4;
+const PAGE_SIZE = 500;
+
+/** Call only after the room detail page has authorized the source room. */
+export async function getRelatedRooms(roomId: string): Promise<Room[]> {
+    try {
+        const supabase = await createAdminClient();
+        const [source, masterResult] = await Promise.all([
+            supabase.from("rooms").select("tags").eq("id", roomId).maybeSingle(),
+            supabase.from("tags").select("category,tags,question_template,weight").order("category"),
+        ]);
+        if (source.error || masterResult.error) throw new Error("Failed to load related room tags");
+        const query = roomTagScoresSchema.safeParse(source.data?.tags);
+        const master = roomTagMasterSchema.safeParse(masterResult.data);
+        if (!query.success || !hasActiveTagScores(query.data) || !master.success || !master.data.length) return [];
+        const weights = Object.fromEntries(master.data.map(({ category, weight }) => [category, weight]));
+        const matches: { id: string; score: number }[] = [];
+        type Candidate = { id: string; tags: unknown };
+        const fetchPage = async (cursor: string | null): Promise<Candidate[]> => {
+            const page = supabase.from("rooms").select("id,tags")
+                .eq("visibility", "public").neq("id", roomId).order("id").limit(PAGE_SIZE);
+            const result = await (cursor === null ? page : page.gt("id", cursor));
+            if (result.error || !result.data) throw new Error("Failed to load related room candidates");
+            return result.data;
+        };
+        let cursor: string | null = null;
+        for (;;) {
+            const rows = await fetchPage(cursor);
+            for (const row of rows) {
+                const candidate = roomTagScoresSchema.safeParse(row.tags);
+                if (!candidate.success || !hasActiveTagScores(candidate.data)) continue;
+                matches.push({ id: row.id, score: matchScore(query.data, candidate.data, weights) });
+            }
+            if (rows.length < PAGE_SIZE) break;
+            cursor = rows[rows.length - 1].id;
+        }
+        const ids = matches.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+            .slice(0, LIMIT).map(({ id }) => id);
+        return await getPublicRoomsByIds(ids);
+    } catch (error) {
+        unstable_rethrow(error);
+        serverError("failed to load related rooms", error, "DB");
+        return [];
+    }
+}
