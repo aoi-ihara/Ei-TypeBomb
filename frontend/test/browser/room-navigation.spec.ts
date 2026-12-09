@@ -528,3 +528,27 @@ test("mobile browse navigation keeps the same sidebar DOM and horizontal offset"
     await page.goForward();
     await expectSidebar("/saved");
 });
+
+
+test("related rooms return to the previous detail through Shell and browser history", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openList(page);
+    await page.goto(roomUrl(70));
+    const back = page.getByRole("link", { name: "戻る", exact: true });
+    await card(page, 71).locator(".room-card-link").click();
+    await expect(page).toHaveURL(roomUrl(71));
+    await expect(back).toHaveAttribute("href", roomPath(70));
+    await card(page, 72).getByRole("link", { name: "ルームを開く" }).click();
+    await expect(page).toHaveURL(roomUrl(72));
+    await expect(back).toHaveAttribute("href", roomPath(71));
+    await back.click();
+    await expect(page).toHaveURL(roomUrl(71));
+    await expect(back).toHaveAttribute("href", roomPath(70));
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(roomUrl(70));
+    await page.goForward();
+    await expect(page).toHaveURL(roomUrl(71));
+    await expect(back).toHaveAttribute("href", roomPath(70));
+    await page.goBack();
+    await expect(page).toHaveURL(roomUrl(70));
+});
