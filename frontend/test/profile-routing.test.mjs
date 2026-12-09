@@ -776,7 +776,7 @@ test("the owner can remove a private password and old grants no longer open the 
         assert.match(detail.body, /Private Fixture/);
         assert.doesNotMatch(detail.body, /data-room-password-gate/);
         await page.goto(origin + path);
-        await page.getByRole("button", { name: "オフライン", exact: true }).click();
+        await page.getByRole("main").getByRole("button", { name: "オフライン", exact: true }).click();
         const playDialog = page.getByRole("dialog", { name: "出題形式" });
         await expect(playDialog.locator('input[type="password"]')).toHaveCount(0);
         await playDialog.getByRole("button", { name: "続ける", exact: true }).click();
