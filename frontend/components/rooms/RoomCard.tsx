@@ -98,7 +98,6 @@ export default function RoomCard({
             data-room-list-card={room.id}
             className="room-card relative h-full w-full rounded-lg"
             onClickCapture={(event) => {
-                // Remember only normal navigation, not independent copy/save actions.
                 if (
                     event.button !== 0 ||
                     event.metaKey ||
@@ -194,7 +193,7 @@ export default function RoomCard({
                     </div>
                 </div>
 
-                <div className="mt-auto flex flex-wrap items-center justify-end *:pointer-events-auto">
+                <div className="mt-auto button-group items-center justify-end *:pointer-events-auto">
                     <Button
                         href={roomPath}
                         navigation="push"

@@ -99,7 +99,7 @@ export default function Dialog({
 
                         {children && (
                             <div
-                                className={`mt-4 flex items-center justify-end gap-4 ${alignment === "vertical" && "flex-col"}`}
+                                className={`mt-4 items-center justify-end ${alignment === "vertical" ? "button-group-col" : "button-group"}`}
                             >
                                 {children}
                             </div>

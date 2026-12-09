@@ -89,7 +89,7 @@ function SortableItem({
                 transform: CSS.Transform.toString(transform),
                 transition,
             }}
-            className="flex gap-4"
+            className="button-group"
         >
             <div
                 {...attributes}
@@ -151,9 +151,14 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     const [visibilitySelection, setVisibilitySelection] =
         useState<RoomVisibility>(initialRoom.visibility ?? "unlisted");
     const [confirmPassword, setConfirmPassword] = useState("");
-    const [hasPassword, setHasPassword] = useState(initialRoom.hasPassword === true);
-    const [passwordEnabled, setPasswordEnabled] = useState(initialRoom.hasPassword === true);
-    const canEditPassword = visibilitySelection === "private" && passwordEnabled;
+    const [hasPassword, setHasPassword] = useState(
+        initialRoom.hasPassword === true,
+    );
+    const [passwordEnabled, setPasswordEnabled] = useState(
+        initialRoom.hasPassword === true,
+    );
+    const canEditPassword =
+        visibilitySelection === "private" && passwordEnabled;
 
     const [isExported, setIsExported] = useState(false);
     const [exportError, setExportError] = useState("");
@@ -528,8 +533,8 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             return;
         }
 
-        const shouldKeepPassword = canEditPassword && hasPassword &&
-            !newPassword && !confirmPassword;
+        const shouldKeepPassword =
+            canEditPassword && hasPassword && !newPassword && !confirmPassword;
         if (canEditPassword && !shouldKeepPassword) {
             if (!newPassword.trim()) {
                 setVisibilityError("パスワードを入力してください。");
@@ -544,7 +549,9 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         const request: Room = {
             id: roomId,
             visibility: visibilitySelection,
-            ...(shouldKeepPassword ? {} : { password: canEditPassword ? newPassword : null }),
+            ...(shouldKeepPassword
+                ? {}
+                : { password: canEditPassword ? newPassword : null }),
         };
 
         setIsUpdatingVisibilitySettings(true);
@@ -904,7 +911,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         <Shell
             roomEditor
             inert={isApplyingLink}
-            className="flex flex-col px-4 gap-4"
+            className="px-4 button-group-col"
             size="large"
         >
             {(editorSyncError || saveError) && (
@@ -935,7 +942,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     </Button>
                 </div>
             )}
-            <div className="mb-8 flex w-full flex-col gap-4">
+            <div className="mb-8 w-full button-group-col">
                 <div className="flex w-full items-center">
                     <ShellBackButton
                         variant="text"
@@ -971,7 +978,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 一般
             </div>
 
-            <div className="flex min-w-0 flex-col gap-4">
+            <div className="min-w-0 button-group-col">
                 <Input
                     onChange={(e) => setRoomExplanation(e.target.value)}
                     label="説明"
@@ -1030,9 +1037,9 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 />
             </div>
 
-            <div className="flex gap-4 w-full">
+            <div className="button-group w-full">
                 <div className="w-full flex flex-col">
-                    <div className="flex flex-col gap-4">
+                    <div className="button-group-col">
                         <Input
                             onChange={(e) => setRoomLink(e.target.value)}
                             label="リンク"
@@ -1154,7 +1161,10 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         <Toggle
                             ariaLabel="パスワードを設定"
                             checked={canEditPassword}
-                            disabled={visibilitySelection !== "private" || isUpdatingVisibilitySettings}
+                            disabled={
+                                visibilitySelection !== "private" ||
+                                isUpdatingVisibilitySettings
+                            }
                             onChange={(enabled) => {
                                 setPasswordEnabled(enabled);
                                 setVisibilityError("");
@@ -1170,17 +1180,21 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         onChange={(e) => setNewPassword(e.target.value)}
                         label="パスワード"
                         type="password"
-                        disabled={!canEditPassword || isUpdatingVisibilitySettings}
+                        disabled={
+                            !canEditPassword || isUpdatingVisibilitySettings
+                        }
                     />
                     <Input
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         label="パスワードの確認"
                         type="password"
-                        disabled={!canEditPassword || isUpdatingVisibilitySettings}
+                        disabled={
+                            !canEditPassword || isUpdatingVisibilitySettings
+                        }
                     />
 
-                    <div className="flex gap-4 w-full">
+                    <div className="button-group w-full">
                         <Button
                             className="w-full"
                             onClick={() => setShowVisibilitySettings(false)}
@@ -1221,7 +1235,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         return (
                             <div
                                 key={format}
-                                className="flex w-full items-center justify-between gap-4 pl-3"
+                                className="w-full items-center justify-between button-group pl-3"
                             >
                                 <span data-cursor="text">{label}</span>
                                 <Toggle
@@ -1253,7 +1267,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     </Button>
                 </MorphDialog>
 
-                <div className="flex flex-col gap-4">
+                <div className="button-group-col">
                     <Button
                         onClick={() => handleExportWords()}
                         className=""
@@ -1312,7 +1326,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             </div>
 
             {items && (
-                <div className="w-full flex gap-4">
+                <div className="w-full button-group">
                     <Button
                         onClick={() => {
                             setShowImportInput(false);
@@ -1365,7 +1379,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         open={showImportDialog}
                         onClose={() => setShowImportDialog(false)}
                     >
-                        <div className="w-full px-2 flex flex-col items-start gap-4">
+                        <div className="w-full px-2 button-group-col items-start">
                             <div data-cursor="text">
                                 JSONは、問題文をキー、回答を値にした1つのオブジェクトで貼り付けてください:
                             </div>
@@ -1400,11 +1414,11 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 <div className="flex flex-col">
                     <Collapsible
                         open={showGenerationInput}
-                        className={`flex z-2 ${showGenerationInput ? "mb-4" : "scale-y-0 py-0 opacity-0 blur-md pointer-events-none"} flex-col rounded-3xl sm:-mx-4 bg-(--color-background) gap-4 origin-top ease-etb transition-all duration-(--duration-etb)`}
-                        childrenClassName="flex p-4 flex-col gap-4 items-center"
+                        className={`flex z-2 ${showGenerationInput ? "mb-4" : "scale-y-0 py-0 opacity-0 blur-md pointer-events-none"} rounded-3xl sm:-mx-4 bg-(--color-background) button-group-col origin-top ease-etb transition-all duration-(--duration-etb)`}
+                        childrenClassName="p-4 button-group-col items-center"
                     >
                         <form
-                            className="flex gap-4 w-full"
+                            className="button-group w-full"
                             onSubmit={async (event) => {
                                 event.preventDefault();
                                 if (
@@ -1482,7 +1496,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         )}
 
                         {generatedWords?.length !== 0 && (
-                            <div className="flex gap-4 w-full">
+                            <div className="button-group w-full">
                                 <Button
                                     onClick={() =>
                                         setShowGenerationInput(false)
@@ -1520,8 +1534,8 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     </Collapsible>
                     <Collapsible
                         open={showImportInput}
-                        className={`flex z-2 ${showImportInput ? "mb-4" : "scale-y-0 py-0 opacity-0 blur-md pointer-events-none"} flex-col rounded-3xl sm:-mx-4 bg-(--color-background) gap-4 origin-top ease-etb transition-all duration-(--duration-etb)`}
-                        childrenClassName="flex p-4 flex-col gap-4 items-center"
+                        className={`z-2 ${showImportInput ? "mb-4" : "scale-y-0 py-0 opacity-0 blur-md pointer-events-none"} rounded-3xl sm:-mx-4 bg-(--color-background) button-group-col origin-top ease-etb transition-all duration-(--duration-etb)`}
+                        childrenClassName="p-4 button-group-col items-center"
                     >
                         <div data-cursor="text" className="p-2">
                             単語は2列のCSV、または問題と回答のペアを並べたJSONで貼り付けてください。
@@ -1561,7 +1575,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         )}
                         <EditorError message={importError} />
                     </Collapsible>
-                    <div ref={itemListRef} className="flex flex-col gap-4">
+                    <div ref={itemListRef} className="button-group-col">
                         <DndContext
                             sensors={sensors}
                             modifiers={[restrictWordDrag]}
@@ -1574,9 +1588,9 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                             >
                                 {items.map((item, index) => (
                                     <SortableItem key={item.id} id={item.id}>
-                                        <div className="flex items-center gap-4 w-full">
+                                        <div className="items-center button-group w-full">
                                             <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(200px,1fr))] w-full">
-                                                <div className="flex flex-col gap-4">
+                                                <div className="button-group-col">
                                                     <Input
                                                         label="問題"
                                                         font="serif"
@@ -1611,7 +1625,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                                                         }
                                                     />
                                                 </div>
-                                                <div className="flex flex-col gap-4">
+                                                <div className="button-group-col">
                                                     <Input
                                                         label="回答"
                                                         font="serif"
