@@ -1,5 +1,27 @@
 @import "tailwindcss";
 
+@utility button-group {
+    display: flex;
+    flex-direction: row;
+    gap: --spacing(4);
+
+    & > [data-variant="text"] + [data-variant="text"] {
+        margin-inline-start: calc(--spacing(4) * -1);
+        margin-block-start: 0;
+    }
+}
+
+@utility button-group-col {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(4);
+
+    & > [data-variant="text"] + [data-variant="text"] {
+        margin-inline-start: 0;
+        margin-block-start: calc(--spacing(4) * -1);
+    }
+}
+
 @theme inline {
     --font-sans: var(--font-line-seed-jp), sans-serif;
     --font-mono: var(--jetbrains-mono), var(--font-line-seed-jp), monospace;

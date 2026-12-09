@@ -60,7 +60,7 @@ test("the answer-mode selector offers card even when no answer is typable", () =
     );
     assert.deepEqual(
         getAnswerModeOptions(items).map((option) => option.value),
-        ["selection", "input", "card"],
+        ["input", "selection", "card"],
     );
 });
 
@@ -76,7 +76,7 @@ test("typing uses only the first valid kana candidate, then the original answer"
     }
     const options = getAnswerModeOptions(items);
     assert.equal(normalizeAnswerMode("input", options), "input");
-    assert.equal(normalizeAnswerMode("auto", options), "selection");
+    assert.equal(normalizeAnswerMode("auto", options), "input");
     assert.equal(normalizeAnswerMode("input", getAnswerModeOptions(items, ["typing"])), "selection");
     assert.equal(normalizeAnswerMode("card", options), "card");
     assert.equal(toLearningAnswerMode("card"), "selection");

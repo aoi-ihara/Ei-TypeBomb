@@ -112,6 +112,7 @@ export default function Button({
             <div
                 className={`rounded-lg ${className}`}
                 data-cursor="button"
+                data-variant={variant}
                 data-cursor-shape={cursor}
             >
                 <Link
@@ -169,6 +170,7 @@ export default function Button({
         <div
             className={`rounded-lg ${className}`}
             data-cursor="button"
+            data-variant={variant}
             data-cursor-shape={cursor}
         >
             <button
