@@ -1,5 +1,26 @@
 @import "tailwindcss";
 
+@utility button-group {
+    gap: 0;
+
+    & > * + * {
+        margin-inline-start: --spacing(4);
+    }
+
+    & > [data-variant="text"] + [data-variant="text"] {
+        margin-inline-start: 0;
+    }
+
+    &:where(.flex-col) > * + * {
+        margin-inline-start: 0;
+        margin-block-start: --spacing(4);
+    }
+
+    &:where(.flex-col) > [data-variant="text"] + [data-variant="text"] {
+        margin-block-start: 0;
+    }
+}
+
 @theme inline {
     --font-sans: var(--font-line-seed-jp), sans-serif;
     --font-mono: var(--jetbrains-mono), var(--font-line-seed-jp), monospace;
