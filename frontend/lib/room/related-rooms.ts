@@ -13,6 +13,7 @@ import type { RoomTagScores } from "./search";
 
 const LIMIT = 4;
 const PAGE_SIZE = 500;
+const SCAN_TIMEOUT_MS = 5000;
 
 /** Call only after the room detail page has authorized the source room. */
 export async function getRelatedRooms(roomId: string): Promise<Room[]> {
@@ -47,26 +48,29 @@ export async function getRelatedRooms(roomId: string): Promise<Room[]> {
 async function rankRelatedRoomIds(roomId: string, query: RoomTagScores, weights: Record<string, number>): Promise<string[]> {
     const supabase = await createAdminClient();
     const matches: { id: string; score: number }[] = [];
+    const signal = AbortSignal.timeout(SCAN_TIMEOUT_MS);
     type Candidate = { id: string; tags: unknown };
     const fetchPage = async (cursor: string | null): Promise<Candidate[]> => {
         const page = supabase.from("rooms").select("id,tags")
             .eq("visibility", "public").neq("id", roomId).order("id").limit(PAGE_SIZE);
-        const result = await (cursor === null ? page : page.gt("id", cursor));
+        const result = await (cursor === null ? page : page.gt("id", cursor)).abortSignal(signal);
         if (result.error || !result.data) throw new Error("Failed to load related room candidates");
         return result.data;
     };
     let cursor: string | null = null;
     for (;;) {
+        signal.throwIfAborted();
         const rows = await fetchPage(cursor);
         for (const row of rows) {
             const candidate = roomTagScoresSchema.safeParse(row.tags);
             if (!candidate.success || !hasActiveTagScores(candidate.data)) continue;
             matches.push({ id: row.id, score: matchScore(query, candidate.data, weights) });
         }
+        matches.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+        matches.length = Math.min(matches.length, LIMIT);
         if (rows.length < PAGE_SIZE) break;
         cursor = rows[rows.length - 1].id;
     }
-    return matches.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-        .slice(0, LIMIT).map(({ id }) => id);
+    return matches.map(({ id }) => id);
 
 }
