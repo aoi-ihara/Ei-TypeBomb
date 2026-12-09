@@ -247,8 +247,13 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
         for (;;) {
             const page = supabase.from("rooms")
                 .select("id,tags,title,link,explanation").eq("visibility", "public").order("id").limit(pageSize);
-            const { data, error } = await (lastId === null ? page : page.gt("id", lastId));
+            // Explicit response type breaks the cursor's loop-carried inference cycle.
+            const { data, error }: {
+                data: { id: string; tags: unknown; title: string | null; link: string | null; explanation: string | null }[] | null;
+                error: unknown;
+            } = await (lastId === null ? page : page.gt("id", lastId));
             if (error) throw error;
+            if (!data) throw new Error("Missing public room search rows");
             for (const room of data) {
                 const scores = roomTagScoresSchema.safeParse(room.tags);
                 const keywordMatch = keywordScore(room);
