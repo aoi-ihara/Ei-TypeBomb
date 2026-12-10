@@ -16,7 +16,7 @@ supabase db query --read-only --output-format json --file "$fingerprint" \
 
 differences=$(jq -ers '
     def index_objects:
-        .rows | if type == "array" and length > 0 then INDEX(.object) else error("Missing schema inventory") end;
+        (if type == "array" then . else .rows end) | if type == "array" and length > 0 then INDEX(.object) else error("Missing schema inventory") end;
     (.[0] | index_objects) as $local | (.[1] | index_objects) as $remote |
     [($local + $remote | keys[]) as $name |
         if $local[$name] == null then "Unexpected in remote: \($name)"
