@@ -612,7 +612,7 @@ function TypingAttempt({
                     setInput([]);
                     setCurrentSelection(0);
                     onChangeInput("", true);
-                } else resetInput();
+                } else resetInput(next, pendingRoman);
             }
         }
     };
