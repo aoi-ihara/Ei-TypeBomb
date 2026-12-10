@@ -64,6 +64,8 @@ import {
     Volume2,
     Palette,
     Menu,
+    ScrollText,
+    FileCode,
 } from "lucide-react";
 
 const icons: Record<string, LucideIcon> = {
@@ -131,6 +133,8 @@ const icons: Record<string, LucideIcon> = {
     volume2: Volume2,
     palette: Palette,
     menu: Menu,
+    scrollText: ScrollText,
+    fileCode: FileCode,
 };
 
 export type IconName = keyof typeof icons;

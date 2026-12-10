@@ -86,3 +86,24 @@ test("account settings sections partition all existing settings without duplicat
     assert.match(source, /rows\[section\]\.map/);
     assert.match(source, /setSetting\(key, value\)/);
 });
+
+test("account information is a top-level sidebar page with official external links", () => {
+    const readRoute = (path: string) => readFileSync(
+        new URL("../app/(auth)/account/" + path, import.meta.url),
+        "utf8",
+    );
+    const layout = readRoute("layout.tsx");
+    assert.match(layout, /\{ label: "情報", iconName: "info", href: "\/account\/info" \}/);
+    assert.doesNotMatch(readRoute("settings/page.tsx"), /href="\/account\/(settings\/)?info"/);
+
+    const page = readRoute("info/page.tsx");
+    assert.ok(page.includes('<AccountPage title="情報">'));
+    for (const href of [
+        "https://github.com/aoi-ihara/Ei-TypeBomb",
+        "https://status.ei-typebomb.com",
+        "https://github.com/aoi-ihara/Ei-TypeBomb/releases",
+    ]) {
+        assert.ok(page.includes('href="' + href + '"'));
+    }
+    assert.doesNotMatch(page, /backLink=|navigation="push"/);
+});
