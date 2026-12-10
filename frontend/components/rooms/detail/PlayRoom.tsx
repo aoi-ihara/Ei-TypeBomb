@@ -56,12 +56,16 @@ export default function PlayRoom({
     const [showPasswordField, setShowPasswordField] = useState(false);
     const [roomPassword, setRoomPassword] = useState("");
     const [displayName, setDisplayName] = useState("");
-    const defaultAnswerMode = normalizeAnswerMode(undefined, availableAnswerModes);
+    const defaultAnswerMode = normalizeAnswerMode(
+        undefined,
+        availableAnswerModes,
+    );
     const cardOnly = availableAnswerModes.length === 1;
     const needsPassword = showPasswordField && !alreadyAuthorized;
     const [activeDialog, setActiveDialog] = useState<PlayMode | null>(null);
     const [joining, setJoining] = useState<PlayMode | null>(null);
-    const [pendingAnswerMode, setPendingAnswerMode] = useState<OfflineAnswerMode>(defaultAnswerMode);
+    const [pendingAnswerMode, setPendingAnswerMode] =
+        useState<OfflineAnswerMode>(defaultAnswerMode);
     const [turnstile, setTurnstile] = useState(false);
     const [turnstileMode, setTurnstileMode] = useState<PlayMode | null>(null);
     const [turnstileAnswerMode, setTurnstileAnswerMode] =
@@ -214,7 +218,9 @@ export default function PlayRoom({
                     if (needsDisplayName) {
                         try {
                             setDisplayName(
-                                (localStorage.getItem("display-name") ?? "").slice(0, 50),
+                                (
+                                    localStorage.getItem("display-name") ?? ""
+                                ).slice(0, 50),
                             );
                         } catch {
                             // The dialog remains usable when browser storage is unavailable.
@@ -247,10 +253,14 @@ export default function PlayRoom({
                               : "出題形式とパスワードを入力してください。"
                         : isOnline
                           ? "表示名を入力してください。"
-                          : "学習モードを選択するとプレイを開始します。"
+                          : "学習モードを選択してください。"
                 }
                 alignment="vertical"
-                size="middle"
+                size={
+                    (!showPasswordField || alreadyAuthorized) && !isOnline
+                        ? "small"
+                        : "middle"
+                }
                 open={isActive}
                 onClose={() => setActiveDialog(null)}
             >
@@ -292,30 +302,49 @@ export default function PlayRoom({
                                 onClick={() => handleContinue(mode, value)}
                                 className="w-full"
                                 variant="primary"
-                                disabled={joining !== null || turnstile || (needsPassword && !roomPassword)}
-                                loading={joining === mode && pendingAnswerMode === value}
+                                disabled={
+                                    joining !== null ||
+                                    turnstile ||
+                                    (needsPassword && !roomPassword)
+                                }
+                                loading={
+                                    joining === mode &&
+                                    pendingAnswerMode === value
+                                }
+                                iconName={
+                                    value === "input"
+                                        ? "keyboard"
+                                        : value === "selection"
+                                          ? "menu"
+                                          : "playingCardsFan"
+                                }
                             >
-                                {value === "input" ? "タイピング" : value === "selection" ? "選択問題" : "カード"}
+                                {value === "input"
+                                    ? "タイピング"
+                                    : value === "selection"
+                                      ? "選択問題"
+                                      : "カード"}
                             </Button>
                         ))}
                     </div>
                 ) : (
-                <Button
-                    onClick={() => handleContinue(mode)}
-                    className="w-full"
-                    variant="primary"
-                    disabled={
-                        joining !== null ||
-                        (needsDisplayName && !validDisplayName(displayName)) ||
-                        (showPasswordField &&
-                            !alreadyAuthorized &&
-                            !roomPassword)
-                    }
-                    loading={joining === mode}
-                    iconName="chevronRight"
-                >
-                    続ける
-                </Button>
+                    <Button
+                        onClick={() => handleContinue(mode)}
+                        className="w-full"
+                        variant="primary"
+                        disabled={
+                            joining !== null ||
+                            (needsDisplayName &&
+                                !validDisplayName(displayName)) ||
+                            (showPasswordField &&
+                                !alreadyAuthorized &&
+                                !roomPassword)
+                        }
+                        loading={joining === mode}
+                        iconName="chevronRight"
+                    >
+                        続ける
+                    </Button>
                 )}
             </MorphDialog>
         );
