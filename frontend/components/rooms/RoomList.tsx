@@ -91,8 +91,8 @@ function RoomListContent({
         () => returnSelection?.keyword ?? "",
     );
     const semanticSearch = usesSemanticRoomSearch(view);
-    const [rankedIds, setRankedIds] = useState<string[] | null>(null);
-    const [fallbackQuery, setFallbackQuery] = useState("");
+    const [rankedIds, setRankedIds] = useState<string[] | null>(() => returnSelection?.rankedIds ?? null);
+    const [fallbackQuery, setFallbackQuery] = useState(() => returnSelection?.fallbackQuery ?? "");
     const [searching, setSearching] = useState(false);
     const activeSearch = useRef<AbortController | null>(null);
     useEffect(() => () => activeSearch.current?.abort(), []);
@@ -288,6 +288,8 @@ function RoomListContent({
         navigation?.rememberSelection({
             roomId: room.id,
             keyword: deferredKeyword,
+            rankedIds,
+            fallbackQuery,
             scrollTop: window.scrollY,
         });
     };
@@ -328,6 +330,8 @@ function RoomListContent({
             startNavigationProgress();
             navigation?.rememberSelection({
                 keyword: deferredKeyword,
+                rankedIds,
+                fallbackQuery,
                 scrollTop: window.scrollY,
             });
             if (!navigation?.navigate(editor, "push")) router.push(editor);
@@ -382,6 +386,7 @@ function RoomListContent({
                             variant="primary"
                             loading={searching}
                             iconName="search"
+                            aria-label="セットを検索"
                             className="shrink-0"
                             padding="large"
                         />
@@ -394,6 +399,7 @@ function RoomListContent({
                         disabled={viewerLoading || viewerError}
                         padding="large"
                         iconName="plus"
+                        aria-label="セットを新規作成"
                         className="w-fit shrink-0"
                     >
                         {!semanticSearch && "新規作成"}
