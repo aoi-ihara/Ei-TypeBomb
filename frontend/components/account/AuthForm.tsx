@@ -148,7 +148,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     />
                 )}
                 {signup && (
-                    <div className="flex w-full flex-wrap items-center gap-x-2">
+                    <div className="flex items-center">
                         <Button
                             variant="text"
                             role="checkbox"
@@ -156,17 +156,11 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                             iconName={acceptedTerms ? "squareCheck" : "square"}
                             disabled={busy}
                             onClick={() => setAcceptedTerms(!acceptedTerms)}
-                        >
-                            利用規約に同意する（必須）
+                        />
+                        <Button href="/docs/law/terms-of-use" variant="text">
+                            利用規約
                         </Button>
-                        <a
-                            href="/docs/law/terms-of-use"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="underline"
-                        >
-                            利用規約を読む（別タブ）
-                        </a>
+                        に同意する
                     </div>
                 )}
                 {needsCaptcha &&
@@ -209,7 +203,11 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                             }[mode]
                         }
                         loading={busy}
-                        disabled={busy || (needsCaptcha && !token) || (signup && !acceptedTerms)}
+                        disabled={
+                            busy ||
+                            (needsCaptcha && !token) ||
+                            (signup && !acceptedTerms)
+                        }
                     >
                         {
                             {
