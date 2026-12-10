@@ -59,7 +59,7 @@ For `ETB_BASE_URL=https://ei-typebomb.com`:
 | `/api/oauth/connections`                        | User's active grants and disconnect controls |
 
 The issuer is the exact canonical ETB origin. The only allowed resource and JWT
-`aud` is `${ETB_BASE_URL}/api/mcp`; the scope is `etb:sets` (create, read, update
+`aud` is `${ETB_BASE_URL}/api/mcp`; the scope is `etb:rooms` (create, read, update
 only the user's own sets). Clients must request that resource and scope at
 authorization. Refresh may omit `resource` and reuse the original binding, but
 cannot change it. The former production-audience exception on beta is removed.

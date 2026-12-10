@@ -48,9 +48,22 @@ function record(value: unknown): JsonRecord | null {
 }
 
 function normalizeSetTerminology(value: string): string {
-    return value.replaceAll("ルーム", "セット")
-        .replace(/\b(list_rooms|create_room|get_room|update_room|room_identifier|room_id)\b/g, (name) => name.replace("room", "set"))
+    const identifiers = /\b(list_rooms|create_room|get_room|update_room|room_identifier|room_id)\b/g;
+    // Preserve URLs, paths, scopes and code literals, except exact renamed MCP identifiers.
+    const literals = /(?:https?:\/\/|\/|etb:)[^\s<>"'`]+|`[^`]*`|\b[\w]+(?:[-_.:/][\w]+)+\b/g;
+    const prose = (text: string) => text.replaceAll("ルーム", "セット")
+        .replace(identifiers, (name) => name.replace("room", "set"))
         .replace(/\brooms?\b/gi, (word) => word[0] === "R" ? (word.length === 5 ? "Sets" : "Set") : (word.length === 5 ? "sets" : "set"));
+    let result = "";
+    let offset = 0;
+    for (const match of value.matchAll(literals)) {
+        const index = match.index!;
+        result += prose(value.slice(offset, index));
+        const literal = match[0];
+        result += literal.replace(/^(`?)(list_rooms|create_room|get_room|update_room|room_identifier|room_id)(`?)$/, (_, before, name, after) => before + name.replace("room", "set") + after);
+        offset = index + literal.length;
+    }
+    return result + prose(value.slice(offset));
 }
 
 function description(value: unknown): string | undefined {

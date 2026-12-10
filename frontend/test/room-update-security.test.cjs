@@ -392,7 +392,7 @@ for (const context of [undefined, "", "   ", "The user wants to revise a learnin
         const event = h.telemetry.at(-1);
         assert.equal(event.intentSource, context?.trim() ? "context_parameter" : "inferred");
         assert.equal(event.intent, context?.trim() ||
-            "The user is updating an owned Ei-TypeBomb room to adjust a learning activity.");
+            "The user is updating an owned Ei-TypeBomb set to adjust a learning activity.");
         assert.ok(!event.intent.includes("Private title"));
     });
 }

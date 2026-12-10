@@ -120,11 +120,11 @@ export const validateTitle = (title?: string) => {
     const MAX_TITLE_LENGTH = 64;
 
     if (!title) {
-        return "ルーム名を入力してください。";
+        return "セット名を入力してください。";
     }
 
     if (title.length > MAX_TITLE_LENGTH) {
-        return "ルーム名は64文字以内で入力してください。";
+        return "セット名は64文字以内で入力してください。";
     }
 
     return null;
