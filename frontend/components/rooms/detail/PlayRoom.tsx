@@ -57,10 +57,9 @@ export default function PlayRoom({
     const [showPasswordField, setShowPasswordField] = useState(false);
     const [roomPassword, setRoomPassword] = useState("");
     const [displayName, setDisplayName] = useState("");
-    const [answerMode, setAnswerMode] =
-        useState<OfflineAnswerMode>(() =>
-            normalizeAnswerMode(undefined, availableAnswerModes),
-        );
+    const [answerMode, setAnswerMode] = useState<OfflineAnswerMode>(() =>
+        normalizeAnswerMode(undefined, availableAnswerModes),
+    );
 
     const effectiveAnswerMode = normalizeAnswerMode(
         answerMode,
@@ -225,20 +224,27 @@ export default function PlayRoom({
                     if (needsDisplayName) {
                         try {
                             setDisplayName(
-                                (localStorage.getItem("display-name") ?? "").slice(0, 50),
+                                (
+                                    localStorage.getItem("display-name") ?? ""
+                                ).slice(0, 50),
                             );
                         } catch {
                             // The dialog remains usable when browser storage is unavailable.
                         }
                     } else if (!isOnline) {
-                        setAnswerMode(normalizeAnswerMode(undefined, availableAnswerModes));
+                        setAnswerMode(
+                            normalizeAnswerMode(
+                                undefined,
+                                availableAnswerModes,
+                            ),
+                        );
                     }
                     setActiveDialog(mode);
                 }}
                 className="w-full"
                 variant="primary"
                 iconName={isOnline ? "users" : "user"}
-                disabled={roomLoading || itemCount === 0 || joining !== null}
+                disabled={roomLoading || itemCount === 0}
                 loading={joining === mode && !isActive}
             >
                 {isOnline ? "オンライン" : "オフライン"}
