@@ -103,7 +103,7 @@ function overlayProperties(
         Object.entries(base).map(([name, property]) => {
             if (!property) return [name, property];
             const legacyName = name.replace(/^set_/, "room_");
-            const replacement = toolProperties?.[name] ?? toolProperties?.[legacyName] ?? roomProperties[name];
+            const replacement = toolProperties?.[name] ?? toolProperties?.[legacyName] ?? roomProperties[name] ?? roomProperties[legacyName];
             const updated: SchemaProperty = {
                 ...property,
                 ...(replacement ? { description: replacement } : {}),

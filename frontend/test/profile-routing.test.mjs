@@ -420,7 +420,7 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
         await page.goto(origin + "/latest");
         const sidebar = page.locator("[data-sidebar-navigation]");
         await expectProfile(sidebar).toHaveCount(1);
-        const ownProfile = sidebar.getByRole("link", { name: "自分のルーム" });
+        const ownProfile = sidebar.getByRole("link", { name: "自分のセット" });
         await expectProfile(ownProfile).toHaveAttribute("href", "/@test_user.name");
         await expectProfile(sidebar.locator('a[href="/saved"]')).toBeVisible();
         const original = await sidebar.elementHandle();
@@ -454,10 +454,10 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
         await page.getByRole("link", { name: "戻る", exact: true }).click();
         await expectProfile(page).toHaveURL(origin + "/@test_user.name");
         await expectSameSidebar();
-        const search = page.getByRole("textbox", { name: "ルームを検索" });
+        const search = page.getByRole("textbox", { name: "セットを検索" });
         await expectProfile(page.getByText("Unlisted Fixture", { exact: true })).toBeVisible();
         const privateCard = page.locator(`[data-room-list-card="${privateRoom.id}"]`);
-        await expectProfile(privateCard.getByRole("link", { name: "ルームを編集" })).toBeVisible();
+        await expectProfile(privateCard.getByRole("link", { name: "セットを編集" })).toBeVisible();
         await search.fill("Private");
         await expectProfile(page.locator("[data-room-list-card]")).toHaveCount(1);
         const save = privateCard.getByRole("button", { name: "保存", exact: true });
@@ -472,7 +472,7 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
         await search.fill("Other User");
         const otherCard = page.locator(`[data-room-list-card="${rooms[5].id}"]`);
         await expectProfile(otherCard).toBeVisible();
-        await expectProfile(otherCard.getByRole("link", { name: "ルームを編集" })).toHaveCount(0);
+        await expectProfile(otherCard.getByRole("link", { name: "セットを編集" })).toHaveCount(0);
         await otherCard.getByRole("button", { name: "保存", exact: true }).click();
         await expectProfile.poll(() => bookmarks.get(owner)?.has(rooms[5].id)).toBe(true);
         await expectProfile(otherCard.getByRole("button", { name: "保存を解除" })).toBeVisible();
@@ -598,7 +598,7 @@ test("the author link morphs into the profile beside the live sidebar and return
         await get(profile, ownerCookie);
         await page.goto(origin + "/");
         const sidebar = page.getByRole("navigation", { name: "ページナビゲーション" });
-        const mine = sidebar.getByRole("link", { name: "自分のルーム" });
+        const mine = sidebar.getByRole("link", { name: "自分のセット" });
         await expect(mine).toHaveAttribute("href", profile);
         await page.locator(`.room-card-link[href="${roomPath}"]`).click();
         await expect(page).toHaveURL(origin + roomPath, { timeout: 15_000 });
@@ -1093,7 +1093,7 @@ test("room search falls back to keywords and logs its diagnostics to the console
         ];
         await page.route("**/api/room-search", (route) => replies.shift()(route));
         await page.goto(origin + "/latest");
-        const search = page.getByRole("textbox", { name: "ルームを検索" });
+        const search = page.getByRole("textbox", { name: "セットを検索" });
         const cards = page.locator("[data-room-list-card]");
         const submit = async (query) => {
             await search.fill(query);
@@ -1209,7 +1209,7 @@ test("profile edits persist for the owner and a username change replaces the URL
         const displayName = page.getByRole("textbox", { name: "表示名" });
         const bio = page.getByRole("textbox", { name: "自己紹介" });
         const apply = page.getByRole("button", { name: "変更を適応" });
-        const ownProfile = page.getByRole("link", { name: "自分のルーム" });
+        const ownProfile = page.getByRole("link", { name: "自分のセット" });
 
         await expect(username).toHaveValue("test_user.name");
         await expect(apply).toBeHidden();
