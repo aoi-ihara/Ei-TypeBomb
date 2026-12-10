@@ -78,6 +78,16 @@ function Sidebar({ items, children, actions, sticky = false, exactMatch = false 
                     </Button>
                 ))}
                 {actions}
+                <Button
+                    href="/feedback"
+                    variant="text"
+                    padding="small"
+                    alignment="left"
+                    iconName="comment"
+                    className="w-fit shrink-0 sm:w-full"
+                >
+                    フィードバック
+                </Button>
             </nav>
             <div className="min-w-0 w-full">{children}</div>
         </div>

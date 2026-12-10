@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
-import { chromium, expect } from "@playwright/test";
+import { chromium, devices, expect } from "@playwright/test";
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT } from "jose";
 
 const owner = "10000000-0000-4000-8000-000000000001";
@@ -406,6 +406,69 @@ test("rooms validate the owner and allow a slug that matches an existing subrout
     }
 });
 
+test("the sidebar opens a standalone feedback page", { timeout: 60_000 }, async () => {
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage({
+            viewport: { width: 320, height: 760 },
+            // PostHog filters events from the default HeadlessChrome user agent.
+            userAgent: devices["Desktop Chrome"].userAgent,
+        });
+        await page.route("**/ingest/**", (route) => route.fulfill({ json: {} }));
+        await page.goto(origin + "/latest");
+        await page.getByRole("navigation", { name: "ページナビゲーション" })
+            .getByRole("link", { name: "フィードバック" }).click();
+        await expect(page).toHaveURL(origin + "/feedback");
+        await expect(page.getByRole("heading", { name: "フィードバック" })).toBeVisible();
+        await expect(page.locator("[data-sidebar-navigation]")).toHaveCount(0);
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+
+        const feedback = page.getByRole("textbox", { name: "フィードバック" });
+        const submit = page.getByRole("button", { name: "送信", exact: true });
+        await expect(submit).toBeDisabled();
+        await feedback.fill("   ");
+        await expect(submit).toBeDisabled();
+        const draft = "  テスト用のフィードバック  ";
+        await feedback.fill(draft);
+        await submit.click();
+
+        const error = page.getByRole("alert").filter({ hasText: "もう一度お試しください" });
+        await expect(error).toBeVisible();
+        await expect(feedback).toHaveValue(draft);
+        await expect(submit).toBeEnabled();
+        await expect(page.getByRole("status")).toHaveCount(0);
+
+        if (production) {
+            // The SDK also checks client hints and the automation flag for bot detection.
+            await page.evaluate(() => {
+                Object.defineProperties(navigator, {
+                    userAgentData: { value: { brands: [{ brand: "Chromium" }] } },
+                    webdriver: { value: false },
+                });
+            });
+            await submit.click();
+            await expect(page.getByRole("status")).toHaveText(
+                "フィードバックの送信をこのブラウザで受け付けました。ありがとうございます。",
+            );
+            await expect(feedback).toHaveCount(0);
+            await page.getByRole("link", { name: "ホームに戻る" }).click();
+            await expect(page).toHaveURL(origin + "/");
+        } else {
+            await submit.click();
+            await expect(error).toBeVisible();
+            await expect(feedback).toHaveValue(draft);
+            await expect(page.getByRole("status")).toHaveCount(0);
+        }
+
+        await page.goto(origin + "/feedback");
+        await expect(feedback).toHaveValue("");
+        await page.getByRole("link", { name: "キャンセル" }).click();
+        await expect(page).toHaveURL(origin + "/");
+    } finally {
+        await browser.close();
+    }
+});
+
 test("signed-in profile navigation, search, edit and bookmarks follow room ownership", { timeout: 90_000 }, async () => {
     const expectProfile = expect.configure({ timeout: 15_000 });
     const browser = await chromium.launch();
@@ -425,10 +488,9 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
         await expectProfile(sidebar.locator('a[href="/saved"]')).toBeVisible();
         const original = await sidebar.elementHandle();
         if (!original) throw new Error("Missing sidebar");
-        const offset = await sidebar.evaluate((element) => {
-            element.scrollLeft = element.scrollWidth - element.clientWidth;
-            return element.scrollLeft;
-        });
+        // Keep both navigation targets in view so clicking them does not scroll the sidebar.
+        await ownProfile.evaluate((element) => element.scrollIntoView({ block: "nearest", inline: "start" }));
+        const offset = await sidebar.evaluate((element) => element.scrollLeft);
         expectProfile(offset).toBeGreaterThan(0);
         const expectSameSidebar = async () => {
             expectProfile(await original.evaluate(element =>

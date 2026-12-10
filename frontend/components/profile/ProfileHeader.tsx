@@ -101,7 +101,9 @@ function ProfileForm({
             setError(await updateProfile(ownerId, profile.username, changes));
         } catch (error) {
             unstable_rethrow(error);
-            setError("プロフィールを保存できませんでした。もう一度お試しください。");
+            setError(
+                "プロフィールを保存できませんでした。もう一度お試しください。",
+            );
         }
         return null;
     }, null);

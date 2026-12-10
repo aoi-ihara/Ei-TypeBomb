@@ -509,10 +509,13 @@ test("mobile browse navigation keeps the same sidebar DOM and horizontal offset"
     await expect(saved).toBeVisible();
     const original = await sidebar.elementHandle();
     if (!original) throw new Error("Missing sidebar");
-    const offset = await sidebar.evaluate(element => {
-        element.scrollLeft = element.scrollWidth - element.clientWidth;
-        return element.scrollLeft;
-    });
+    // Keep both click targets in view so Playwright does not adjust the sidebar's scroll.
+    const offset = await mine.evaluate((link, navigation) => {
+        navigation.scrollLeft += link.getBoundingClientRect().left - navigation.getBoundingClientRect().left - 8;
+        return navigation.scrollLeft;
+    }, original);
+    await expect(mine).toBeInViewport({ ratio: 1 });
+    await expect(saved).toBeInViewport({ ratio: 1 });
     expect(offset).toBeGreaterThan(0);
 
     const expectSidebar = async (href: string) => {
