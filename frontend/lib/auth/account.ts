@@ -15,6 +15,7 @@ export async function submitAccountForm(
     email: string,
     password: string,
     captchaToken: string,
+    acceptedTerms = false,
 ): Promise<string | null> {
     if (
         ![
@@ -40,6 +41,9 @@ export async function submitAccountForm(
     }
     if ((publicOperation || mode === "password-link") && !captchaToken)
         return "ロボットではないことを確認してください。";
+
+    if (mode === "sign-up" && acceptedTerms !== true)
+        return "利用規約への同意が必要です。";
 
     const client = await createClient();
     let targetEmail = needsEmail ? email.trim() : "";

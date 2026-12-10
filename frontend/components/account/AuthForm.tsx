@@ -19,6 +19,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     const [password, setPassword] = useState("");
     const [confirmation, setConfirmation] = useState("");
     const [passwordUpdated, setPasswordUpdated] = useState(false);
+    const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [token, setToken] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
@@ -40,7 +41,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                 className="w-full button-group-col items-center"
                 onSubmit={async (event) => {
                     event.preventDefault();
-                    if (lock.current) return;
+                    if (lock.current || (signup && !acceptedTerms)) return;
                     setError("");
                     setMessage("");
                     if (
@@ -63,6 +64,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                             email,
                             password,
                             token,
+                            acceptedTerms,
                         );
                         if (result) setError(result);
                         else if (mode === "sign-in")
@@ -145,6 +147,23 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                         onChange={(e) => setConfirmation(e.target.value)}
                     />
                 )}
+                {signup && (
+                    <div className="flex items-center">
+                        <Button
+                            variant="text"
+                            role="checkbox"
+                            aria-checked={acceptedTerms}
+                            iconName={acceptedTerms ? "squareCheck" : "square"}
+                            disabled={busy}
+                            aria-label="利用規約に同意する（必須）"
+                            onClick={() => setAcceptedTerms(!acceptedTerms)}
+                        />
+                        <Button href="/docs/law/terms-of-use" variant="text">
+                            利用規約
+                        </Button>
+                        <div data-cursor="text">に同意する</div>
+                    </div>
+                )}
                 {needsCaptcha &&
                     (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? (
                         <Turnstile
@@ -185,7 +204,11 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                             }[mode]
                         }
                         loading={busy}
-                        disabled={busy || (needsCaptcha && !token)}
+                        disabled={
+                            busy ||
+                            (needsCaptcha && !token) ||
+                            (signup && !acceptedTerms)
+                        }
                     >
                         {
                             {

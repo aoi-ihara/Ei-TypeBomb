@@ -14,6 +14,8 @@ type ButtonVariant = "default" | "primary" | "text" | "danger";
 
 type ButtonProps = Pick<
     React.ButtonHTMLAttributes<HTMLButtonElement>,
+    | "role"
+    | "aria-checked"
     | "aria-haspopup"
     | "aria-expanded"
     | "aria-controls"
@@ -100,7 +102,7 @@ export default function Button({
         variant === "text" && padding === "xsmall"
             ? `gap-1 py-0.5 ${iconName && !loading ? "pl-0.5" : "pl-1.5"} ${children ? "pr-1.5" : "pr-0.5"}`
             : padding === "small"
-              ? `rounded-lg ${iconName && !loading ? "pl-1.5" : "pl-2"} ${children ? "pr-2" : "pr-1.5"} py-1.5 gap-1`
+              ? `rounded-lg ${iconName && !loading ? "pl-1.5" : "pl-2.5"} ${children ? "pr-2.5" : "pr-1.5"} py-1.5 gap-1`
               : padding === "middle"
                 ? `rounded-lg ${iconName && !loading ? "pl-3" : "pl-4"} ${children ? "pr-4" : "pr-3"} py-3 gap-2`
                 : `rounded-lg ${iconName && !loading ? "pl-4.5" : "pl-5"} ${children ? "pr-5" : "pr-4.5"} py-4.5 gap-2`;
@@ -137,7 +139,7 @@ export default function Button({
                     }}
                     {...ariaProps}
                     type={type}
-                    className={`${baseStyles} ${currentVariantStyle} ${paddingStyle} ${fontStyle} ${disabled && "opacity-50 pointer-events-none"} ${alignment === "left" ? "justify-start" : "justify-center"}`}
+                    className={`${baseStyles} ${currentVariantStyle} ${paddingStyle} ${fontStyle} ${disabled && "opacity-50 pointer-events-none"} ${alignment === "left" ? "justify-start" : "justify-center"} no-underline`}
                 >
                     {iconName && (!loading || !children) && (
                         <Icon
