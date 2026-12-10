@@ -69,6 +69,12 @@ test("offline play fills its room grid column before and after opening the menu"
     await page.keyboard.press("Shift+Enter");
     await expect(offline).toBeFocused();
     await expectEqualSize();
+    const roomUrl = page.url();
+    await offline.click();
+    await expect(page.getByRole("menuitem", { name: "タイピング" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(offline).toBeFocused();
+    await expect(page).toHaveURL(roomUrl);
     await page.setViewportSize({ width: 390, height: 760 });
     await expectEqualSize();
 });
