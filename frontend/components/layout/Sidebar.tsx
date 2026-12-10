@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { memo, useSyncExternalStore, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
 import type { IconName } from "@/components/ui/Icon";
+import FeedbackButton from "@/components/layout/FeedbackButton";
 
 export type SidebarItem = {
     label: string;
@@ -78,6 +79,7 @@ function Sidebar({ items, children, actions, sticky = false, exactMatch = false 
                     </Button>
                 ))}
                 {actions}
+                <FeedbackButton />
             </nav>
             <div className="min-w-0 w-full">{children}</div>
         </div>
