@@ -23,7 +23,7 @@ import {
 import type { GameState, Room } from "../../shared/types";
 import type { Env, Session } from "./types";
 import { loadRoom } from "./lib/database";
-import { verifyRoomToken, verifyClientSessionToken } from "./lib/auth";
+import { requireRoomAccess, verifySignedRoomToken, verifyClientSessionToken } from "./lib/auth";
 import { encodeWireMessage, parseWireMessage } from "./lib/wire";
 
 import { clusterConfig } from "../../shared/distributed/control";
@@ -40,8 +40,12 @@ export class RoomDO extends DurableObject<Env> {
     private distributed?: DistributedRoom;
     private control?: WorkerControl;
     private pendingLeaves: Record<string, number> = {};
-    private queue: Promise<void> = Promise.resolve();
-    private readonly pendingAuth = new WeakSet<WebSocket>();
+    private queue: Promise<void> | null = null;
+    private readonly pendingAuth = new Set<WebSocket>();
+    private authAttempt = 0;
+    // Only in-flight attempts can complete out of order. No fence needs to
+    // survive when they have all finished or when the isolate is replaced.
+    private readonly boundAuthAttempts = new Map<string, number>();
     private readonly accept = createKeyedRateLimit(
         (key) => eventRateLimit(key.slice(key.indexOf("|") + 1)),
         Date.now,
@@ -244,24 +248,19 @@ export class RoomDO extends DurableObject<Env> {
         });
     }
 
-    private enqueueResponse(task: () => Promise<Response>): Promise<Response> {
-        const next = this.queue.then(task);
-        this.queue = next.then(
-            () => {},
-            () => {},
-        );
-        return next;
-    }
     private enqueue(task: () => Promise<void>): Promise<void> {
-        const next = this.queue.then(task);
-        this.queue = next.catch((error) => {
+        const next = (this.queue ?? Promise.resolve()).then(task);
+        const tail = next.catch((error) => {
             if (!(error instanceof ClientError))
                 this.ctx.waitUntil(reportWorkerIncident(this.env, "room_task", error));
             console.error(
                 "Worker room task failed",
                 error instanceof Error ? error.name : "Unknown",
             );
+        }).finally(() => {
+            if (this.queue === tail) this.queue = null;
         });
+        this.queue = tail;
         return next;
     }
 
@@ -454,17 +453,31 @@ export class RoomDO extends DurableObject<Env> {
         if (!session || ws.readyState !== WebSocket.OPEN || this.pendingAuth.has(ws)) return;
         if (!this.accept(`${session.id}|auth:response`)) return;
         this.pendingAuth.add(ws);
+        const attempt = ++this.authAttempt;
         try {
             const response = validateAuthPayload(data);
+            const roomId = await verifySignedRoomToken(response.jwtToken, this.env);
+            if (session.targetRoomId !== roomId)
+                throw new ClientError("認証されたセットが接続先と一致しません。");
+            if (this.control && !response.sessionToken)
+                throw new ClientError("署名付きセッションが必要です。");
+            const stableId = response.sessionToken
+                ? await verifyClientSessionToken(response.sessionToken, roomId, this.env)
+                : session.id;
             // Check database access outside the mutation queue so a slow lookup
             // cannot delay other sockets' heartbeats and game commands.
-            const roomId = await verifyRoomToken(response.jwtToken, this.env);
+            await requireRoomAccess(roomId, response.jwtToken, this.env);
+            const queuedBehindWork = this.queue !== null;
             await this.enqueue(async () => {
                 const current = this.session(ws);
                 if (!current || ws.readyState !== WebSocket.OPEN ||
                     current.connectionId !== session.connectionId) return;
                 try {
-                    await this.bindAuthorizedSession(ws, current, roomId, response);
+                    if ((this.boundAuthAttempts.get(stableId) ?? 0) > attempt)
+                        throw new ClientError("新しい接続で認証済みです。");
+                    await this.bindAuthorizedSession(
+                        ws, current, roomId, stableId, response, attempt, queuedBehindWork,
+                    );
                 } catch (error) {
                     this.sendEventError(ws, current, "auth:response", error);
                 }
@@ -473,6 +486,7 @@ export class RoomDO extends DurableObject<Env> {
             this.sendEventError(ws, session, "auth:response", error);
         } finally {
             this.pendingAuth.delete(ws);
+            if (!this.pendingAuth.size) this.boundAuthAttempts.clear();
         }
     }
 
@@ -480,7 +494,10 @@ export class RoomDO extends DurableObject<Env> {
         ws: WebSocket,
         session: Session,
         authenticatedRoomId: string,
+        stableId: string,
         response: ReturnType<typeof validateAuthPayload>,
+        attempt: number,
+        queuedBehindWork: boolean,
     ): Promise<void> {
         // A valid token must authorize exactly the URL-selected room.
         const previousRoomId = this.game?.room.id;
@@ -492,20 +509,12 @@ export class RoomDO extends DurableObject<Env> {
                 "認証されたセットが接続先と一致しません。",
             );
         }
-        const stableId = response.sessionToken
-            ? await verifyClientSessionToken(
-                  response.sessionToken,
-                  authenticatedRoomId,
-                  this.env,
-              )
-            : session.id;
         if (session.roomId && session.id !== stableId)
             throw new ClientError(
                 "接続済みセッションの認証情報は変更できません。",
             );
-        if (this.control) {
-            if (!response.sessionToken)
-                throw new ClientError("署名付きセッションが必要です。");
+        const needsRoom = !this.game || (this.control && !this.distributed);
+        if (this.control && !this.distributed) {
             await this.ensureDistributed(
                 authenticatedRoomId,
                 response.jwtToken,
@@ -524,10 +533,16 @@ export class RoomDO extends DurableObject<Env> {
             this.game = { room, revision: 0 };
             await this.ctx.storage.put("state", this.game);
         }
+        // A result that waited behind a mutation or room initialization may
+        // predate a privacy change. Recheck before attaching the socket.
+        if (queuedBehindWork || needsRoom)
+            await requireRoomAccess(authenticatedRoomId, response.jwtToken, this.env);
+        if (ws.readyState !== WebSocket.OPEN) return;
         session.id = stableId;
         session.roomId = authenticatedRoomId;
         session.displayName = response.displayName;
         ws.serializeAttachment(session);
+        this.boundAuthAttempts.set(stableId, attempt);
         for (const other of this.ctx.getWebSockets()) {
             if (other === ws) continue;
             const previous = this.session(other);

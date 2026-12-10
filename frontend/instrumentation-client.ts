@@ -1,4 +1,5 @@
 import posthog from "posthog-js";
+import { sanitizePageview } from "./lib/analytics/pageview";
 
 const projectToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
 const token = projectToken || process.env.NEXT_PUBLIC_POSTHOG_KEY;
@@ -15,6 +16,7 @@ if (token && process.env.NODE_ENV === "production") {
         ui_host: "https://us.posthog.com",
         defaults: "2026-01-30",
         capture_pageview: "history_change",
+        before_send: sanitizePageview,
         capture_pageleave: false,
         autocapture: false,
         disable_session_recording: true,

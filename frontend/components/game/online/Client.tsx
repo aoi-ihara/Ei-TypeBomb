@@ -1,6 +1,7 @@
 "use client";
 
 import { answerModeFromFormat, getRecognitionChoiceCount, getTypingAnswer, toLearningAnswerMode } from "@/lib/answer-mode";
+import { isValidDisplayName } from "../../../../backend/shared/displayName";
 import {
     getOnlineStudyFormat,
     onlineChoiceOptions,
@@ -115,7 +116,9 @@ export default function Clinet({
             return "";
         }
     });
-    const displayName = accountDisplayName ?? guestDisplayName;
+    const displayName = isValidDisplayName(accountDisplayName) && accountDisplayName
+        ? accountDisplayName
+        : isValidDisplayName(guestDisplayName) ? guestDisplayName : "";
     const [bombStatus, setBombStatus] = useState<number | null>(0);
 
     const socketRef = useRef<ReturnType<typeof io> | null>(null);

@@ -29,8 +29,8 @@ async function until(predicate, label, timeout = 6000) {
 }
 
 // These use production handlers, actual JWT verification and real transports.
-// A test-only Worker subclass exposes stored state and replays a close callback;
-// it does not replace the session/game implementation or add production routes.
+// A test-only Worker subclass exposes stored state, replays a close callback
+// and holds the mutation queue so authorization timing is deterministic.
 for (const transport of ["node", "worker"])
     test(
         `standalone ${transport}: session replacement, reconnect grace, explicit exit and final room deletion`,
@@ -50,6 +50,7 @@ for (const transport of ["node", "worker"])
             };
             let roomAccessRevoked = false;
             let releaseRoomAccess;
+            let holdNextRoomAccess = false;
             const broker = createServer((req, res) => {
                 if (!req.url.startsWith("/rest/v1/playable_rooms")) {
                     res.writeHead(500).end();
@@ -61,6 +62,9 @@ for (const transport of ["node", "worker"])
                 res.setHeader("Content-Type", "application/json");
                 if (roomAccessRevoked) {
                     releaseRoomAccess = () => res.end("[]");
+                } else if (holdNextRoomAccess) {
+                    holdNextRoomAccess = false;
+                    releaseRoomAccess = () => res.end(JSON.stringify([{ ...row, id: id ?? roomId }]));
                 } else {
                     res.end(JSON.stringify([{ ...row, id: id ?? roomId }]));
                 }
@@ -167,9 +171,23 @@ for (const transport of ["node", "worker"])
                 export {ClusterDO, ReplicaDO};
                 export class GameRoom extends ProductionGameRoom {
                     lastClosed;
+                    releaseQueue;
+                    heldQueue;
                     async webSocketClose(ws) { this.lastClosed = ws; await super.webSocketClose(ws); }
                     async fetch(request) {
                         const path = new URL(request.url).pathname;
+                        if (path === '/test/hold-queue') {
+                            const gate = new Promise((resolve) => { this.releaseQueue = resolve; });
+                            this.enqueue(() => gate);
+                            this.heldQueue = this.queue;
+                            return new Response(null, { status: 204 });
+                        }
+                        if (path === '/test/auth-queued')
+                            return Response.json(this.queue !== this.heldQueue);
+                        if (path === '/test/release-queue') {
+                            this.releaseQueue();
+                            return new Response(null, { status: 204 });
+                        }
                         if (path === '/test/repeat-close' && this.lastClosed)
                             await super.webSocketClose(this.lastClosed);
                         if (path.startsWith('/test/')) return Response.json({
@@ -217,6 +235,7 @@ for (const transport of ["node", "worker"])
                 const client = {
                     room: undefined,
                     errors: [],
+                    expectDenied,
                     events,
                     closed: false,
                     id: undefined,
@@ -265,7 +284,7 @@ for (const transport of ["node", "worker"])
                     socket.on("close", () => (client.closed = true));
                 }
                 if (expectDenied) {
-                    await until(() => client.errors.length > 0, "revoked room authorization denied");
+                    await until(() => client.errors.length > 0, "authentication refused");
                     return client;
                 }
                 await until(
@@ -276,9 +295,47 @@ for (const transport of ["node", "worker"])
                 return client;
             }
             try {
-                const a = await connect(0),
-                    b = await connect(1),
-                    spectator = await connect(2);
+                const a = await connect(0), b = await connect(1);
+                let spectator = await connect(2);
+                if (transport === "worker") {
+                    holdNextRoomAccess = true;
+                    const older = connect(2, true);
+                    await until(() => releaseRoomAccess, "older access check is pending");
+                    try {
+                        spectator = await connect(2);
+                    } finally {
+                        releaseRoomAccess();
+                        releaseRoomAccess = undefined;
+                    }
+                    const superseded = await older;
+                    assert.equal(superseded.id, undefined);
+                    assert.equal(superseded.room, undefined);
+                    assert.equal(spectator.closed, false);
+                    superseded.close();
+
+                    const namespace = await mf.getDurableObjectNamespace("ROOMS");
+                    const stub = namespace.get(namespace.idFromName(roomId));
+                    await stub.fetch("http://room/test/hold-queue");
+                    const queued = connect(2, true);
+                    try {
+                        await until(
+                            async () => (await stub.fetch("http://room/test/auth-queued")).json(),
+                            "admission is waiting behind a room mutation",
+                        );
+                        roomAccessRevoked = true;
+                    } finally {
+                        await stub.fetch("http://room/test/release-queue");
+                    }
+                    await until(() => releaseRoomAccess, "queued admission checks current access");
+                    releaseRoomAccess();
+                    releaseRoomAccess = undefined;
+                    const revoked = await queued;
+                    assert.equal(revoked.id, undefined);
+                    assert.equal(revoked.room, undefined);
+                    assert.equal(spectator.closed, false);
+                    revoked.close();
+                    roomAccessRevoked = false;
+                }
                 a.send("room:join");
                 b.send("room:join");
                 a.send("room:join");
@@ -461,7 +518,7 @@ for (const transport of ["node", "worker"])
                     "reopened room has a fresh runtime",
                 );
                 for (const client of clients) {
-                    if (client !== denied) assert.deepEqual(client.errors, []);
+                    assert.equal(client.errors.length, client.expectDenied ? 1 : 0);
                 }
             } catch (error) {
                 t.diagnostic(output);

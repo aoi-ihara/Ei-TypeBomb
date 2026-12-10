@@ -22,6 +22,10 @@ function load(file, dependencies, globals = {}) {
 }
 
 const studyFormats = require("../../backend/shared/study-formats.ts");
+const validators = load("lib/auth/validator.ts", {
+    "../room/item-limits.mjs": require("../lib/room/item-limits.mjs"),
+    "../../../backend/shared/displayName": require("../../backend/shared/displayName.ts"),
+});
 const roomColumns = load("../backend/shared/room.ts", { "./study-formats": studyFormats });
 const keywordSearch = load("lib/room/keyword-search.ts", {}, { Intl });
 const examSearch = load("lib/room/exam-search.ts", { "./keyword-search": keywordSearch });
@@ -81,9 +85,6 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
     const prepared = load("lib/room/prepare-update.ts", {
         "../../../backend/shared/room": roomColumns,
         "./readings": { prepareItemReadings: async (items) => items },
-    });
-    const validators = load("lib/auth/validator.ts", {
-        "../room/item-limits.mjs": require("../lib/room/item-limits.mjs"),
     });
     const partial = load("lib/room/partial-update.ts", {
         "./item-limits.mjs": require("../lib/room/item-limits.mjs"),
@@ -418,9 +419,7 @@ test("MCP fallback covers each tool without copying arguments", async () => {
 });
 
 test("room link validation matches the database format and preserves reserved paths", async () => {
-    const { validateLink, ROOM_LINK_PATTERN } = load("lib/auth/validator.ts", {
-        "../room/item-limits.mjs": require("../lib/room/item-limits.mjs"),
-    });
+    const { validateLink, ROOM_LINK_PATTERN } = validators;
     assert.equal(ROOM_LINK_PATTERN, "^[a-z0-9][a-z0-9_.-]{1,62}[a-z0-9]$");
     const valid = ["a_b", "a..b", "a.-_b", "a-b", "123", "a".repeat(64),
         "12345678-1234-4234-8234-123456789abc"];
