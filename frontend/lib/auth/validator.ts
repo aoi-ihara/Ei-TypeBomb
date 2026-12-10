@@ -1,4 +1,5 @@
 import { promptLengthError, answerLengthError } from "../room/item-limits.mjs";
+import { isValidDisplayName, MAX_DISPLAY_NAME_LENGTH } from "../../../backend/shared/displayName";
 import type { Item } from "@/type";
 
 export const validateEmail = (email?: string) => {
@@ -142,7 +143,9 @@ export const validateUsername = (username?: string) => {
 
 export const validateDisplayName = (displayName?: string) => {
     if (typeof displayName !== "string" || !displayName.trim()) return "表示名を入力してください。";
-    if (Array.from(displayName.trim()).length > 50) return "表示名は50文字以内で入力してください。";
+    const name = displayName.trim();
+    if (name.length > MAX_DISPLAY_NAME_LENGTH) return "表示名は50文字以内で入力してください（絵文字など一部の文字は2文字分です）。";
+    if (!isValidDisplayName(name)) return "表示名に使用できない制御文字や書式文字が含まれています。";
     return null;
 };
 
