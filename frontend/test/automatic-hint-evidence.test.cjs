@@ -190,12 +190,9 @@ function attempt(
         Object.assign(globals, { input: cells, currentSelection: cursor });
         globals.currentSelectionRef.current = cursor;
     };
-    globals.resetInput = () => {
-        globals.attemptCountRef.current++;
+    globals.resetInput = (...args) => {
         resets.push(true);
-        globals.setInput(Array(answer.length).fill(""));
-        cursor = 0;
-        globals.currentSelectionRef.current = 0;
+        callback("resetInput", globals)(...args);
     };
     const commit = (text, position = cursor) => {
         render();
@@ -567,4 +564,22 @@ test("success, repeated progress and the next game do not create duplicate unfin
             .endReason,
         "room_left",
     );
+});
+
+test("a completed wrong bulk answer counts as a failed attempt", () => {
+    const a = attempt("cat");
+    a.commit("car");
+    assert.equal(a.globals.attemptCountRef.current, 2);
+    a.commit("cat");
+    assert.equal(a.observations[0].attemptCount, 2);
+    assert.equal(a.observations[0].firstAttemptCorrect, false);
+});
+
+test("a correct final cell entered before the other cells is not a failed attempt", () => {
+    const a = attempt("cat");
+    a.commit("t", 2);
+    assert.equal(a.globals.attemptCountRef.current, 1);
+    a.commit("cat");
+    assert.equal(a.observations[0].attemptCount, 1);
+    assert.equal(a.observations[0].firstAttemptCorrect, true);
 });
