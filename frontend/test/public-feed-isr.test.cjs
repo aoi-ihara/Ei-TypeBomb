@@ -553,3 +553,46 @@ test("save action respects database authorization and permits unsaving a set tha
         if (user && !allowed) assert.equal(result.error, "このセットは保存できません。");
     }
 });
+
+test("pending set creation only navigates from the original list visit", async () => {
+    const source = readFileSync(path.join(__dirname, "../components/rooms/RoomList.tsx"), "utf8");
+    const ast = ts.createSourceFile("RoomList.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    let handler;
+    function visit(node) {
+        if (ts.isVariableDeclaration(node) && node.name.getText(ast) === "addRoom")
+            handler = node.initializer.getText(ast);
+        ts.forEachChild(node, visit);
+    }
+    visit(ast);
+    assert.ok(handler);
+
+    for (const scenario of ["same", "different path", "unmounted", "new visit"]) {
+        let finish;
+        const pending = new Promise(resolve => { finish = resolve; });
+        const calls = [];
+        const listVisit = { current: Symbol() };
+        const location = { pathname: "/" };
+        const searchSelectionRef = { current: { keyword: "old", rankedIds: ["old"], fallbackQuery: "" } };
+        const addRoom = vm.runInNewContext(handler, {
+            creating: false, viewerLoading: false, viewerError: false, currentUser: {},
+            listVisit, searchSelectionRef, window: { location, scrollY: 42 },
+            createNewRoom: () => pending, setCreating() {}, setCreateError() {},
+            startNavigationProgress: () => calls.push("progress"),
+            navigation: {
+                rememberSelection: selection => calls.push(JSON.parse(JSON.stringify(selection))),
+                navigate: editor => { calls.push(editor); return true; },
+            },
+            router: { push: editor => calls.push(editor) },
+        });
+        const completion = addRoom();
+        searchSelectionRef.current = { keyword: "new", rankedIds: ["new"], fallbackQuery: "" };
+        if (scenario === "different path") location.pathname = "/latest";
+        if (scenario === "unmounted") listVisit.current = null;
+        if (scenario === "new visit") listVisit.current = Symbol();
+        finish("/@user/new/edit");
+        await completion;
+        assert.deepEqual(calls, scenario === "same"
+            ? ["progress", { keyword: "new", rankedIds: ["new"], fallbackQuery: "", scrollTop: 42 }, "/@user/new/edit"]
+            : [], scenario);
+    }
+});
