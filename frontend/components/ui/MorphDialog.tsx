@@ -106,7 +106,7 @@ export default function MorphDialog({
                         if (!disposed)
                             element
                                 .querySelector<HTMLElement>(
-                                    "button, a[href], [tabindex]",
+                                    ":is(button, a[href], [tabindex]):not([tabindex='-1'], [inert], [inert] *)",
                                 )
                                 ?.focus({ preventScroll: true });
                     }, 0);

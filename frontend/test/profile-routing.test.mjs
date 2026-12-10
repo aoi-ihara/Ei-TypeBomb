@@ -840,10 +840,12 @@ test("the owner can remove a private password and old grants no longer open the 
         assert.doesNotMatch(detail.body, /data-room-password-gate/);
         await page.goto(origin + path);
         await page.getByRole("main").getByRole("button", { name: "オフライン", exact: true }).click();
-        const playDialog = page.getByRole("dialog", { name: "出題形式" });
-        await expect(playDialog.locator('input[type="password"]')).toHaveCount(0);
-        await expect(playDialog.getByRole("button", { name: "続ける", exact: true })).toHaveCount(0);
-        await playDialog.getByRole("button", { name: "カード", exact: true }).click();
+        const playMenu = page.getByRole("menu");
+        await expect(playMenu).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(page.locator('input[type="password"]')).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "続ける", exact: true })).toHaveCount(0);
+        await playMenu.getByRole("menuitem", { name: "カード", exact: true }).click();
         await expect(page).toHaveURL(origin + path + "/offline?answerMode=card");
         await expect(page.getByRole("button", { name: "解答を表示" })).toBeEnabled();
         assert.equal((await get(path + "/offline", ownerCookie + "; " + privateOwnerPlayCookie)).status, 200);

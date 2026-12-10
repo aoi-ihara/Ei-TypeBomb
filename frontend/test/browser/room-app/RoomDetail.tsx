@@ -7,19 +7,36 @@ import { getRoomPath } from "@/lib/room/urls";
 import RoomAuthorLink from "@/components/rooms/detail/RoomAuthorLink";
 import RoomShareActions from "@/components/rooms/detail/RoomShareActions";
 import RoomSaveAction from "@/components/rooms/detail/RoomSaveAction";
+import PlayRoom from "@/components/rooms/detail/PlayRoom";
 import FixtureRelatedRooms from "./FixtureRelatedRooms";
 import { rooms } from "./room-list";
 
 export default async function Detail({ params }: { params: Promise<{ link: string }> }) {
     const { link } = await params;
     const room = fixtureRoomAddress(link);
-    const length = link === "room-0" ? 2 : 180;
+    const isPlayFixture = link === "menu-trigger-fixture";
+    const length = link === "room-0" || isPlayFixture ? 2 : 180;
     return (
         <RoomBrowser>
             <RoomDetailShell title={link} roomId={link}>
                 {room.ownerUsername && <RoomAuthorLink username={room.ownerUsername} />}
                 {link === "room-0" && <RoomShareActions roomPath={getRoomPath(room)} roomId={link} visibility="public" />}
                 {link === "room-0" && <RoomSaveAction roomId={link} visibility="public" />}
+                {isPlayFixture && (
+                    <PlayRoom
+                        roomId={link}
+                        room={room}
+                        visibility="public"
+                        alreadyAuthorized
+                        itemCount={2}
+                        availableAnswerModes={[
+                            { value: "input", label: "入力" },
+                            { value: "card", label: "カード" },
+                        ]}
+                        isOwner={false}
+                        isSignedIn={false}
+                    />
+                )}
                 <div className="col-span-full flex flex-col gap-2" data-detail-words>
                     {Array.from({ length }, (_, i) => (
                         <div key={i} className="flex h-8 items-center bg-(--color-background-secondary)">

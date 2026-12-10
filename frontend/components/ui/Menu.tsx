@@ -35,21 +35,20 @@ export type MenuProps = {
 export default function Menu({ name, button, items }: MenuProps) {
     const [open, setOpen] = useState(false);
     const [raised, setRaised] = useState(false);
+    const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const menuId = useId();
-    const sizeRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLDivElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const dockRef = useRef<HTMLDivElement>(null);
     const wasOpen = useRef(false);
 
     useLayoutEffect(() => {
-        const element = sizeRef.current;
-        if (!element) return;
+        if (!anchor) return;
 
         const syncLayout = () => {
-            const rect = element.getBoundingClientRect();
+            const rect = anchor.getBoundingClientRect();
             if (triggerRef.current)
-                triggerRef.current.style.width = `${rect.width}px`;
+                triggerRef.current.style.width = getComputedStyle(anchor).width;
             const menu = menuRef.current;
             const dock = dockRef.current;
             if (!menu || !dock) return;
@@ -91,7 +90,7 @@ export default function Menu({ name, button, items }: MenuProps) {
         };
         syncLayout();
         const observer = new ResizeObserver(syncLayout);
-        observer.observe(element);
+        observer.observe(anchor);
         if (menuRef.current) observer.observe(menuRef.current);
         window.addEventListener("resize", syncLayout);
         window.addEventListener("scroll", syncLayout, true);
@@ -104,7 +103,7 @@ export default function Menu({ name, button, items }: MenuProps) {
             window.visualViewport?.removeEventListener("resize", syncLayout);
             window.visualViewport?.removeEventListener("scroll", syncLayout);
         };
-    }, [open]);
+    }, [anchor, open]);
 
     useEffect(() => {
         if (!open) {
@@ -183,7 +182,7 @@ export default function Menu({ name, button, items }: MenuProps) {
             className={`relative inline-block shrink-0 align-middle ${raised ? "z-50" : "z-0"}`}
             data-picker
         >
-            <div ref={sizeRef} className="invisible" aria-hidden="true" inert>
+            <div ref={setAnchor} className="invisible" aria-hidden="true" inert>
                 {button}
             </div>
             <button
@@ -209,55 +208,66 @@ export default function Menu({ name, button, items }: MenuProps) {
                         "transform var(--duration-etb, 400ms) var(--ease-etb, ease)",
                 }}
             >
-                <Morph
-                    state={open}
-                    onSettled={() => {
-                        if (!open) setRaised(false);
-                    }}
-                    first={<div ref={triggerRef}>{trigger}</div>}
-                    last={
-                        <div
-                            ref={menuRef}
-                            id={menuId}
-                            role="menu"
-                            aria-label={name}
-                            tabIndex={-1}
-                            className="flex h-fit w-max flex-col overflow-y-auto rounded-2xl bg-(--color-background) p-1 min-w-48"
-                        >
-                            {items.map((item, index) => (
-                                <div
-                                    key={index}
-                                    data-cursor="button"
-                                    data-cursor-shape="1"
-                                    className="shrink-0 rounded-xl"
-                                >
-                                    <button
-                                        type="button"
-                                        role="menuitem"
-                                        tabIndex={-1}
-                                        disabled={item.disabled}
-                                        onClick={() => {
-                                            setOpen(false);
-                                            item.onClick();
-                                        }}
-                                        className="ease-etb duration-(--duration-etb) active:scale-95 text-left font-bold cursor-pointer flex w-full min-w-0 gap-2 py-2 px-3 disabled:opacity-50 disabled:cursor-not-allowed"
+                {anchor && (
+                    <Morph
+                        state={open}
+                        onSettled={() => {
+                            if (!open) setRaised(false);
+                        }}
+                        first={
+                            <div
+                                ref={triggerRef}
+                                style={{
+                                    width: getComputedStyle(anchor).width,
+                                }}
+                            >
+                                {trigger}
+                            </div>
+                        }
+                        last={
+                            <div
+                                ref={menuRef}
+                                id={menuId}
+                                role="menu"
+                                aria-label={name}
+                                tabIndex={-1}
+                                className="flex h-fit w-max flex-col overflow-y-auto rounded-2xl bg-(--color-background) p-1 min-w-48"
+                            >
+                                {items.map((item, index) => (
+                                    <div
+                                        key={index}
+                                        data-cursor="button"
+                                        data-cursor-shape="1"
+                                        className="shrink-0 rounded-xl"
                                     >
-                                        {showIcon && (
-                                            <div className="w-6 h-6 shrink-0">
-                                                {item.icon && (
-                                                    <Icon name={item.icon} />
-                                                )}
-                                            </div>
-                                        )}
-                                        <span className="min-w-0 wrap-anywhere">
-                                            {item.label}
-                                        </span>
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                    }
-                />
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            tabIndex={-1}
+                                            disabled={item.disabled}
+                                            onClick={() => {
+                                                setOpen(false);
+                                                item.onClick();
+                                            }}
+                                            className="ease-etb duration-(--duration-etb) active:scale-95 text-left font-bold cursor-pointer flex w-full min-w-0 gap-2 py-2 px-3 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {showIcon && (
+                                                <div className="w-6 h-6 shrink-0">
+                                                    {item.icon && (
+                                                        <Icon name={item.icon} />
+                                                    )}
+                                                </div>
+                                            )}
+                                            <span className="min-w-0 wrap-anywhere">
+                                                {item.label}
+                                            </span>
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        }
+                    />
+                )}
             </div>
         </div>
     );
