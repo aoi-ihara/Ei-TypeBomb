@@ -327,6 +327,12 @@ for (const transport of ["node", "worker"])
                         await stub.fetch("http://room/test/release-queue");
                     }
                     await until(() => releaseRoomAccess, "queued admission checks current access");
+                    const ping = randomUUID();
+                    spectator.send("health:ping", ping);
+                    await until(
+                        () => spectator.events.some(({ event, data }) => event === "health:pong" && data === ping),
+                        "existing socket heartbeat while queued admission rechecks access outside queue",
+                    );
                     releaseRoomAccess();
                     releaseRoomAccess = undefined;
                     const revoked = await queued;
