@@ -87,16 +87,17 @@ test("account settings sections partition all existing settings without duplicat
     assert.match(source, /setSetting\(key, value\)/);
 });
 
-test("account information uses the settings navigation and official external links", () => {
+test("account information is a top-level sidebar page with official external links", () => {
     const readRoute = (path: string) => readFileSync(
-        new URL("../app/(auth)/account/settings/" + path, import.meta.url),
+        new URL("../app/(auth)/account/" + path, import.meta.url),
         "utf8",
     );
-    const index = readRoute("page.tsx");
-    assert.match(index, /href="\/account\/settings\/info"\s+navigation="push"/);
+    const layout = readRoute("layout.tsx");
+    assert.match(layout, /\{ label: "情報", iconName: "info", href: "\/account\/info" \}/);
+    assert.doesNotMatch(readRoute("settings/page.tsx"), /href="\/account\/(settings\/)?info"/);
 
     const page = readRoute("info/page.tsx");
-    assert.ok(page.includes('<AccountPage title="情報" backLink="/account/settings">'));
+    assert.ok(page.includes('<AccountPage title="情報">'));
     for (const href of [
         "https://github.com/Jony-Byte/Ei-TypeBomb",
         "https://status.ei-typebomb.com",
@@ -104,5 +105,5 @@ test("account information uses the settings navigation and official external lin
     ]) {
         assert.ok(page.includes('href="' + href + '"'));
     }
-    assert.doesNotMatch(page, /navigation="push"/);
+    assert.doesNotMatch(page, /backLink=|navigation="push"/);
 });

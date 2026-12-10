@@ -1,9 +1,9 @@
 import Button from "@/components/ui/Button";
-import AccountPage from "../../AccountPage";
+import AccountPage from "../AccountPage";
 
 export default function Page() {
     return (
-        <AccountPage title="情報" backLink="/account/settings">
+        <AccountPage title="情報">
             <div className="flex w-full flex-col gap-4">
                 <Button
                     className="w-full"
