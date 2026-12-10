@@ -33,7 +33,7 @@ export function captureFeedbackSurveySent(
     feedback: string,
     submissionId: string,
 ) {
-    posthog.capture("survey sent", {
+    return posthog.capture("survey sent", {
         $survey_id: feedbackSurvey.id,
         $survey_iteration: feedbackSurvey.currentIteration,
         $survey_submission_id: submissionId,

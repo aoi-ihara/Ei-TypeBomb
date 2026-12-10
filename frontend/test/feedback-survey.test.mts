@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import type { CaptureResult } from "posthog-js";
 
 type CaptureCall = [string, Record<string, unknown>];
 
@@ -17,15 +18,17 @@ type FeedbackSurveyModule = {
     captureFeedbackSurveySent: (
         feedback: string,
         submissionId: string,
-    ) => void;
+    ) => CaptureResult | undefined;
     captureFeedbackSurveyDismissed: () => void;
 };
 
-function load() {
+function load(captureResult?: CaptureResult) {
     const calls: CaptureCall[] = [];
     const client = {
-        capture: (event: string, properties: Record<string, unknown>) =>
-            calls.push([event, properties]),
+        capture(event: string, properties: Record<string, unknown>) {
+            calls.push([event, properties]);
+            return captureResult;
+        },
     };
     const exports = {} as FeedbackSurveyModule;
     const source = ts.transpileModule(
@@ -93,9 +96,11 @@ test("showing and dismissing the form sends the survey lifecycle events", () => 
 });
 
 test("sending feedback records one completed response keyed by question id", () => {
-    const { survey, calls } = load();
-    survey.captureFeedbackSurveySent("  Improve the editor  ", "submission-1");
+    const accepted = { uuid: "event-1", event: "survey sent", properties: {} };
+    const { survey, calls } = load(accepted);
+    const result = survey.captureFeedbackSurveySent("  Improve the editor  ", "submission-1");
 
+    assert.equal(result, accepted);
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], "survey sent");
     assert.deepEqual(JSON.parse(JSON.stringify(calls[0][1])), {
@@ -112,4 +117,10 @@ test("sending feedback records one completed response keyed by question id", () 
         "$survey_response_7129090b-97d9-4b3f-92f1-b55cd93f56e9":
             "  Improve the editor  ",
     });
+});
+
+test("sending feedback propagates a local capture rejection", () => {
+    const { survey, calls } = load();
+    assert.equal(survey.captureFeedbackSurveySent("Improve the editor", "submission-1"), undefined);
+    assert.equal(calls.length, 1);
 });

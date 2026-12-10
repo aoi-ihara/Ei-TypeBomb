@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
-import { chromium, expect } from "@playwright/test";
+import { chromium, devices, expect } from "@playwright/test";
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT } from "jose";
 
 const owner = "10000000-0000-4000-8000-000000000001";
@@ -409,7 +409,11 @@ test("rooms validate the owner and allow a slug that matches an existing subrout
 test("the sidebar opens a standalone feedback page", { timeout: 60_000 }, async () => {
     const browser = await chromium.launch();
     try {
-        const page = await browser.newPage({ viewport: { width: 320, height: 760 } });
+        const page = await browser.newPage({
+            viewport: { width: 320, height: 760 },
+            // PostHog filters events from the default HeadlessChrome user agent.
+            userAgent: devices["Desktop Chrome"].userAgent,
+        });
         await page.route("**/ingest/**", (route) => route.fulfill({ json: {} }));
         await page.goto(origin + "/latest");
         await page.getByRole("navigation", { name: "ページナビゲーション" })
@@ -424,11 +428,37 @@ test("the sidebar opens a standalone feedback page", { timeout: 60_000 }, async 
         await expect(submit).toBeDisabled();
         await feedback.fill("   ");
         await expect(submit).toBeDisabled();
-        await feedback.fill("テスト用のフィードバック");
+        const draft = "  テスト用のフィードバック  ";
+        await feedback.fill(draft);
         await submit.click();
-        await expect(page.getByRole("status")).toHaveText("フィードバックを送信しました。ありがとうございます。");
-        await page.getByRole("link", { name: "ホームに戻る" }).click();
-        await expect(page).toHaveURL(origin + "/");
+
+        const error = page.getByRole("alert").filter({ hasText: "もう一度お試しください" });
+        await expect(error).toBeVisible();
+        await expect(feedback).toHaveValue(draft);
+        await expect(submit).toBeEnabled();
+        await expect(page.getByRole("status")).toHaveCount(0);
+
+        if (production) {
+            // The SDK also checks client hints and the automation flag for bot detection.
+            await page.evaluate(() => {
+                Object.defineProperties(navigator, {
+                    userAgentData: { value: { brands: [{ brand: "Chromium" }] } },
+                    webdriver: { value: false },
+                });
+            });
+            await submit.click();
+            await expect(page.getByRole("status")).toHaveText(
+                "フィードバックの送信をこのブラウザで受け付けました。ありがとうございます。",
+            );
+            await expect(feedback).toHaveCount(0);
+            await page.getByRole("link", { name: "ホームに戻る" }).click();
+            await expect(page).toHaveURL(origin + "/");
+        } else {
+            await submit.click();
+            await expect(error).toBeVisible();
+            await expect(feedback).toHaveValue(draft);
+            await expect(page.getByRole("status")).toHaveCount(0);
+        }
 
         await page.goto(origin + "/feedback");
         await expect(feedback).toHaveValue("");

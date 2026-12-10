@@ -13,6 +13,7 @@ import {
 export default function FeedbackForm() {
     const [feedback, setFeedback] = useState("");
     const [submitted, setSubmitted] = useState(false);
+    const [submitFailed, setSubmitFailed] = useState(false);
     const hasSubmitted = useRef(false);
 
     useEffect(() => {
@@ -44,7 +45,12 @@ export default function FeedbackForm() {
         const content = feedback.trim();
         if (!content || hasSubmitted.current) return;
 
-        captureFeedbackSurveySent(content, createFeedbackSubmissionId());
+        const captured = captureFeedbackSurveySent(content, createFeedbackSubmissionId());
+        if (!captured) {
+            setSubmitFailed(true);
+            return;
+        }
+
         hasSubmitted.current = true;
         setFeedback("");
         setSubmitted(true);
@@ -54,7 +60,7 @@ export default function FeedbackForm() {
         return (
             <>
                 <p role="status" data-cursor="text">
-                    フィードバックを送信しました。ありがとうございます。
+                    フィードバックの送信をこのブラウザで受け付けました。ありがとうございます。
                 </p>
                 <Button href="/" variant="primary" className="w-full">
                     ホームに戻る
@@ -71,6 +77,11 @@ export default function FeedbackForm() {
                 value={feedback}
                 onChange={(event) => setFeedback(event.target.value)}
             />
+            {submitFailed && (
+                <p role="alert" data-cursor="text">
+                    フィードバックを送信できませんでした。時間をおいてもう一度お試しください。
+                </p>
+            )}
             <div className="button-group">
                 <Button href="/" variant="text" className="w-full">
                     キャンセル
