@@ -49,28 +49,7 @@ declare
     today_in_japan date := (now_at at time zone 'Asia/Tokyo')::date;
     token text := encode(extensions.gen_random_bytes(32), 'hex');
 begin
-    if p_endpoint is null or p_endpoint !~* '^https://[^[:space:]]+ etb_room_tag_jobs.dispatch_state
-    set token_hash = sha256(convert_to(token, 'UTF8')),
-        token_expires_at = now_at + interval '60 seconds',
-        next_dispatch_at = now_at + interval '3 minutes',
-        last_daily_dispatch = case when p_smoke then last_daily_dispatch else today_in_japan end,
-        room_limit = case when p_smoke then 1 else 16 end
-    where singleton
-      and (next_dispatch_at is null or next_dispatch_at <= now_at)
-      and (p_smoke or last_daily_dispatch is distinct from today_in_japan);
-
-    if not found then
-        return null;
-    end if;
-
-    return net.http_post(
-        url := p_endpoint,
-        body := '{}'::jsonb,
-        headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || token),
-        timeout_milliseconds := 130000
-    );
-end;
-$function$; then
+    if p_endpoint is null or p_endpoint !~* '^https://[^[:space:]]+$' then
         raise exception 'etb.room_tag_endpoint must be an HTTPS URL' using errcode = '22023';
     end if;
 
