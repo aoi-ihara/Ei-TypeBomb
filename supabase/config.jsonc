@@ -157,15 +157,7 @@
 
     // Store analytical data in S3 for running ETL jobs over Iceberg Catalog
     // This feature is only available on the hosted platform.
-    "functions": {
-    "update-room-tags": {
-      // The handler authorizes a one-time database-issued batch token.
-      "verify_jwt": false,
-      "entrypoint": "./edge-functions/update-room-tags/index.ts"
-    }
-  },
-
-  "analytics": {
+    "analytics": {
       "enabled": false,
       "max_namespaces": 5,
       "max_tables": 10,
@@ -465,6 +457,14 @@
     // "secrets": {
     //   "secret_key": "env(SECRET_VALUE)"
     // },
+  },
+
+  "functions": {
+    "update-room-tags": {
+      // The handler authorizes a one-time database-issued batch token.
+      "verify_jwt": false,
+      "entrypoint": "./edge-functions/update-room-tags/index.ts"
+    }
   },
 
   "analytics": {
