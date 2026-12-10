@@ -83,6 +83,12 @@ function RoomListContent({
     returnSelection,
 }: Props & { returnSelection?: RoomListSelection }) {
     const router = useRouter();
+    const pathname = usePathname();
+    const listVisit = useRef<symbol | null>(null);
+    useLayoutEffect(() => {
+        listVisit.current = Symbol();
+        return () => { listVisit.current = null; };
+    }, [pathname]);
     const [creating, setCreating] = useState(false);
     const [createError, setCreateError] = useState("");
     const view = initialView;
@@ -326,10 +332,18 @@ function RoomListContent({
             return;
         }
 
+        const visit = listVisit.current;
+        const sourcePath = window.location.pathname;
+        const isCurrentVisit = () =>
+            visit !== null && listVisit.current === visit &&
+            window.location.pathname === sourcePath;
         setCreating(true);
         setCreateError("");
         try {
             const editor = await createNewRoom();
+            // Creation may finish after the user has left this list. Keep the
+            // created set, but do not redirect or overwrite another list visit.
+            if (!isCurrentVisit()) return;
             if (!editor)
                 throw new Error("Room creation returned no editor URL");
             startNavigationProgress();
@@ -339,6 +353,7 @@ function RoomListContent({
             });
             if (!navigation?.navigate(editor, "push")) router.push(editor);
         } catch (error) {
+            if (!isCurrentVisit()) return;
             posthog.capture("room_creation_failed");
             console.error("Failed to create room:", error);
             setCreateError(
