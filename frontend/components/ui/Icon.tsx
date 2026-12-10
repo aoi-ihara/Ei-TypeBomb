@@ -61,6 +61,7 @@ import {
     ChevronUp,
     Volume2,
     Palette,
+    Menu,
 } from "lucide-react";
 
 const icons: Record<string, LucideIcon> = {
@@ -125,6 +126,7 @@ const icons: Record<string, LucideIcon> = {
     chevronUp: ChevronUp,
     volume2: Volume2,
     palette: Palette,
+    menu: Menu,
 };
 
 export type IconName = keyof typeof icons;

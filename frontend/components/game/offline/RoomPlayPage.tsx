@@ -17,7 +17,7 @@ export default async function OfflinePlayPage(request: RoomRequest) {
     const answerMode = normalizeAnswerMode(requestedMode, options);
     if ((requestedMode === "selection" || requestedMode === "input") && requestedMode !== answerMode) {
         redirect(
-            withRoomQuery(getRoomPath(address, "offline"), { ...request.query, answerMode }),
+            withRoomQuery(getRoomPath(address, "offline"), { ...request.query, answerMode, ...(options.length > 1 ? { autoStart: "0" } : {}) }),
         );
     }
     const usesChoices = items.some(
@@ -30,7 +30,7 @@ export default async function OfflinePlayPage(request: RoomRequest) {
             <Client
                 room={{ ...room, distractorConfig, ownerUsername: address.ownerUsername }}
                 answerMode={answerMode}
-                autoStart={options.length === 1}
+                autoStart={options.length === 1 || (requestedMode === answerMode && request.query.autoStart !== "0")}
                 visibility={address.visibility}
             />
         </div>
