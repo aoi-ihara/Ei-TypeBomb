@@ -983,7 +983,6 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     onChange={(e) => setRoomExplanation(e.target.value)}
                     label="説明"
                     variant="textarea"
-                    inputClassName="resize-none h-24"
                     value={roomExplanation}
                 />
                 <EditorError message={validateExplanation(roomExplanation)} />
@@ -1549,7 +1548,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         <Input
                             value={importData}
                             variant="textarea"
-                            inputClassName="resize-none h-48"
+                            inputClassName="h-48"
                             font="mono"
                             onChange={(e) => setImportData(e.target.value)}
                             label="単語データ"

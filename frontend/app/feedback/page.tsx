@@ -9,9 +9,6 @@ export const metadata: Metadata = {
 export default function FeedbackPage() {
     return (
         <Shell title="フィードバック" className="flex flex-col gap-4 px-4">
-            <p data-cursor="text">
-                Ei-TypeBombについて、気になったことや改善してほしいことを自由に書いてください。
-            </p>
             <FeedbackForm />
         </Shell>
     );

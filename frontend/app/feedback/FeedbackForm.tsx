@@ -18,14 +18,14 @@ export default function FeedbackForm() {
 
     useEffect(() => {
         let shown = false;
-        // Delay capture until the development Strict Mode setup/cleanup pass finishes.
         const timer = window.setTimeout(() => {
             shown = true;
             captureFeedbackSurveyShown();
         }, 0);
 
         const dismiss = () => {
-            if (shown && !hasSubmitted.current) captureFeedbackSurveyDismissed();
+            if (shown && !hasSubmitted.current)
+                captureFeedbackSurveyDismissed();
             shown = false;
         };
         const handlePageHide = (event: PageTransitionEvent) => {
@@ -45,7 +45,10 @@ export default function FeedbackForm() {
         const content = feedback.trim();
         if (!content || hasSubmitted.current) return;
 
-        const captured = captureFeedbackSurveySent(content, createFeedbackSubmissionId());
+        const captured = captureFeedbackSurveySent(
+            content,
+            createFeedbackSubmissionId(),
+        );
         if (!captured) {
             setSubmitFailed(true);
             return;
@@ -60,7 +63,7 @@ export default function FeedbackForm() {
         return (
             <>
                 <p role="status" data-cursor="text">
-                    フィードバックの送信をこのブラウザで受け付けました。ありがとうございます。
+                    フィードバックありがとうございます。
                 </p>
                 <Button href="/" variant="primary" className="w-full">
                     ホームに戻る
@@ -70,7 +73,7 @@ export default function FeedbackForm() {
     }
 
     return (
-        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+        <form className="button-group-col" onSubmit={handleSubmit}>
             <Input
                 variant="textarea"
                 label="フィードバック"
@@ -78,24 +81,19 @@ export default function FeedbackForm() {
                 onChange={(event) => setFeedback(event.target.value)}
             />
             {submitFailed && (
-                <p role="alert" data-cursor="text">
-                    フィードバックを送信できませんでした。時間をおいてもう一度お試しください。
+                <p role="alert" className="text-red-500" data-cursor="text">
+                    フィードバックを送信できませんでした。
                 </p>
             )}
-            <div className="button-group">
-                <Button href="/" variant="text" className="w-full">
-                    キャンセル
-                </Button>
-                <Button
-                    type="submit"
-                    variant="primary"
-                    iconName="send"
-                    className="w-full"
-                    disabled={!feedback.trim()}
-                >
-                    送信
-                </Button>
-            </div>
+            <Button
+                type="submit"
+                variant="primary"
+                iconName="send"
+                className="w-full"
+                disabled={!feedback.trim()}
+            >
+                送信
+            </Button>
         </form>
     );
 }
