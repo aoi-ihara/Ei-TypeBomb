@@ -555,7 +555,7 @@ export class RoomDO extends DurableObject<Env> {
             throw new ClientError(
                 "接続済みセッションの認証情報は変更できません。",
             );
-        const needsRoom = !this.game || (this.control && !this.distributed);
+        const needsRoom = !this.game || (!!this.control && !this.distributed);
         const createdDistributedRoom = !!this.control && !this.distributed;
         const createdStandaloneRoom = !this.game && !this.control;
         if (this.control && !this.distributed) {
