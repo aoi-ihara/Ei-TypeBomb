@@ -124,3 +124,23 @@ test("fallback preserves exam and grade priorities with unspaced remainder", () 
     ];
     assert.deepEqual(rankKeywordRooms("英検準１級の英単語", rooms).map(room => room.id), ["exact", "general", "wrong"]);
 });
+
+
+test("exam search matches later exam names and grades in the same field", () => {
+    const score = createRoomKeywordScorer("英検準1級");
+    assert.equal(score({ title: "漢検2級・英検準1級対策" }).priority, 2);
+    assert.equal(score({ title: "英検2級・英検準1級対策" }).priority, 2);
+    assert.equal(score({ title: "漢検2級・英検対策" }).priority, 1);
+    assert.equal(score({ title: "漢検2級・英検2級対策" }).priority, 0);
+});
+
+test("exam search includes matching link and id without overriding exam priorities", () => {
+    const score = createRoomKeywordScorer("toeic");
+    assert.equal(score({ title: "ビジネス英語", link: "toeic" }).keyword, 0.3);
+    assert.equal(score({ id: "toeic" }).keyword, 0.1);
+    assert.deepEqual(rankKeywordRooms("toeic", [
+        { id: "slug", link: "toeic", title: "ビジネス英語" },
+        { id: "exam", title: "TOEIC対策" },
+        { id: "unrelated", title: "数学" },
+    ]).map(room => room.id), ["exam", "slug"]);
+});
