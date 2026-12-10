@@ -71,7 +71,14 @@ test("card completion passes exactly one current bomb with no score or timer cha
         { ...pass, submission: { ...pass.submission!, gameId: "previous" } },
     ]) assert.equal(apply(room, invalid).state, room);
     assert.equal(apply(result.state, { ...pass, playerId: "b" }).state, result.state);
-    assert.equal(apply(room, pass, room.bombAt).state, room);
+    const atIntermediateDeadline = apply(room, pass, room.bombAt);
+    assert.equal(atIntermediateDeadline.state.room.bombs?.[0].holder, 1);
+    assert.equal(atIntermediateDeadline.state.room.bombs?.[0].turn, 5);
+    const finalDeadline = active(["typing", "multiple_choice"]);
+    finalDeadline.room.bombs![0].status = 4;
+    finalDeadline.room.bombStatus = 4;
+    assert.equal(apply(finalDeadline, pass, finalDeadline.bombAt).state, finalDeadline);
+    assert.equal(apply(finalDeadline, pass, finalDeadline.bombAt! + 1).state, finalDeadline);
     const countdown = { ...room, wordAt: 7_000 };
     assert.equal(apply(countdown, pass).state, countdown);
     assert.equal(apply(room, { type: "hint:update", playerId: "a", length: 2 }).state, room);
