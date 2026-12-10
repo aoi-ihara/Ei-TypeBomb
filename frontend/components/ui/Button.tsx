@@ -14,6 +14,8 @@ type ButtonVariant = "default" | "primary" | "text" | "danger";
 
 type ButtonProps = Pick<
     React.ButtonHTMLAttributes<HTMLButtonElement>,
+    | "role"
+    | "aria-checked"
     | "aria-haspopup"
     | "aria-expanded"
     | "aria-controls"

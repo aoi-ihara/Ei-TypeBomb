@@ -102,6 +102,17 @@ test("invalid sign-in credentials use the same neutral message", async () => {
     );
 });
 
+test("signup requires explicit terms acceptance before calling Supabase", async () => {
+    const { submit, calls } = load();
+    for (const acceptedTerms of [undefined, false, "true"]) {
+        const error = await submit(
+            "sign-up", "a@example.com", "password123", "captcha", acceptedTerms,
+        );
+        assert.equal(error, "利用規約への同意が必要です。");
+    }
+    assert.equal(calls.length, 0);
+});
+
 test("signup success has a dedicated screen with no remaining form", () => {
     const form = readFileSync(
         new URL("../components/account/AuthForm.tsx", `file://${__filename}`),
@@ -153,7 +164,7 @@ test("invalid mode, email and password never call Auth mutations", async () => {
 test("signup and recovery use trusted ETB callbacks and pass CAPTCHA to Auth", async () => {
     const { submit, calls } = load();
     assert.equal(
-        await submit("sign-up", "a@example.com", "password123", "captcha"),
+        await submit("sign-up", "a@example.com", "password123", "captcha", true),
         null,
     );
     assert.equal(
@@ -464,7 +475,7 @@ test("session reads do not report missing sessions but report real auth failures
 
 test("signup sends email without reading or writing a profile", async () => {
     const { submit, calls } = load({ lookupError: { message: "offline" }, taken: true });
-    assert.equal(await submit("sign-up", "a@example.com", "password123", "captcha"), null);
+    assert.equal(await submit("sign-up", "a@example.com", "password123", "captcha", true), null);
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], "signUp");
     assert.equal(calls[0][1].options.data, undefined);
