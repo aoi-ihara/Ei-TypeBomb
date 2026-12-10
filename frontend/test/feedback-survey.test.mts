@@ -1,18 +1,36 @@
-const { test } = require("node:test");
-const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+
+type CaptureCall = [string, Record<string, unknown>];
+
+type FeedbackSurveyModule = {
+    feedbackSurvey: {
+        id: string;
+        questions: Array<{ id: string; question: string }>;
+    };
+    feedbackQuestionId: string;
+    createFeedbackSubmissionId: () => string;
+    captureFeedbackSurveyShown: () => void;
+    captureFeedbackSurveySent: (
+        feedback: string,
+        submissionId: string,
+    ) => void;
+    captureFeedbackSurveyDismissed: () => void;
+};
 
 function load() {
-    const calls = [];
+    const calls: CaptureCall[] = [];
     const client = {
-        capture: (event, properties) => calls.push([event, properties]),
+        capture: (event: string, properties: Record<string, unknown>) =>
+            calls.push([event, properties]),
     };
-    const exports = {};
+    const exports = {} as FeedbackSurveyModule;
     const source = ts.transpileModule(
         readFileSync(
-            new URL("../lib/analytics/feedback-survey.ts", `file://${__filename}`),
+            new URL("../lib/analytics/feedback-survey.ts", import.meta.url),
             "utf8",
         ),
         {
@@ -25,7 +43,7 @@ function load() {
     vm.runInNewContext(source, {
         exports,
         crypto: { randomUUID: () => "submission-1" },
-        require(id) {
+        require(id: string) {
             if (id === "posthog-js")
                 return { __esModule: true, default: client };
             throw Error(id);
@@ -36,7 +54,10 @@ function load() {
 
 test("feedback survey metadata matches the PostHog definition", () => {
     const { survey } = load();
-    assert.equal(survey.feedbackSurvey.id, "01a25e89-f5e8-0000-28ba-e3a83124cb98");
+    assert.equal(
+        survey.feedbackSurvey.id,
+        "01a25e89-f5e8-0000-28ba-e3a83124cb98",
+    );
     assert.equal(
         survey.feedbackSurvey.questions[0].id,
         "7129090b-97d9-4b3f-92f1-b55cd93f56e9",
