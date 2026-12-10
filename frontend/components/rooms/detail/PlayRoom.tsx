@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import Input from "@/components/ui/Input";
@@ -57,10 +57,9 @@ export default function PlayRoom({
     const [showPasswordField, setShowPasswordField] = useState(false);
     const [roomPassword, setRoomPassword] = useState("");
     const [displayName, setDisplayName] = useState("");
-    const [answerMode, setAnswerMode] =
-        useState<OfflineAnswerMode>(() =>
-            normalizeAnswerMode(undefined, availableAnswerModes),
-        );
+    const [answerMode, setAnswerMode] = useState<OfflineAnswerMode>(() =>
+        normalizeAnswerMode(undefined, availableAnswerModes),
+    );
 
     const effectiveAnswerMode = normalizeAnswerMode(
         answerMode,
@@ -76,6 +75,7 @@ export default function PlayRoom({
     );
     const [activeDialog, setActiveDialog] = useState<PlayMode | null>(null);
     const [joining, setJoining] = useState<PlayMode | null>(null);
+    const joinPending = useRef(false);
     const [turnstile, setTurnstile] = useState(false);
     const [turnstileMode, setTurnstileMode] = useState<PlayMode | null>(null);
     const [turnstileAnswerMode, setTurnstileAnswerMode] =
@@ -144,6 +144,8 @@ export default function PlayRoom({
             return;
         }
 
+        if (joinPending.current) return;
+        joinPending.current = true;
         setJoining(mode);
         setError("");
 
@@ -168,15 +170,18 @@ export default function PlayRoom({
                 mode,
             });
             setError(result);
+            joinPending.current = false;
             setJoining(null);
         } catch (reason) {
             console.error("Failed to authorize room:", reason);
             setError("セットの認証に失敗しました。もう一度お試しください。");
+            joinPending.current = false;
             setJoining(null);
         }
     };
 
     const handleContinue = (mode: PlayMode) => {
+        if (joinPending.current || turnstile) return;
         if (itemCount === 0) {
             setError(
                 "このセットには単語がありません。セットの所有者が単語を追加するまでプレイできません。",
@@ -217,6 +222,7 @@ export default function PlayRoom({
         const button = (
             <Button
                 onClick={() => {
+                    if (joinPending.current || turnstile) return;
                     if (directPlay) {
                         handleContinue(mode);
                         return;
@@ -225,20 +231,27 @@ export default function PlayRoom({
                     if (needsDisplayName) {
                         try {
                             setDisplayName(
-                                (localStorage.getItem("display-name") ?? "").slice(0, 50),
+                                (
+                                    localStorage.getItem("display-name") ?? ""
+                                ).slice(0, 50),
                             );
                         } catch {
                             // The dialog remains usable when browser storage is unavailable.
                         }
                     } else if (!isOnline) {
-                        setAnswerMode(normalizeAnswerMode(undefined, availableAnswerModes));
+                        setAnswerMode(
+                            normalizeAnswerMode(
+                                undefined,
+                                availableAnswerModes,
+                            ),
+                        );
                     }
                     setActiveDialog(mode);
                 }}
                 className="w-full"
                 variant="primary"
                 iconName={isOnline ? "users" : "user"}
-                disabled={roomLoading || itemCount === 0 || joining !== null}
+                disabled={roomLoading || itemCount === 0 || joining !== null || turnstile}
                 loading={joining === mode && !isActive}
             >
                 {isOnline ? "オンライン" : "オフライン"}

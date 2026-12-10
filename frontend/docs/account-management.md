@@ -7,12 +7,12 @@ host-scoped Supabase SSR cookies and refreshed in the Next.js proxy.
 MCP clients authenticate through ETB's own OAuth authorization server, which
 uses the ETB browser session to identify the user during consent. Website
 session cookies are not accepted as MCP access tokens. When MCP OAuth is enabled, the account settings show authorized apps and allow
-revocation. The **アプリ** section appears for every signed-in user, showing an
+revocation. The **連携** section appears for every signed-in user, showing an
 empty state when MCP OAuth is disabled. The **セキュリティ** section groups
 email-address and password changes.
 
 The account entry point (`/account`) redirects to `/account/settings`.
-Authorized apps are managed at `/account/apps`; security remains at
+Authorized apps are managed at `/account/integrations` (legacy `/account/apps` redirects there); security remains at
 `/account/security`.
 
 ## Deployment configuration

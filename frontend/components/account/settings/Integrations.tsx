@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 
 type AuthorizedApp = { clientId: string; name: string; url: string | null };
 
-export default function Apps() {
+export default function Integrations() {
     const [apps, setApps] = useState<AuthorizedApp[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);

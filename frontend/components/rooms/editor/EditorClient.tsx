@@ -911,7 +911,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         <Shell
             roomEditor
             inert={isApplyingLink}
-            className="px-4 button-group-col"
+            className="px-4 button-group-col pt-12 sm:pt-0"
             size="large"
         >
             {(editorSyncError || saveError) && (
@@ -942,7 +942,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     </Button>
                 </div>
             )}
-            <div className="mb-8 w-full button-group-col">
+            <div className="mb-12 w-full button-group-col">
                 <div className="flex w-full items-center">
                     <ShellBackButton
                         variant="text"
@@ -974,7 +974,10 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 <EditorError message={validateTitle(roomTitle)} />
             </div>
 
-            <div data-cursor="text" className="font-bold flex w-fit text-lg">
+            <div
+                data-cursor="text"
+                className="font-bold flex w-fit text-lg ml-3"
+            >
                 一般
             </div>
 
@@ -1112,7 +1115,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             <h2
                 id="room-editor-settings"
                 data-cursor="text"
-                className="font-bold flex w-fit text-lg mt-4"
+                className="font-bold flex w-fit text-lg mt-4 ml-3"
             >
                 設定
             </h2>
@@ -1155,25 +1158,23 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         }}
                     />
 
-                    <div className="flex w-full items-center justify-between gap-4 pl-3">
-                        <span>パスワードを設定</span>
-                        <Toggle
-                            ariaLabel="パスワードを設定"
-                            checked={canEditPassword}
-                            disabled={
-                                visibilitySelection !== "private" ||
-                                isUpdatingVisibilitySettings
+                    <Toggle
+                        label="パスワードを設定"
+                        ariaLabel="パスワードを設定"
+                        checked={canEditPassword}
+                        disabled={
+                            visibilitySelection !== "private" ||
+                            isUpdatingVisibilitySettings
+                        }
+                        onChange={(enabled) => {
+                            setPasswordEnabled(enabled);
+                            setVisibilityError("");
+                            if (!enabled) {
+                                setNewPassword("");
+                                setConfirmPassword("");
                             }
-                            onChange={(enabled) => {
-                                setPasswordEnabled(enabled);
-                                setVisibilityError("");
-                                if (!enabled) {
-                                    setNewPassword("");
-                                    setConfirmPassword("");
-                                }
-                            }}
-                        />
-                    </div>
+                        }}
+                    />
                     <Input
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
@@ -1232,28 +1233,24 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     {DISABLABLE_FORMATS.map((format) => {
                         const label = format === "typing" ? "入力" : "選択";
                         return (
-                            <div
+                            <Toggle
+                                label={label}
                                 key={format}
-                                className="w-full items-center justify-between button-group pl-3"
-                            >
-                                <span data-cursor="text">{label}</span>
-                                <Toggle
-                                    ariaLabel={label}
-                                    checked={!disabledFormats.includes(format)}
-                                    onChange={(enabled) =>
-                                        setDisabledFormats((current) =>
-                                            orderedDisabledFormats(
-                                                enabled
-                                                    ? current.filter(
-                                                          (value) =>
-                                                              value !== format,
-                                                      )
-                                                    : [...current, format],
-                                            ),
-                                        )
-                                    }
-                                />
-                            </div>
+                                ariaLabel={label}
+                                checked={!disabledFormats.includes(format)}
+                                onChange={(enabled) =>
+                                    setDisabledFormats((current) =>
+                                        orderedDisabledFormats(
+                                            enabled
+                                                ? current.filter(
+                                                      (value) =>
+                                                          value !== format,
+                                                  )
+                                                : [...current, format],
+                                        ),
+                                    )
+                                }
+                            />
                         );
                     })}
                     <Button
@@ -1319,7 +1316,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
 
             <div
                 data-cursor="text"
-                className="font-bold flex w-fit text-lg mt-4"
+                className="font-bold flex w-fit text-lg mt-4 ml-3"
             >
                 単語
             </div>
