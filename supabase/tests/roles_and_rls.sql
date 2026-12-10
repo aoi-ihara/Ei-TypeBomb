@@ -80,13 +80,13 @@ end;
 $$;
 
 reset role;
-do $
+do $$
 begin
     if exists (select from public.user_profiles where user_id = 'a11a0000-0000-4000-8000-000000000001') then
         raise exception 'Unconfirmed auth insert created an ETB profile';
     end if;
 end;
-$;
+$$;
 
 update auth.users set email_confirmed_at = now()
 where id = 'a11a0000-0000-4000-8000-000000000001';
@@ -104,7 +104,7 @@ select set_config('request.jwt.claims',
 -- Match the actual profile setup INSERT: user_id comes from auth.uid().
 insert into public.user_profiles (username, display_name)
 values ('rls-fixture', 'Explicit profile');
-do $
+do $$
 declare
     owner_id constant uuid := 'a11a0000-0000-4000-8000-000000000001';
     unlisted_id constant uuid := 'a11a0000-0000-4000-8000-000000000006';
@@ -143,13 +143,13 @@ begin
         raise exception 'User could not save an unlisted set';
     end if;
 end;
-$;
+$$;
 
 reset role;
 update public.rooms set visibility = 'private'
 where id = 'a11a0000-0000-4000-8000-000000000006';
 set local role authenticated;
-do $
+do $$
 begin
     if public.toggle_ei_typebomb_saved_room(
         'a11a0000-0000-4000-8000-000000000001',
@@ -158,11 +158,11 @@ begin
         raise exception 'User could not unsave a set that became private';
     end if;
 end;
-$;
+$$;
 reset role;
 -- The service-role write path must also respect set visibility.
 set local role service_role;
-do $
+do $$
 begin
     begin
         perform public.toggle_ei_typebomb_saved_room(
@@ -173,6 +173,6 @@ begin
     exception when insufficient_privilege then null;
     end;
 end;
-$;
+$$;
 reset role;
 rollback;
