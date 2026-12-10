@@ -23,6 +23,15 @@ export default function Page() {
                 >
                     外観
                 </Button>
+                <Button
+                    className="w-full"
+                    iconName="info"
+                    alignment="left"
+                    href="/account/settings/info"
+                    navigation="push"
+                >
+                    情報
+                </Button>
             </div>
         </AccountPage>
     );

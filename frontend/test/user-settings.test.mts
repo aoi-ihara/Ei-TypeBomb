@@ -86,3 +86,23 @@ test("account settings sections partition all existing settings without duplicat
     assert.match(source, /rows\[section\]\.map/);
     assert.match(source, /setSetting\(key, value\)/);
 });
+
+test("account information uses the settings navigation and official external links", () => {
+    const readRoute = (path: string) => readFileSync(
+        new URL("../app/(auth)/account/settings/" + path, import.meta.url),
+        "utf8",
+    );
+    const index = readRoute("page.tsx");
+    assert.match(index, /href="\/account\/settings\/info"\s+navigation="push"/);
+
+    const page = readRoute("info/page.tsx");
+    assert.ok(page.includes('<AccountPage title="情報" backLink="/account/settings">'));
+    for (const href of [
+        "https://github.com/Jony-Byte/Ei-TypeBomb",
+        "https://status.ei-typebomb.com",
+        "https://github.com/Jony-Byte/Ei-TypeBomb/releases",
+    ]) {
+        assert.ok(page.includes('href="' + href + '"'));
+    }
+    assert.doesNotMatch(page, /navigation="push"/);
+});
