@@ -316,7 +316,7 @@ for (const [name, viewport] of [
             expect(scroll.top).toBeGreaterThan(0);
             expect(Math.abs(scroll.max - scroll.top)).toBeLessThanOrEqual(1);
             const playing = (await readReturn()).filter(frame => frame.overlay === "morph");
-            expect(playing.length).toBeGreaterThan(2);
+            expectLiveChrome(playing);
             expect(playing.every(frame => frame.scroll === scroll.top)).toBe(true);
         });
     });
