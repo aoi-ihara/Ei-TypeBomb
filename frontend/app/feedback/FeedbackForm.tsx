@@ -78,7 +78,15 @@ export default function FeedbackForm() {
     }
 
     return (
-        <form className="button-group-col" onSubmit={handleSubmit}>
+        <form
+            className="button-group-col"
+            onSubmit={handleSubmit}
+            onKeyDown={(event) => {
+                if (event.key === "Escape" && event.target instanceof HTMLTextAreaElement) {
+                    event.stopPropagation();
+                }
+            }}
+        >
             <Input
                 variant="textarea"
                 label="フィードバック"

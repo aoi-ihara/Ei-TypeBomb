@@ -28,7 +28,7 @@ export default function Toggle({
                 <button
                     type="button"
                     aria-pressed={checked}
-                    aria-label={ariaLabel}
+                    aria-label={ariaLabel ?? label}
                     disabled={disabled}
                     className={`w-16 ${!disabled && "cursor-pointer"} ${checked ? "bg-cyan-600" : "bg-(--color-background-secondary)"} h-8 rounded-full p-1 transition-all duration-(--duration-etb) ease-etb active:scale-95`}
                     onClick={() => onChange(!checked)}

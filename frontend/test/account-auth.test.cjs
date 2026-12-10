@@ -273,34 +273,36 @@ test("settings link to password recovery and the reset page checks recovery stat
     assert.match(resetPage, /await hasPasswordRecovery/);
 });
 
-test("account layout preserves apps, security, sign-out and protected nested settings", () => {
-    const page = readAccountRoute("apps/page.tsx");
+test("account layout preserves integrations, security, sign-out and protected nested settings", () => {
+    const page = readAccountRoute("integrations/page.tsx");
+    const legacyPage = readAccountRoute("apps/page.tsx");
     const entry = readAccountRoute("page.tsx");
     const layout = readAccountRoute("layout.tsx");
     const security = readAccountRoute("security/page.tsx");
     const accountPage = readAccountRoute("AccountPage.tsx");
     const requireUser = readAccountRoute("require-account-user.ts");
-    const apps = readFileSync(
-        new URL("../components/account/settings/Apps.tsx", `file://${__filename}`),
+    const integrations = readFileSync(
+        new URL("../components/account/settings/Integrations.tsx", `file://${__filename}`),
         "utf8",
     );
     const icon = readFileSync(
         new URL("../components/ui/Icon.tsx", `file://${__filename}`),
         "utf8",
     );
-    assert.match(page, /<Apps \/>/);
+    assert.match(page, /<Integrations \/>/);
+    assert.match(legacyPage, /redirect\("\/account\/integrations"\)/);
     assert.match(entry, /redirect\("\/account\/settings"\)/);
-    assert.doesNotMatch(entry, /<Apps/);
-    assert.match(layout, /label: "設定", iconName: "settings", href: "\/account\/settings"/);
+    assert.doesNotMatch(entry, /<Integrations/);
+    assert.match(layout, /label: "環境設定", iconName: "settings", href: "\/account\/settings"/);
     assert.doesNotMatch(page + layout, /mcpEnabled|ETB_MCP_OAUTH_ENABLED/);
-    assert.match(layout, /label: "アプリ", iconName: "layoutGrid", href: "\/account\/apps"/);
+    assert.match(layout, /label: "連携", iconName: "layoutGrid", href: "\/account\/integrations"/);
     assert.match(layout, /label: "セキュリティ", iconName: "shield", href: "\/account\/security"/);
     assert.match(layout, /<Sidebar items=\{items\} actions=\{<AccountSignOut user=\{user\}/);
     assert.match(security, /href="\/account\/security\/email"/);
     assert.match(security, /href="\/account\/security\/password"/);
     assert.match(accountPage, /await requireAccountUser\(\)/);
     assert.match(requireUser, /if \(!user\) redirect\("\/sign-in"\)/);
-    assert.match(apps, /listAuthorizedApps/);
+    assert.match(integrations, /listAuthorizedApps/);
     assert.match(icon, /shield: Shield/);
 });
 
