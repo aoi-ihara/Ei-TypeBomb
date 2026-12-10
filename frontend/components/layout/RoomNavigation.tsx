@@ -44,7 +44,7 @@ type Visual =
     | { kind: "slide"; animation: ReturnType<typeof capturePageSlide> }
     | { kind: "morph"; animation: PageMorph };
 
-type Commit = { request: Request; visual?: Visual };
+type Commit = { request: Request; visual?: Visual; userScrolled?: () => boolean };
 
 const historyKey = "etbRoomEntry";
 const listPaths = new Set(getRoomListNavigationItems(true).map(({ url }) => url));
@@ -78,6 +78,7 @@ export default class RoomNavigation extends Component<Props> {
     private request?: Request;
     private pendingBack?: { from: Entry; path: string };
     private waiting?: Commit;
+    private clearListWait?: () => void;
     private disposeAnimation?: () => void;
     private sequence = 0;
 
@@ -180,7 +181,7 @@ export default class RoomNavigation extends Component<Props> {
 
     private cancel() {
         this.request = undefined;
-        this.waiting = undefined;
+        this.stopListWait();
         this.clearVisual();
     }
 
@@ -325,7 +326,7 @@ export default class RoomNavigation extends Component<Props> {
     getSnapshotBeforeUpdate(previous: Props): Commit | null {
         if (previous.pathname === this.props.pathname) return null;
         this.clearVisual();
-        this.waiting = undefined;
+        this.stopListWait();
         const request = this.request;
         if (this.current && !request?.history) this.current.top = window.scrollY;
         if (!request) return null;
@@ -366,6 +367,7 @@ export default class RoomNavigation extends Component<Props> {
 
         if (matches && this.current?.kind === "list" && request?.selection) {
             this.waiting = commit;
+            this.beginListWait(commit);
             const viewport = this.contentViewport();
             const list = viewport?.querySelector<HTMLElement>("[data-room-list]");
             if (list?.dataset.roomList === "ready") this.listReady();
@@ -423,31 +425,51 @@ export default class RoomNavigation extends Component<Props> {
         return true;
     }
 
-    private holdSlide(viewport: HTMLElement, animation: ReturnType<typeof capturePageSlide>) {
-        animation.hold(viewport);
-        // Public cards are already rendered if viewer controls are slow.
-        // On timeout reveal that layout at its final scroll offset in one commit.
-        const timeout = window.setTimeout(() => {
-            if (!this.waiting) return;
-            this.waiting.visual = undefined;
+    private stopListWait() {
+        this.clearListWait?.();
+        this.clearListWait = undefined;
+        this.waiting = undefined;
+    }
+
+    private beginListWait(commit: Commit) {
+        const initialTop = window.scrollY;
+        let userScrolled = false;
+        const onScroll = () => {
+            if (window.scrollY !== initialTop) userScrolled = true;
+        };
+        window.addEventListener("scroll", onScroll, { passive: true });
+        const timer = window.setTimeout(() => {
+            if (this.waiting !== commit) return;
+            // Even without a visual transition, reveal the available list.
+            commit.visual?.animation.dispose();
+            commit.visual = undefined;
             this.listReady();
         }, 1500);
-        this.disposeAnimation = () => {
-            window.clearTimeout(timeout);
-            animation.dispose();
+        this.clearListWait = () => {
+            window.clearTimeout(timer);
+            window.removeEventListener("scroll", onScroll);
         };
+        commit.userScrolled = () => userScrolled || window.scrollY !== initialTop;
+    }
+
+    private holdSlide(viewport: HTMLElement, animation: ReturnType<typeof capturePageSlide>) {
+        animation.hold(viewport);
+        this.disposeAnimation = animation.dispose;
     }
 
     listReady = () => {
         const commit = this.waiting;
         const viewport = this.contentViewport();
         if (!commit || !viewport || this.path() !== commit.request.path) return;
-        this.waiting = undefined;
+        const userScrolled = commit.userScrolled?.();
+        this.stopListWait();
         const { selection, center, history } = commit.request;
         const card = center && Array.from(viewport.querySelectorAll<HTMLElement>("[data-room-list-card]"))
             .find(element => element.dataset.roomListCard === selection?.roomId);
-        if (card) centerRoomListCard(card);
-        else window.scrollTo({ top: history?.top ?? selection?.scrollTop ?? 0, behavior: "instant" });
+        if (!userScrolled) {
+            if (card) centerRoomListCard(card);
+            else window.scrollTo({ top: history?.top ?? selection?.scrollTop ?? 0, behavior: "instant" });
+        }
         this.play(commit);
     };
 
