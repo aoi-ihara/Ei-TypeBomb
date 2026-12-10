@@ -155,12 +155,13 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                             aria-checked={acceptedTerms}
                             iconName={acceptedTerms ? "squareCheck" : "square"}
                             disabled={busy}
+                            aria-label="利用規約に同意する（必須）"
                             onClick={() => setAcceptedTerms(!acceptedTerms)}
                         />
                         <Button href="/docs/law/terms-of-use" variant="text">
                             利用規約
                         </Button>
-                        に同意する
+                        <div data-cursor="text">に同意する</div>
                     </div>
                 )}
                 {needsCaptcha &&
