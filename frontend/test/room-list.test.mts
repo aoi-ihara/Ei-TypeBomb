@@ -176,11 +176,11 @@ test("sidebar and page titles share identical guest and signed-in navigation", (
     assert.deepEqual(signedIn.map((item) => [item.value, item.label, item.url, item.iconName]), [
         ["recommended", "おすすめ", "/", "wandSparkles"],
         ["latest", "最新", "/latest", "clock"],
-        ["mine", "自分のセット", "/mine", "user"],
+        ["mine", "プロフィール", "/mine", "user"],
         ["saved", "保存済み", "/saved", "bookmark"],
     ]);
     assert.equal(getRoomListNavigationItems(false).some((item) => item.value === "mine"), false);
-    assert.equal(getRoomListNavigationItems(true).find((item) => item.value === "mine")?.label, "自分のセット");
+    assert.equal(getRoomListNavigationItems(true).find((item) => item.value === "mine")?.label, "プロフィール");
 });
 
 
