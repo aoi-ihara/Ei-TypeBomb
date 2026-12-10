@@ -1155,9 +1155,17 @@ export default function Clinet({
 
     const items = room?.items ?? [];
     const studyFormat = focusedItem ? getOnlineStudyFormat(focusedItem, items, room?.disabledFormats) : "typing";
-    const choiceOptions = studyFormat === "multiple_choice" && focusedItem && focusedBomb && room?.gameId
-        ? onlineChoiceOptions(focusedItem, items, room.gameId, focusedBomb.id, focusedBomb.turn, room.distractorConfig)
-        : undefined;
+    const gameId = room?.gameId;
+    const bombId = focusedBomb?.id;
+    const turn = focusedBomb?.turn;
+    const distractorConfig = room?.distractorConfig;
+    const choiceOptions = useMemo(() =>
+        studyFormat === "multiple_choice" && focusedItem && bombId !== undefined &&
+        turn !== undefined && gameId
+            ? onlineChoiceOptions(focusedItem, items, gameId, bombId, turn, distractorConfig)
+            : undefined,
+        [studyFormat, focusedItem, items, gameId, bombId, turn, distractorConfig],
+    );
 
     const promptPresentedAt = useRef<number | undefined>(undefined);
     const promptKey = room?.gameId && focusedBomb && focusedItem && userId &&
