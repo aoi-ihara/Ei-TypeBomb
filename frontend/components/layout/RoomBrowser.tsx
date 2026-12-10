@@ -157,7 +157,7 @@ function RoomBrowserLayout({ children }: { children: ReactNode }) {
             <HeaderActions>
                 <ViewerActions />
             </HeaderActions>
-            <Sidebar items={items} sticky exactMatch>
+            <Sidebar items={items} sticky exactMatch showFeedbackButton>
                 <Navigation roomBrowse>{children}</Navigation>
             </Sidebar>
         </>
