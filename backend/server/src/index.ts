@@ -4,7 +4,7 @@ import { createServer } from "http";
 import { randomUUID } from "crypto";
 import { Server } from "socket.io";
 import type { Room, User } from "./type";
-import { verifyToken, verifyClientSessionToken } from "./lib/auth";
+import { verifyToken, verifySignedRoomToken, verifyClientSessionToken } from "./lib/auth";
 import { getRoomFromId } from "./lib/get";
 import { createSocketRateLimit } from "./lib/socketRateLimit";
 import { createHealthRttProbeRateLimit } from "./lib/healthRttProbeRateLimit";
@@ -265,7 +265,7 @@ app.post(
             const data = parsePageExit(
                 typeof req.body === "string" ? JSON.parse(req.body) : req.body,
             );
-            const roomId = await verifyToken(data.jwtToken);
+            const roomId = await verifySignedRoomToken(data.jwtToken);
             if (!roomId) {
                 res.status(403).end();
                 return;

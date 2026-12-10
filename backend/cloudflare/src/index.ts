@@ -68,16 +68,15 @@ export default {
                     Number(request.headers.get("Content-Length") ?? 0) > 8192
                 )
                     return new Response(null, { status: 400, headers: cors });
-                const { verifyRoomToken } = await import("./lib/auth");
+                const { verifyRoomToken, verifySignedRoomToken, verifyClientSessionToken } =
+                    await import("./lib/auth");
                 const body = await readLimitedBody(request, 8192);
                 if (body.length > 8192)
                     return new Response(null, { status: 413, headers: cors });
                 const data = JSON.parse(body);
-                const roomId = await verifyRoomToken(data.jwtToken, env);
                 if (url.pathname.endsWith("leave")) {
                     const exit = parsePageExit(data);
-                    const { verifyClientSessionToken } =
-                        await import("./lib/auth");
+                    const roomId = await verifySignedRoomToken(exit.jwtToken, env);
                     const id = await verifyClientSessionToken(
                         exit.sessionToken,
                         roomId,
@@ -93,12 +92,11 @@ export default {
                     );
                     return new Response(null, { status: 204, headers: cors });
                 }
+                const roomId = await verifyRoomToken(data.jwtToken, env);
                 const report = url.pathname.endsWith("report");
                 if (data.roomId && data.roomId !== roomId)
                     throw new Error("Wrong room");
                 if (report) {
-                    const { verifyClientSessionToken } =
-                        await import("./lib/auth");
                     await verifyClientSessionToken(
                         data.sessionToken,
                         roomId,

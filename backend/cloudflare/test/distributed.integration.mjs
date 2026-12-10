@@ -90,6 +90,7 @@ for (const scenario of [
             if (scenario === "browser-close-render")
                 row.items.push({ ...row.items[0], id: "q2", answer: "distractor" });
             let databaseReads = 0;
+            let roomAccessRevoked = false;
             const unexpected = [];
             let browserBundle;
             const broker = createServer((req, res) => {
@@ -110,7 +111,7 @@ for (const scenario of [
                     if (searchParams.get("select") !== "id") databaseReads++;
                     const requested = searchParams.get("id")?.slice(3) ?? row.id;
                     res.setHeader("Content-Type", "application/json");
-                    res.end(JSON.stringify([{ ...row, id: requested }]));
+                    res.end(JSON.stringify(roomAccessRevoked ? [] : [{ ...row, id: requested }]));
                 } else {
                     unexpected.push(req.url);
                     res.writeHead(500).end(
@@ -709,17 +710,22 @@ for (const scenario of [
                             "Closing page sent authenticated exit beacon",
                         );
                 });
-                await pages[0].close({ runBeforeUnload: true });
-                await pages[1].waitForFunction(
-                    (id) => !window.room.users.some((user) => user.id === id),
-                    players[0],
-                    { timeout: 3000 },
-                );
-                assert.equal(
-                    await pages[1].evaluate(() => window.room.isStart),
-                    false,
-                );
-                console.log(`Browser ${scenario}: tab closed and seat removed`);
+                roomAccessRevoked = true;
+                try {
+                    await pages[0].close({ runBeforeUnload: true });
+                    await pages[1].waitForFunction(
+                        (id) => !window.room.users.some((user) => user.id === id),
+                        players[0],
+                        { timeout: 3000 },
+                    );
+                    assert.equal(
+                        await pages[1].evaluate(() => window.room.isStart),
+                        false,
+                    );
+                } finally {
+                    roomAccessRevoked = false;
+                }
+                console.log(`Browser ${scenario}: tab closed and seat removed after access revocation`);
                 // Reopen with a NEW page identity: old seats cannot be hidden by reconnecting.
                 const replacementId = randomUUID();
                 const replacementToken = await new SignJWT({

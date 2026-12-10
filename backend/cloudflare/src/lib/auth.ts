@@ -5,7 +5,7 @@ import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
 import type { Env } from "../types";
 
-export async function verifyRoomToken(
+export async function verifySignedRoomToken(
     token: string,
     env: Env,
 ): Promise<string> {
@@ -19,8 +19,16 @@ export async function verifyRoomToken(
         key,
         ROOM_JWT_POLICY,
     );
-    const roomId = getAuthenticatedRoomId(payload, protectedHeader.kid, env.JWT_KEY_ID);
+    return getAuthenticatedRoomId(payload, protectedHeader.kid, env.JWT_KEY_ID);
+}
+
+export async function requireRoomAccess(roomId: string, token: string, env: Env): Promise<void> {
     if (!(await canReadPlayableRoom(roomId, token, env))) throw new Error("Room access denied");
+}
+
+export async function verifyRoomToken(token: string, env: Env): Promise<string> {
+    const roomId = await verifySignedRoomToken(token, env);
+    await requireRoomAccess(roomId, token, env);
     return roomId;
 }
 
