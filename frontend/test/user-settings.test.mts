@@ -100,7 +100,7 @@ test("account information is a top-level sidebar page with official external lin
     assert.ok(page.includes('<AccountPage title="情報">'));
     for (const href of [
         "https://github.com/aoi-ihara/Ei-TypeBomb",
-        "https://status.ei-typebomb.com",
+        "https://status.ei-typebomb.com/ja",
         "https://github.com/aoi-ihara/Ei-TypeBomb/releases",
     ]) {
         assert.ok(page.includes('href="' + href + '"'));
