@@ -27,7 +27,8 @@ async function writeProfile(client: Awaited<ReturnType<typeof createClient>>, us
     if (existing.data) return null;
 
     const { error } = await client.from("user_profiles").insert({
-        user_id: userId,
+        // The database defaults user_id to auth.uid(); authenticated clients
+        // only have INSERT grants for profile fields.
         username,
         display_name: displayName.trim(),
     });

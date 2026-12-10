@@ -376,7 +376,9 @@ export function applyGameEvent(
                 if (
                     !item ||
                     next.wordAt !== undefined ||
-                    context.now >= bomb.at ||
+                    // Intermediate timer ticks do not end the current turn.
+                    // Reject an overdue answer only when the bomb is due to explode.
+                    (bomb.status === 4 && context.now >= bomb.at) ||
                     submission.gameId !== room.gameId ||
                     submission.bombId !== bomb.id ||
                     submission.turn !== bomb.turn ||

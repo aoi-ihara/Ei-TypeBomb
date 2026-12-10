@@ -92,7 +92,8 @@ function setup({ user = "owner", existing = false, lookupError = null, insertErr
 test("profile setup writes only the verified user's own profile", async () => {
     const f = setup();
     assert.equal(await f.completeProfile("new-user", " New User "), null);
-    assert.deepEqual(f.writes, [{ user_id: "owner", username: "new-user", display_name: "New User" }]);
+    // The authenticated DB default supplies user_id; the client must not send it.
+    assert.deepEqual(f.writes, [{ username: "new-user", display_name: "New User" }]);
 });
 
 test("profile setup rejects guests, invalid values, and lookup errors without writes", async () => {
@@ -197,7 +198,7 @@ test("verified signup creates a profile for the verified account and consumes th
     for (const credential of ["hash.abc", "code.abc"]) {
         const f = signup({ credential });
         await assert.rejects(f.submit("new-user", " New Name "), /redirect:\/mine/);
-        assert.deepEqual(f.writes, [{ user_id: "verified-owner", username: "new-user", display_name: "New Name" }]);
+        assert.deepEqual(f.writes, [{ username: "new-user", display_name: "New Name" }]);
         assert.deepEqual(f.calls.map(([op]) => op), ["username", credential.startsWith("hash") ? "verify" : "exchange", "clear", "user_id", "insert", "revalidate"]);
     }
 });
