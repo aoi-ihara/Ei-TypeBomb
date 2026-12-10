@@ -262,10 +262,11 @@ Deno.serve(async (request) => {
                 stage = "JEV_RESPONSE_INVALID";
                 const tags = parseRoomTagScores(answers, entries);
                 stage = "SAVE_ROOM_FAILED";
-                const saved = await rpc("save_room_tag_analysis", {
+                const saved = await rpc("save_room_tag_analysis_checked", {
                     p_room_id: roomId,
                     p_edit_version: row.edit_version,
                     p_tags: tags,
+                    p_master: rawMaster,
                 });
                 if (saved === true) updated++;
                 else if (saved === false) stale++;
