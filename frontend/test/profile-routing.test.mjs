@@ -432,7 +432,7 @@ test("the sidebar opens a standalone feedback page", { timeout: 60_000 }, async 
         await feedback.fill(draft);
         await submit.click();
 
-        const error = page.getByRole("alert").filter({ hasText: "もう一度お試しください" });
+        const error = page.getByRole("alert").filter({ hasText: "フィードバックを送信できませんでした。" });
         await expect(error).toBeVisible();
         await expect(feedback).toHaveValue(draft);
         await expect(submit).toBeEnabled();
@@ -448,7 +448,7 @@ test("the sidebar opens a standalone feedback page", { timeout: 60_000 }, async 
             });
             await submit.click();
             await expect(page.getByRole("status")).toHaveText(
-                "フィードバックの送信をこのブラウザで受け付けました。ありがとうございます。",
+                "フィードバックありがとうございます。",
             );
             await expect(feedback).toHaveCount(0);
             await page.getByRole("link", { name: "ホームに戻る" }).click();
@@ -462,7 +462,8 @@ test("the sidebar opens a standalone feedback page", { timeout: 60_000 }, async 
 
         await page.goto(origin + "/feedback");
         await expect(feedback).toHaveValue("");
-        await page.getByRole("link", { name: "キャンセル" }).click();
+        // The standalone feedback form no longer has a cancel button.
+        await page.getByRole("link", { name: /ETB/ }).click();
         await expect(page).toHaveURL(origin + "/");
     } finally {
         await browser.close();
