@@ -26,7 +26,11 @@ import {
     type FeedCurrentUser,
 } from "@/components/rooms/RoomListViewerProvider";
 import type { RoomListSelection } from "@/lib/room/list-return";
-import { applyRoomSearch, parseRankedRoomIds, usesSemanticRoomSearch } from "@/lib/room/list-search";
+import {
+    applyRoomSearch,
+    parseRankedRoomIds,
+    usesSemanticRoomSearch,
+} from "@/lib/room/list-search";
 import ProfileHeader from "@/components/profile/ProfileHeader";
 import { getProfileMorphKey } from "@/lib/room/urls";
 

@@ -1,10 +1,5 @@
-import Apps from "@/components/account/settings/Apps";
-import AccountPage from "../AccountPage";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-    return (
-        <AccountPage title="アプリ">
-            <Apps />
-        </AccountPage>
-    );
+    redirect("/account/integrations");
 }

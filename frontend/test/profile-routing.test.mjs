@@ -842,8 +842,10 @@ test("the owner can remove a private password and old grants no longer open the 
         await page.getByRole("main").getByRole("button", { name: "オフライン", exact: true }).click();
         const playDialog = page.getByRole("dialog", { name: "出題形式" });
         await expect(playDialog.locator('input[type="password"]')).toHaveCount(0);
-        await playDialog.getByRole("button", { name: "続ける", exact: true }).click();
-        await expect(page).toHaveURL(new RegExp(path + "/offline"));
+        await expect(playDialog.getByRole("button", { name: "続ける", exact: true })).toHaveCount(0);
+        await playDialog.getByRole("button", { name: "カード", exact: true }).click();
+        await expect(page).toHaveURL(origin + path + "/offline?answerMode=card");
+        await expect(page.getByRole("button", { name: "解答を表示" })).toBeEnabled();
         assert.equal((await get(path + "/offline", ownerCookie + "; " + privateOwnerPlayCookie)).status, 200);
         assert.equal((await get(path + "/online", ownerCookie + "; " + privateOwnerPlayCookie)).status, 200);
     } finally {

@@ -8,7 +8,11 @@ export const metadata: Metadata = {
 
 export default function FeedbackPage() {
     return (
-        <Shell title="フィードバック" className="flex flex-col gap-4 px-4">
+        <Shell
+            title="フィードバック"
+            showBackButton
+            className="flex flex-col gap-4 px-4"
+        >
             <FeedbackForm />
         </Shell>
     );

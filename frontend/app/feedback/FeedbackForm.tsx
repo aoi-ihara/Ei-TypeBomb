@@ -65,7 +65,12 @@ export default function FeedbackForm() {
                 <p role="status" data-cursor="text">
                     フィードバックありがとうございます。
                 </p>
-                <Button href="/" variant="primary" className="w-full">
+                <Button
+                    href="/"
+                    variant="primary"
+                    iconName="home"
+                    className="w-full"
+                >
                     ホームに戻る
                 </Button>
             </>
@@ -73,7 +78,15 @@ export default function FeedbackForm() {
     }
 
     return (
-        <form className="button-group-col" onSubmit={handleSubmit}>
+        <form
+            className="button-group-col"
+            onSubmit={handleSubmit}
+            onKeyDown={(event) => {
+                if (event.key === "Escape" && event.target instanceof HTMLTextAreaElement) {
+                    event.stopPropagation();
+                }
+            }}
+        >
             <Input
                 variant="textarea"
                 label="フィードバック"

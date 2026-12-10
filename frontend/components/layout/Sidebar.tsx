@@ -17,6 +17,7 @@ type SidebarProps = {
     actions?: ReactNode;
     sticky?: boolean;
     exactMatch?: boolean;
+    showFeedbackButton?: boolean;
 };
 
 const subscribeToHydration = () => () => {};
@@ -24,7 +25,14 @@ const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 const normalizePath = (path: string) => path.replace(/\/+$/, "") || "/";
 
-function Sidebar({ items, children, actions, sticky = false, exactMatch = false }: SidebarProps) {
+function Sidebar({
+    items,
+    children,
+    actions,
+    sticky = false,
+    exactMatch = false,
+    showFeedbackButton = false,
+}: SidebarProps) {
     const pathname = usePathname();
     // Rewrites can give the server a different path from the browser.
     const hydrated = useSyncExternalStore(
@@ -39,7 +47,9 @@ function Sidebar({ items, children, actions, sticky = false, exactMatch = false 
         const path = normalizePath(item.href);
         const matches =
             currentPath === path ||
-            (!exactMatch && path !== "/" && currentPath?.startsWith(path + "/"));
+            (!exactMatch &&
+                path !== "/" &&
+                currentPath?.startsWith(path + "/"));
         if (matches && path.length > activePath.length) {
             activeItem = item;
             activePath = path;
@@ -78,16 +88,18 @@ function Sidebar({ items, children, actions, sticky = false, exactMatch = false 
                     </Button>
                 ))}
                 {actions}
-                <Button
-                    href="/feedback"
-                    variant="text"
-                    padding="small"
-                    alignment="left"
-                    iconName="comment"
-                    className="w-fit shrink-0 sm:w-full"
-                >
-                    フィードバック
-                </Button>
+                {showFeedbackButton && (
+                    <Button
+                        href="/feedback"
+                        variant="text"
+                        padding="small"
+                        alignment="left"
+                        iconName="comment"
+                        className="w-fit shrink-0 sm:w-full"
+                    >
+                        フィードバック
+                    </Button>
+                )}
             </nav>
             <div className="min-w-0 w-full">{children}</div>
         </div>
