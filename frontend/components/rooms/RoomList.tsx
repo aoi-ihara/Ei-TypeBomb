@@ -284,6 +284,11 @@ function RoomListContent({
         if (listReady) navigation?.listReady();
     }, [listReady, navigation]);
 
+    const searchSelectionRef = useRef({ keyword: deferredKeyword, rankedIds, fallbackQuery });
+    useLayoutEffect(() => {
+        searchSelectionRef.current = { keyword: deferredKeyword, rankedIds, fallbackQuery };
+    }, [deferredKeyword, rankedIds, fallbackQuery]);
+
     const onRoomNavigate = (room: Room) => {
         navigation?.rememberSelection({
             roomId: room.id,
@@ -329,9 +334,7 @@ function RoomListContent({
                 throw new Error("Room creation returned no editor URL");
             startNavigationProgress();
             navigation?.rememberSelection({
-                keyword: deferredKeyword,
-                rankedIds,
-                fallbackQuery,
+                ...searchSelectionRef.current,
                 scrollTop: window.scrollY,
             });
             if (!navigation?.navigate(editor, "push")) router.push(editor);
