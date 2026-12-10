@@ -6,7 +6,6 @@ import { startNavigationProgress } from "@/lib/navigation-progress";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
 import MorphDialog from "@/components/ui/MorphDialog";
-import Selection from "@/components/ui/Selection";
 import {
     type AnswerModeOption,
     normalizeAnswerMode,
@@ -57,25 +56,12 @@ export default function PlayRoom({
     const [showPasswordField, setShowPasswordField] = useState(false);
     const [roomPassword, setRoomPassword] = useState("");
     const [displayName, setDisplayName] = useState("");
-    const [answerMode, setAnswerMode] =
-        useState<OfflineAnswerMode>(() =>
-            normalizeAnswerMode(undefined, availableAnswerModes),
-        );
-
-    const effectiveAnswerMode = normalizeAnswerMode(
-        answerMode,
-        availableAnswerModes,
-    );
+    const defaultAnswerMode = normalizeAnswerMode(undefined, availableAnswerModes);
     const cardOnly = availableAnswerModes.length === 1;
     const needsPassword = showPasswordField && !alreadyAuthorized;
-    const answerModeSelection = Math.max(
-        0,
-        availableAnswerModes.findIndex(
-            (option) => option.value === effectiveAnswerMode,
-        ),
-    );
     const [activeDialog, setActiveDialog] = useState<PlayMode | null>(null);
     const [joining, setJoining] = useState<PlayMode | null>(null);
+    const [pendingAnswerMode, setPendingAnswerMode] = useState<OfflineAnswerMode>(defaultAnswerMode);
     const [turnstile, setTurnstile] = useState(false);
     const [turnstileMode, setTurnstileMode] = useState<PlayMode | null>(null);
     const [turnstileAnswerMode, setTurnstileAnswerMode] =
@@ -144,6 +130,7 @@ export default function PlayRoom({
             return;
         }
 
+        setPendingAnswerMode(selectedAnswerMode);
         setJoining(mode);
         setError("");
 
@@ -176,7 +163,10 @@ export default function PlayRoom({
         }
     };
 
-    const handleContinue = (mode: PlayMode) => {
+    const handleContinue = (
+        mode: PlayMode,
+        selectedAnswerMode: OfflineAnswerMode = defaultAnswerMode,
+    ) => {
         if (itemCount === 0) {
             setError(
                 "このセットには単語がありません。セットの所有者が単語を追加するまでプレイできません。",
@@ -185,7 +175,6 @@ export default function PlayRoom({
         }
 
         setError("");
-        const selectedAnswerMode = effectiveAnswerMode;
         if (mode === "online" && !isSignedIn) {
             if (!validDisplayName(displayName)) {
                 setError("表示名を入力してください（50文字以内）。");
@@ -230,8 +219,6 @@ export default function PlayRoom({
                         } catch {
                             // The dialog remains usable when browser storage is unavailable.
                         }
-                    } else if (!isOnline) {
-                        setAnswerMode(normalizeAnswerMode(undefined, availableAnswerModes));
                     }
                     setActiveDialog(mode);
                 }}
@@ -260,7 +247,7 @@ export default function PlayRoom({
                               : "出題形式とパスワードを入力してください。"
                         : isOnline
                           ? "表示名を入力してください。"
-                          : "出題形式を選択してください。"
+                          : "学習モードを選択するとプレイを開始します。"
                 }
                 alignment="vertical"
                 size="middle"
@@ -277,19 +264,6 @@ export default function PlayRoom({
                         autoComplete="nickname"
                         disabled={joining !== null}
                     />
-                )}
-                {!isOnline && !cardOnly && (
-                    <div className="w-full flex flex-col gap-2">
-                        <Selection
-                            items={availableAnswerModes.map(
-                                (option) => option.label,
-                            )}
-                            selection={answerModeSelection}
-                            onSelected={(index) =>
-                                setAnswerMode(availableAnswerModes[index].value)
-                            }
-                        />
-                    </div>
                 )}
                 {showPasswordField && !alreadyAuthorized && (
                     <Input
@@ -310,6 +284,22 @@ export default function PlayRoom({
                     </p>
                 )}
 
+                {!isOnline && !cardOnly ? (
+                    <div className="flex w-full flex-col gap-4">
+                        {availableAnswerModes.map(({ value }) => (
+                            <Button
+                                key={value}
+                                onClick={() => handleContinue(mode, value)}
+                                className="w-full"
+                                variant="primary"
+                                disabled={joining !== null || turnstile || (needsPassword && !roomPassword)}
+                                loading={joining === mode && pendingAnswerMode === value}
+                            >
+                                {value === "input" ? "タイピング" : value === "selection" ? "選択問題" : "カード"}
+                            </Button>
+                        ))}
+                    </div>
+                ) : (
                 <Button
                     onClick={() => handleContinue(mode)}
                     className="w-full"
@@ -326,6 +316,7 @@ export default function PlayRoom({
                 >
                     続ける
                 </Button>
+                )}
             </MorphDialog>
         );
     };
