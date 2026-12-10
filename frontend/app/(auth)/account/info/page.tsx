@@ -7,16 +7,16 @@ export default function Page() {
             <div className="flex w-full flex-col gap-4">
                 <Button
                     className="w-full"
-                    iconName="squareArrowOutUpRight"
+                    iconName="fileCode"
                     alignment="left"
-                    href="https://github.com/Jony-Byte/Ei-TypeBomb"
+                    href="https://github.com/aoi-ihara/Ei-TypeBomb"
                     prefetch={false}
                 >
-                    GitHubリポジトリ
+                    ソースコード
                 </Button>
                 <Button
                     className="w-full"
-                    iconName="squareArrowOutUpRight"
+                    iconName="activity"
                     alignment="left"
                     href="https://status.ei-typebomb.com"
                     prefetch={false}
@@ -25,12 +25,12 @@ export default function Page() {
                 </Button>
                 <Button
                     className="w-full"
-                    iconName="squareArrowOutUpRight"
+                    iconName="scrollText"
                     alignment="left"
-                    href="https://github.com/Jony-Byte/Ei-TypeBomb/releases"
+                    href="https://github.com/aoi-ihara/Ei-TypeBomb/releases"
                     prefetch={false}
                 >
-                    バージョン情報
+                    リリースノート
                 </Button>
             </div>
         </AccountPage>
