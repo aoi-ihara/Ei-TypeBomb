@@ -47,9 +47,28 @@ function record(value: unknown): JsonRecord | null {
         : null;
 }
 
+function normalizeSetTerminology(value: string): string {
+    const identifiers = /\b(list_rooms|create_room|get_room|update_room|room_identifier|room_id)\b/g;
+    // Preserve URLs, paths, scopes and code literals, except exact renamed MCP identifiers.
+    const literals = /(?:https?:\/\/|\/|etb:)[^\s<>"'`]+|`[^`]*`|\b[\w]+(?:[-_.:/][\w]+)+\b/g;
+    const prose = (text: string) => text.replaceAll("ルーム", "セット")
+        .replace(identifiers, (name) => name.replace("room", "set"))
+        .replace(/\brooms?\b/gi, (word) => word[0] === "R" ? (word.length === 5 ? "Sets" : "Set") : (word.length === 5 ? "sets" : "set"));
+    let result = "";
+    let offset = 0;
+    for (const match of value.matchAll(literals)) {
+        const index = match.index!;
+        result += prose(value.slice(offset, index));
+        const literal = match[0];
+        result += literal.replace(/^(`?)(list_rooms|create_room|get_room|update_room|room_identifier|room_id)(`?)$/, (_, before, name, after) => before + name.replace("room", "set") + after);
+        offset = index + literal.length;
+    }
+    return result + prose(value.slice(offset));
+}
+
 function description(value: unknown): string | undefined {
     return typeof value === "string" && value.trim().length > 0
-        ? value
+        ? normalizeSetTerminology(value)
         : undefined;
 }
 
@@ -59,7 +78,7 @@ function stringMap(value: unknown): Record<string, string> {
     return Object.fromEntries(
         Object.entries(source).filter(
             (entry): entry is [string, string] => description(entry[1]) !== undefined,
-        ),
+        ).map(([key, value]) => [key, normalizeSetTerminology(value)]),
     );
 }
 
@@ -81,7 +100,7 @@ function parseDescriptions(value: string): Descriptions {
     return {
         server: description(parsed.server),
         tools: toolDescriptions,
-        roomProperties: stringMap(parsed.roomProperties),
+        roomProperties: { ...stringMap(parsed.roomProperties), ...stringMap(parsed.setProperties) },
         itemProperties: stringMap(parsed.itemProperties),
     };
 }
@@ -96,7 +115,8 @@ function overlayProperties(
     return Object.fromEntries(
         Object.entries(base).map(([name, property]) => {
             if (!property) return [name, property];
-            const replacement = toolProperties?.[name] ?? roomProperties[name];
+            const legacyName = name.replace(/^set_/, "room_");
+            const replacement = toolProperties?.[name] ?? toolProperties?.[legacyName] ?? roomProperties[name] ?? roomProperties[legacyName];
             const updated: SchemaProperty = {
                 ...property,
                 ...(replacement ? { description: replacement } : {}),
@@ -143,7 +163,8 @@ export async function getMcpPresentation<T extends McpTool>(
     return {
         instructions: managed.server ?? fallbackInstructions,
         tools: baseTools.map((tool) => {
-            const remote = managed.tools?.[tool.name];
+            const legacyName = tool.name.replace(/_sets?$/, (suffix) => suffix.replace("set", "room"));
+            const remote = managed.tools?.[tool.name] ?? managed.tools?.[legacyName];
             return {
                 ...tool,
                 description: remote?.description ?? tool.description,

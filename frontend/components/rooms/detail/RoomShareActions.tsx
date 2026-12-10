@@ -76,7 +76,7 @@ export default function RoomShareActions({
                 role="dialog"
                 aria-modal="true"
                 aria-hidden={!showQrCode}
-                aria-label="ルームのQRコード"
+                aria-label="セットのQRコード"
                 aria-keyshortcuts="Enter"
             >
                 <div className="font-extrabold text-cyan-600 text-2xl">

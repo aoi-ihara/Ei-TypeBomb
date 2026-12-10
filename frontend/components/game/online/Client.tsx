@@ -766,7 +766,7 @@ export default function Clinet({
                 showNotice({
                     iconName: "globeOff",
                     title: "接続が切れました",
-                    description: "プレイヤーがルームから退出しました。",
+                    description: "プレイヤーが退出しました。",
                 });
                 connectionLog("CONNECTION", "Player exited the room", {
                     reason: "player_left",

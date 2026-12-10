@@ -39,6 +39,6 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(result, { headers });
     } catch (cause) {
         console.error("Failed to update room:", cause);
-        return error("ルームを保存できませんでした。もう一度お試しください。", 500);
+        return error("セットを保存できませんでした。もう一度お試しください。", 500);
     }
 }

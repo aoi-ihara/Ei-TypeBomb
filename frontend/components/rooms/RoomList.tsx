@@ -117,7 +117,7 @@ function RoomListContent({
             if (controller.signal.aborted) return;
             if (!response.ok) {
                 throw new Error(
-                    result?.error || "ルームのAI検索に失敗しました。",
+                    result?.error || "セットのAI検索に失敗しました。",
                     {
                         cause: {
                             status: response.status,
@@ -136,7 +136,7 @@ function RoomListContent({
             } else {
                 const ids = parseRankedRoomIds(result);
                 if (ids === null) {
-                    throw new Error("ルームのAI検索の応答形式が不正です。");
+                    throw new Error("セットのAI検索の応答形式が不正です。");
                 }
                 setFallbackQuery("");
                 setRankedIds(ids);
@@ -331,7 +331,7 @@ function RoomListContent({
             posthog.capture("room_creation_failed");
             console.error("Failed to create room:", error);
             setCreateError(
-                "ルームを作成できませんでした。もう一度お試しください。",
+                "セットを作成できませんでした。もう一度お試しください。",
             );
             setCreating(false);
         }
@@ -359,7 +359,7 @@ function RoomListContent({
                 >
                     <Input
                         value={keyword}
-                        label="ルームを検索"
+                        label="セットを検索"
                         autoComplete="off"
                         onChange={(event) => {
                             setKeyword(event.target.value);
@@ -424,8 +424,8 @@ function RoomListContent({
                 ) : (
                     <div className="italic opacity-50" data-cursor="text">
                         {profile && !isOwnProfile && !deferredKeyword.trim()
-                            ? "公開ルームはありません。"
-                            : "ルームが見つかりません。"}
+                            ? "公開セットはありません。"
+                            : "セットが見つかりません。"}
                     </div>
                 )}
             </div>

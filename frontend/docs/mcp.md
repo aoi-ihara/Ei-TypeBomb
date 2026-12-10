@@ -24,7 +24,7 @@ Ei-TypeBomb exposes a remote MCP Streamable HTTP endpoint:
 
 `https://ei-typebomb.com/api/mcp`
 
-The first version exposes room management tools and keeps the existing Ei-TypeBomb
+The first version exposes set management tools and keeps the existing Ei-TypeBomb
 frontend unchanged.
 
 ## MCP OAuth authorization server
@@ -60,7 +60,7 @@ For `ETB_BASE_URL=https://ei-typebomb.com`:
 
 The issuer is the exact canonical ETB origin. The only allowed resource and JWT
 `aud` is `${ETB_BASE_URL}/api/mcp`; the scope is `etb:rooms` (create, read, update
-only the user's own rooms). Clients must request that resource and scope at
+only the user's own sets). Clients must request that resource and scope at
 authorization. Refresh may omit `resource` and reuse the original binding, but
 cannot change it. The former production-audience exception on beta is removed.
 Production and beta tokens cannot be used interchangeably.
@@ -154,7 +154,7 @@ MCP OAuth is independent of website login; `ETB_MCP_OAUTH_ENABLED=true`
 activates the authorization server while ETB continues to use its own
 Supabase Auth browser sessions.
 `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` remain
-the existing Supabase project's values. Keep the existing MCP room API's
+the existing Supabase project's values. Keep the existing MCP set API's
 `SUPABASE_SERVICE_ROLE_KEY`; it is unrelated to the new database login.
 When MCP is disabled or missing required configuration, authorization is 503
 and MCP access fails closed. This PR does not enable MCP in a live environment.
@@ -288,7 +288,7 @@ Cookies, redirect paths, CSP and form submissions remain browser-enforced.
 Before enabling production, complete a fresh ChatGPT and Claude connection on
 the canonical preview domain with the real ETB account, confirm approve
 and deny, `initialize`/`tools/list`, refresh and disconnect. Confirm the ETB web
-login, password recovery and existing room ownership still work. Treat this deployment check as
+login, password recovery and existing set ownership still work. Treat this deployment check as
 required; local fixtures are not evidence of live interoperability. Inspect the
 consent/connection-management screens visually as well.
 
@@ -299,19 +299,19 @@ Supabase-backed login for user authentication.
 
 ## Tools
 
-- `list_rooms`: lists recommended public rooms, owned rooms, or the authenticated user’s saved rooms. Optional `query` searches the selected view before pagination. Use `view: "recommended"` for public AI search; it shares the web AI-search quota for the authenticated user and falls back to keyword search under the same conditions. Owned and saved views use keyword search without AI quota, just like the web. For any nonempty query, start at offset 0; pass the returned `search_token` with the same query, view and `next_offset` for subsequent pages. The ranking is retained for five minutes without another AI reservation, and each page rechecks current visibility. If the token expires or the snapshot is unavailable, restart at offset 0. Deleted or newly inaccessible rooms are omitted without shifting offsets. Existing OAuth room grants can use the shared AI quota (including global limits). Saved lists include public and unlisted rooms and the user’s own private rooms; saving does not grant access to another user’s private room.
-- `create_room`: creates a normal Ei-TypeBomb room owned by the authenticated user.
-- `get_room`: reads an owned room by its ID or share link.
-- `update_room`: updates the supplied settings of an owned room.
+- `list_sets`: lists recommended public sets, owned sets, or the authenticated user’s saved sets. Optional `query` searches the selected view before pagination. Use `view: "recommended"` for public AI search; it shares the web AI-search quota for the authenticated user and falls back to keyword search under the same conditions. Owned and saved views use keyword search without AI quota, just like the web. For any nonempty query, start at offset 0; pass the returned `search_token` with the same query, view and `next_offset` for subsequent pages. The ranking is retained for five minutes without another AI reservation, and each page rechecks current visibility. If the token expires or the snapshot is unavailable, restart at offset 0. Deleted or newly inaccessible sets are omitted without shifting offsets. Existing OAuth room grants can use the shared AI quota (including global limits). Saved lists include public and unlisted sets and the user’s own private sets; saving does not grant access to another user’s private set.
+- `create_set`: creates a normal Ei-TypeBomb set owned by the authenticated user.
+- `get_set`: reads an owned set by its ID or share link.
+- `update_set`: updates the supplied settings of an owned set.
 
-Set `disabled_formats` on `create_room` or `update_room` to an array of `typing` and/or `multiple_choice`. Cards are always enabled. An empty array enables all formats. Omitting the field when updating preserves the room setting. `get_room` returns the saved array.
+Set `disabled_formats` on `create_set` or `update_set` to an array of `typing` and/or `multiple_choice`. Cards are always enabled. An empty array enables all formats. Omitting the field when updating preserves the set setting. `get_set` returns the saved array.
 
 All personalized reads and writes are scoped to the OAuth token's `sub` claim. The
-service-role client is only used after JWT validation. Owned-room operations
+service-role client is only used after JWT validation. Owned-set operations
 require the authenticated user's `user_id`; saved lists are scoped to that user's
-bookmarks and current room visibility. Password hashes are never returned.
-Public and unlisted rooms have their password cleared, matching the existing
-room update behavior.
+bookmarks and current set visibility. Password hashes are never returned.
+Public and unlisted sets have their password cleared, matching the existing
+set update behavior.
 
 ## Protocol
 
@@ -357,5 +357,5 @@ and `prepareToolCall()` strips the injected argument before tool execution.
 Non-empty context takes precedence (`$mcp_intent_source = "context_parameter"`).
 Omitted, empty, or whitespace-only context uses a deterministic per-tool fallback
 (`$mcp_intent_source = "inferred"`), including calls arriving before `tools/list`.
-Fallback text never includes raw arguments or room content.
+Fallback text never includes raw arguments or set content.
 See [PostHog intent documentation](https://posthog.com/docs/mcp-analytics/intent).

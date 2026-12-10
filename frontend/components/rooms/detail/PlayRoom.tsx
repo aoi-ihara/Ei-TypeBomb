@@ -96,7 +96,7 @@ export default function PlayRoom({
                 if (!active) return;
                 setRoomLoading(false);
                 if (result === null) {
-                    setError("ルーム情報を取得できませんでした。");
+                    setError("セット情報を取得できませんでした。");
                     return;
                 }
                 setShowPasswordField(result);
@@ -105,7 +105,7 @@ export default function PlayRoom({
                 if (!active) return;
                 console.error("Failed to load room status:", reason);
                 setRoomLoading(false);
-                setError("ルーム情報を取得できませんでした。");
+                setError("セット情報を取得できませんでした。");
             });
 
         return () => {
@@ -139,7 +139,7 @@ export default function PlayRoom({
     ) => {
         if (itemCount === 0) {
             setError(
-                "このルームには単語がありません。ルームの所有者が単語を追加するまでプレイできません。",
+                "このセットには単語がありません。セットの所有者が単語を追加するまでプレイできません。",
             );
             return;
         }
@@ -171,7 +171,7 @@ export default function PlayRoom({
             setJoining(null);
         } catch (reason) {
             console.error("Failed to authorize room:", reason);
-            setError("ルームの認証に失敗しました。もう一度お試しください。");
+            setError("セットの認証に失敗しました。もう一度お試しください。");
             setJoining(null);
         }
     };
@@ -179,7 +179,7 @@ export default function PlayRoom({
     const handleContinue = (mode: PlayMode) => {
         if (itemCount === 0) {
             setError(
-                "このルームには単語がありません。ルームの所有者が単語を追加するまでプレイできません。",
+                "このセットには単語がありません。セットの所有者が単語を追加するまでプレイできません。",
             );
             return;
         }
@@ -298,7 +298,7 @@ export default function PlayRoom({
                         onChange={(event) =>
                             setRoomPassword(event.target.value)
                         }
-                        label="ルームのパスワード"
+                        label="セットのパスワード"
                         disabled={joining !== null}
                         autoComplete="current-password"
                     />

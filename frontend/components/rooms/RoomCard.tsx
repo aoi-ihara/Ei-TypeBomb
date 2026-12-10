@@ -200,7 +200,7 @@ export default function RoomCard({
                         navigationTransition="morph"
                         navigationMorphSource={surfaceRef}
                         prefetch={room.visibility === "public" && eagerPrefetch}
-                        aria-label="ルームを開く"
+                        aria-label="セットを開く"
                         iconName="play"
                         variant="text"
                         padding="middle"
@@ -211,7 +211,7 @@ export default function RoomCard({
                             navigation="push"
                             navigationScope="root"
                             prefetch={false}
-                            aria-label="ルームを編集"
+                            aria-label="セットを編集"
                             iconName="pen"
                             variant="text"
                             padding="middle"
@@ -219,7 +219,7 @@ export default function RoomCard({
                     )}
                     <Button
                         onClick={copyRoomLink}
-                        aria-label="ルームのリンクをコピー"
+                        aria-label="セットのリンクをコピー"
                         iconName={copied ? "check" : "link"}
                         variant="text"
                         padding="middle"

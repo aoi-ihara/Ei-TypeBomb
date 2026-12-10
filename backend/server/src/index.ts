@@ -796,7 +796,7 @@ io.on("connection", (socket) => {
             const jwtResult = await verifyToken(response.jwtToken);
             if (!jwtResult) {
                 throw new ClientError(
-                    "認証トークンが無効または有効期限切れです。ルームに入り直してください。",
+                    "認証トークンが無効または有効期限切れです。セットに入り直してください。",
                 );
             }
 
@@ -821,7 +821,7 @@ io.on("connection", (socket) => {
             );
             if (!room) {
                 throw new ClientError(
-                    "ルーム情報を取得できませんでした。ルームを確認して再度お試しください。",
+                    "セット情報を取得できませんでした。セットを確認して再度お試しください。",
                 );
             }
             requireRoomItems(room);
@@ -860,7 +860,7 @@ io.on("connection", (socket) => {
             reportError(
                 error instanceof ClientError
                     ? error.message
-                    : "認証またはルーム情報の取得に失敗しました。しばらくしてから再度お試しください。",
+                    : "認証またはセット情報の取得に失敗しました。しばらくしてから再度お試しください。",
                 error,
             );
         }

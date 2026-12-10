@@ -41,7 +41,7 @@ export default function RoomPasswordGate({ roomId }: { roomId: string }) {
             router.refresh();
         } catch (reason) {
             console.error("Failed to authorize room:", reason);
-            setError("ルームの認証に失敗しました。もう一度お試しください。");
+            setError("セットの認証に失敗しました。もう一度お試しください。");
             setLoading(false);
         }
     };
@@ -52,7 +52,7 @@ export default function RoomPasswordGate({ roomId }: { roomId: string }) {
                 value={password}
                 type="password"
                 onChange={(event) => setPassword(event.target.value)}
-                label="ルームのパスワード"
+                label="セットのパスワード"
                 disabled={loading}
                 autoComplete="current-password"
             />

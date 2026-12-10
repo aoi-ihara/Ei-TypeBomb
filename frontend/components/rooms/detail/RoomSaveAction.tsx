@@ -35,7 +35,7 @@ export default function RoomSaveAction({ roomId, visibility }: { roomId: string;
             });
         } catch (error) {
             console.error("Failed to update saved room", error);
-            setError("ルームの保存状態を更新できませんでした。");
+            setError("セットの保存状態を更新できませんでした。");
         } finally {
             setPending(false);
         }
@@ -58,7 +58,7 @@ export default function RoomSaveAction({ roomId, visibility }: { roomId: string;
                 className="w-full"
                 loading={status !== "ready"}
             >
-                {isSaved ? "保存を解除" : "ルームを保存"}
+                {isSaved ? "保存を解除" : "セットを保存"}
             </Button>
             {error && (
                 <p className="text-red-500" role="alert">

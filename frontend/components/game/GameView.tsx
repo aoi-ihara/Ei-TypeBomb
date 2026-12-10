@@ -393,7 +393,7 @@ export default function GameView({
                             className="w-full"
                             onClick={onCreateRoom}
                         >
-                            ルームを作成
+                            セットを作成
                         </Button>
                         {resultExtraActions}
                     </div>
@@ -513,7 +513,7 @@ export default function GameView({
                                             className="font-mono w-fit pl-4 font-bold"
                                             data-cursor="text"
                                         >
-                                            このルームは満員です
+                                            満員です
                                         </div>
                                     </div>
                                 )}

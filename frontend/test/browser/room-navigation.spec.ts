@@ -196,7 +196,7 @@ for (const [name, viewport] of [
 
         test("morphs from a searched list, centers before the reverse morph and survives back/forward", async ({ page }) => {
             await openList(page, { path: "/mine" });
-            const search = page.getByRole("textbox", { name: "ルームを検索" });
+            const search = page.getByRole("textbox", { name: "セットを検索" });
             await search.fill("Match");
             await expect(card(page, 0)).toHaveCount(0);
             await card(page, 45).scrollIntoViewIfNeeded();
@@ -244,14 +244,14 @@ for (const [name, viewport] of [
 
         test("slides from the searched list into a slow editor and returns without vertical motion", async ({ page }) => {
             await openList(page, { path: "/mine" });
-            const search = page.getByRole("textbox", { name: "ルームを検索" });
+            const search = page.getByRole("textbox", { name: "セットを検索" });
             await search.fill("Match");
             await card(page, 47).scrollIntoViewIfNeeded();
             await expect(card(page, 63)).toBeAttached();
             await card(page, 63).evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
             const top = await page.evaluate(() => window.scrollY);
             const readEntry = await sample(page);
-            await card(page, 63).getByRole("link", { name: "ルームを編集" }).click();
+            await card(page, 63).getByRole("link", { name: "セットを編集" }).click();
             await finish(page, roomPath(63, "edit"), "slide");
             const frames = await readEntry();
             const waiting = frames.filter(frame => frame.pathname === "/mine");
@@ -300,7 +300,7 @@ for (const [name, viewport] of [
             // Remove Shell's generous bottom padding to exercise a layout
             // where a last card physically cannot reach the viewport center.
             await page.addStyleTag({ content: "[data-navigation-shell-width]:has(> [data-room-list]) { padding-bottom: 0; }" });
-            await page.getByRole("textbox", { name: "ルームを検索" }).fill("Other");
+            await page.getByRole("textbox", { name: "セットを検索" }).fill("Other");
             await card(page, 46).scrollIntoViewIfNeeded();
             await expect(card(page, 84)).toBeAttached();
             await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
@@ -324,7 +324,7 @@ for (const [name, viewport] of [
 
 test("supersedes a slow editor navigation and accepts a back action during a slide", async ({ page }) => {
     await openList(page);
-    await card(page, 0).getByRole("link", { name: "ルームを編集" }).click();
+    await card(page, 0).getByRole("link", { name: "セットを編集" }).click();
     await card(page, 1).locator(".room-card-link").click();
     await finish(page, roomPath(1), "morph");
     await page.getByRole("link", { name: "Edit detail" }).click();
@@ -338,7 +338,7 @@ test("a slow viewer response cannot move the list after the outgoing cover times
     let returning = false;
     const viewer = Promise.withResolvers<void>();
     await openList(page, { waitForViewer: () => returning ? viewer.promise : Promise.resolve() });
-    await card(page, 20).getByRole("link", { name: "ルームを編集" }).click();
+    await card(page, 20).getByRole("link", { name: "セットを編集" }).click();
     await finish(page, roomPath(20, "edit"), "slide");
 
     returning = true;
@@ -363,7 +363,7 @@ test("the whole room card opens the detail and its independent copy button remai
     });
     await openList(page);
     const room = card(page, 0);
-    const copy = room.getByRole("button", { name: "ルームのリンクをコピー" });
+    const copy = room.getByRole("button", { name: "セットのリンクをコピー" });
     const surface = room.locator(".room-card-surface");
     await copy.hover();
     await page.mouse.down();
@@ -390,7 +390,7 @@ test("reduced motion keeps the same scrolling policy", async ({ page }) => {
     await page.goBack();
     await expect(page).toHaveURL(/\/latest$/);
     await expectCentered(page, 20);
-    await card(page, 20).getByRole("link", { name: "ルームを編集" }).click();
+    await card(page, 20).getByRole("link", { name: "セットを編集" }).click();
     await expect(page).toHaveURL(roomUrl(20, "edit"));
     await expect(page.locator("[data-sidebar-navigation]")).toHaveCount(0);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -405,7 +405,7 @@ test("a pending editor return keeps the live sidebar outside the outgoing cover"
     let returning = false;
     const viewer = Promise.withResolvers<void>();
     await openList(page, { waitForViewer: () => returning ? viewer.promise : Promise.resolve() });
-    await card(page, 20).getByRole("link", { name: "ルームを編集" }).click();
+    await card(page, 20).getByRole("link", { name: "セットを編集" }).click();
     await finish(page, roomPath(20, "edit"), "slide");
 
     returning = true;
@@ -436,7 +436,7 @@ test("Escape uses the Shell back control and Return dismisses the QR overlay", a
     const back = page.getByRole("link", { name: "戻る", exact: true });
     await expect(back).toHaveAttribute("aria-keyshortcuts", "Escape");
     const qrButton = page.getByRole("button", { name: "QRコード", exact: true });
-    const qrDialog = page.getByRole("dialog", { name: "ルームのQRコード" });
+    const qrDialog = page.getByRole("dialog", { name: "セットのQRコード" });
     await qrButton.click();
     await expect(qrDialog).toBeVisible();
     await page.keyboard.press("Enter");
@@ -456,7 +456,7 @@ test("Escape uses the Shell back control and Return dismisses the QR overlay", a
 
 test("Escape triggers the editor's custom Shell back control", async ({ page }) => {
     await openList(page);
-    await card(page, 20).getByRole("link", { name: "ルームを編集" }).click();
+    await card(page, 20).getByRole("link", { name: "セットを編集" }).click();
     await finish(page, roomPath(20, "edit"), "slide");
     await expect(page.getByRole("button", { name: "Return from editor" })).toHaveAttribute("aria-keyshortcuts", "Escape");
     await page.keyboard.press("Escape");
@@ -481,7 +481,7 @@ test("direct room details show save for an unsaved room", async ({ page }) => {
         savedRoomIds: [],
     } }));
     await page.goto(roomUrl(0));
-    await expect(page.getByRole("button", { name: "ルームを保存", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "セットを保存", exact: true })).toBeEnabled();
 });
 
 test("direct room details hide saving for a guest", async ({ page }) => {
@@ -496,7 +496,7 @@ test("direct room details hide saving for a guest", async ({ page }) => {
     await page.goto(roomUrl(0));
     await viewerResponse;
     await expect(page.getByRole("button", { name: "読み込み中…", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "ルームを保存", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "セットを保存", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "保存を解除", exact: true })).toHaveCount(0);
 });
 
@@ -504,7 +504,7 @@ test("mobile browse navigation keeps the same sidebar DOM and horizontal offset"
     await page.setViewportSize({ width: 320, height: 760 });
     await openList(page);
     const sidebar = page.locator("[data-sidebar-navigation]");
-    const mine = sidebar.getByRole("link", { name: "自分のルーム" });
+    const mine = sidebar.getByRole("link", { name: "自分のセット" });
     const saved = sidebar.getByRole("link", { name: "保存済み" });
     await expect(saved).toBeVisible();
     const original = await sidebar.elementHandle();
@@ -548,7 +548,7 @@ test("related room history still works with reduced motion", async ({ page }) =>
     await card(page, 71).locator(".room-card-link").click();
     await expect(page).toHaveURL(roomUrl(71));
     await expect(back).toHaveAttribute("href", roomPath(70));
-    await card(page, 72).getByRole("link", { name: "ルームを開く" }).click();
+    await card(page, 72).getByRole("link", { name: "セットを開く" }).click();
     await expect(page).toHaveURL(roomUrl(72));
     await expect(back).toHaveAttribute("href", roomPath(71));
     await back.click();
@@ -588,7 +588,7 @@ test("related room history morphs between the correct cards and restores scroll"
 
     await card(page, 72).evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
     const secondScroll = await page.evaluate(() => window.scrollY);
-    await card(page, 72).getByRole("link", { name: "ルームを開く" }).click();
+    await card(page, 72).getByRole("link", { name: "セットを開く" }).click();
     await finish(page, roomPath(72), "morph", "room-72");
     await expect(back).toHaveAttribute("href", roomPath(71));
 
