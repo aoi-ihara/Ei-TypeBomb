@@ -504,7 +504,7 @@ test("mobile browse navigation keeps the same sidebar DOM and horizontal offset"
     await page.setViewportSize({ width: 320, height: 760 });
     await openList(page);
     const sidebar = page.locator("[data-sidebar-navigation]");
-    const mine = sidebar.getByRole("link", { name: "自分のセット" });
+    const mine = sidebar.getByRole("link", { name: "プロフィール" });
     const saved = sidebar.getByRole("link", { name: "保存済み" });
     await expect(saved).toBeVisible();
     const original = await sidebar.elementHandle();

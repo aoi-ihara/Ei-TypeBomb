@@ -25,7 +25,7 @@ const ALL_ITEMS: readonly RoomListNavigationItem[] = [
     },
     {
         value: "mine",
-        label: "自分のセット",
+        label: "プロフィール",
         url: "/mine",
         iconName: "user",
     },

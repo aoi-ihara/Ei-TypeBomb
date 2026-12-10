@@ -420,7 +420,7 @@ test("signed-in profile navigation, search, edit and bookmarks follow room owner
         await page.goto(origin + "/latest");
         const sidebar = page.locator("[data-sidebar-navigation]");
         await expectProfile(sidebar).toHaveCount(1);
-        const ownProfile = sidebar.getByRole("link", { name: "自分のセット" });
+        const ownProfile = sidebar.getByRole("link", { name: "プロフィール" });
         await expectProfile(ownProfile).toHaveAttribute("href", "/@test_user.name");
         await expectProfile(sidebar.locator('a[href="/saved"]')).toBeVisible();
         const original = await sidebar.elementHandle();
@@ -598,7 +598,7 @@ test("the author link morphs into the profile beside the live sidebar and return
         await get(profile, ownerCookie);
         await page.goto(origin + "/");
         const sidebar = page.getByRole("navigation", { name: "ページナビゲーション" });
-        const mine = sidebar.getByRole("link", { name: "自分のセット" });
+        const mine = sidebar.getByRole("link", { name: "プロフィール" });
         await expect(mine).toHaveAttribute("href", profile);
         await page.locator(`.room-card-link[href="${roomPath}"]`).click();
         await expect(page).toHaveURL(origin + roomPath, { timeout: 15_000 });
@@ -1209,7 +1209,7 @@ test("profile edits persist for the owner and a username change replaces the URL
         const displayName = page.getByRole("textbox", { name: "表示名" });
         const bio = page.getByRole("textbox", { name: "自己紹介" });
         const apply = page.getByRole("button", { name: "変更を適応" });
-        const ownProfile = page.getByRole("link", { name: "自分のセット" });
+        const ownProfile = page.getByRole("link", { name: "プロフィール" });
 
         await expect(username).toHaveValue("test_user.name");
         await expect(apply).toBeHidden();
