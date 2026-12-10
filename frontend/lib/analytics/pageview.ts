@@ -6,7 +6,7 @@ const staticRoutes = new Set([
     "/sign-up", "/sign-up/check-email", "/sign-up/confirm", "/sign-up/profile",
     "/oauth/consent", "/sign-in", "/sign-in/reset-password",
     "/account", "/account/apps", "/account/integrations", "/account/settings", "/account/settings/appearance",
-    "/account/settings/audio", "/account/security", "/account/security/password",
+    "/account/settings/audio", "/account/info", "/account/security", "/account/security/password",
     "/account/security/email", "/docs/law/terms-of-use", "/docs/guides/mcp",
 ]);
 

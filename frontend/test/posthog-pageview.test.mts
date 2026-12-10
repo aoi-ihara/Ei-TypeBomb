@@ -22,6 +22,8 @@ test("pageviews retain route templates and exclude navigation data", (t) => {
     };
     for (const [path, route] of [
         ["/account", "/account"],
+        ["/account/info", "/account/info"],
+        ["/account/info/", "/account/info"],
         ["/@alice", "/@:username"],
         ["/@alice/private-set/online", "/@:username/:link/online"],
         ["/private-set/offline", "/:link/offline"],

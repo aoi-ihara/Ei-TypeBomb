@@ -99,9 +99,9 @@ test("account information is a top-level sidebar page with official external lin
     const page = readRoute("info/page.tsx");
     assert.ok(page.includes('<AccountPage title="情報">'));
     for (const href of [
-        "https://github.com/Jony-Byte/Ei-TypeBomb",
+        "https://github.com/aoi-ihara/Ei-TypeBomb",
         "https://status.ei-typebomb.com",
-        "https://github.com/Jony-Byte/Ei-TypeBomb/releases",
+        "https://github.com/aoi-ihara/Ei-TypeBomb/releases",
     ]) {
         assert.ok(page.includes('href="' + href + '"'));
     }
