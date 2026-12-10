@@ -142,12 +142,21 @@ export default function Picker({
                         buttons.length;
             buttons[next].focus();
         };
+        // Menus consume Escape before the document-level dialog and shell handlers.
+        const onEscape = (event: KeyboardEvent) => {
+            if (!matchesShortcut(event, "Escape")) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            setOpen(false);
+        };
+        window.addEventListener("keydown", onEscape, true);
         const previousOverflow = document.body.style.overflow;
         document.body.style.overflow = "hidden";
         document.addEventListener("keydown", onKeyDown);
         return () => {
             document.body.style.overflow = previousOverflow;
             document.removeEventListener("keydown", onKeyDown);
+            window.removeEventListener("keydown", onEscape, true);
         };
     }, [open]);
 

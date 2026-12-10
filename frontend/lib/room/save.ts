@@ -22,21 +22,8 @@ export const toggleSavedRoom = async (
         return { saved: false, error: "サインインが必要です。" };
     }
 
-    // Saving is not an access grant. Even direct server-action calls must
-    // reject another user's private room, regardless of a password session.
-    const { data: room, error: roomError } = await supabase
-        .from("rooms")
-        .select("user_id, visibility")
-        .eq("id", roomId)
-        .maybeSingle();
-    if (roomError || !room || (
-        room.user_id !== userId &&
-        room.visibility !== "public" &&
-        room.visibility !== "unlisted"
-    )) {
-        return { saved: false, error: "このセットは保存できません。" };
-    }
-
+    // The database atomically authorizes new saves and allows existing saves
+    // to be removed even if the set has since become private.
     const { data, error } = await supabase.rpc(
         "toggle_ei_typebomb_saved_room",
         {
@@ -45,6 +32,9 @@ export const toggleSavedRoom = async (
         },
     );
 
+    if (error?.code === "42501") {
+        return { saved: false, error: "このセットは保存できません。" };
+    }
     if (error || typeof data !== "boolean") {
         console.error("Failed to toggle saved room:", error);
         return {

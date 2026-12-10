@@ -1,6 +1,8 @@
 export type RoomListSelection = {
     roomId?: string;
     keyword: string;
+    rankedIds?: string[] | null;
+    fallbackQuery?: string;
     scrollTop: number;
 };
 

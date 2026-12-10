@@ -83,6 +83,12 @@ function RoomListContent({
     returnSelection,
 }: Props & { returnSelection?: RoomListSelection }) {
     const router = useRouter();
+    const pathname = usePathname();
+    const listVisit = useRef<symbol | null>(null);
+    useLayoutEffect(() => {
+        listVisit.current = Symbol();
+        return () => { listVisit.current = null; };
+    }, [pathname]);
     const [creating, setCreating] = useState(false);
     const [createError, setCreateError] = useState("");
     const view = initialView;
@@ -91,8 +97,8 @@ function RoomListContent({
         () => returnSelection?.keyword ?? "",
     );
     const semanticSearch = usesSemanticRoomSearch(view);
-    const [rankedIds, setRankedIds] = useState<string[] | null>(null);
-    const [fallbackQuery, setFallbackQuery] = useState("");
+    const [rankedIds, setRankedIds] = useState<string[] | null>(() => returnSelection?.rankedIds ?? null);
+    const [fallbackQuery, setFallbackQuery] = useState(() => returnSelection?.fallbackQuery ?? "");
     const [searching, setSearching] = useState(false);
     const activeSearch = useRef<AbortController | null>(null);
     useEffect(() => () => activeSearch.current?.abort(), []);
@@ -284,10 +290,17 @@ function RoomListContent({
         if (listReady) navigation?.listReady();
     }, [listReady, navigation]);
 
+    const searchSelectionRef = useRef({ keyword: deferredKeyword, rankedIds, fallbackQuery });
+    useLayoutEffect(() => {
+        searchSelectionRef.current = { keyword: deferredKeyword, rankedIds, fallbackQuery };
+    }, [deferredKeyword, rankedIds, fallbackQuery]);
+
     const onRoomNavigate = (room: Room) => {
         navigation?.rememberSelection({
             roomId: room.id,
             keyword: deferredKeyword,
+            rankedIds,
+            fallbackQuery,
             scrollTop: window.scrollY,
         });
     };
@@ -319,19 +332,28 @@ function RoomListContent({
             return;
         }
 
+        const visit = listVisit.current;
+        const sourcePath = window.location.pathname;
+        const isCurrentVisit = () =>
+            visit !== null && listVisit.current === visit &&
+            window.location.pathname === sourcePath;
         setCreating(true);
         setCreateError("");
         try {
             const editor = await createNewRoom();
+            // Creation may finish after the user has left this list. Keep the
+            // created set, but do not redirect or overwrite another list visit.
+            if (!isCurrentVisit()) return;
             if (!editor)
                 throw new Error("Room creation returned no editor URL");
             startNavigationProgress();
             navigation?.rememberSelection({
-                keyword: deferredKeyword,
+                ...searchSelectionRef.current,
                 scrollTop: window.scrollY,
             });
             if (!navigation?.navigate(editor, "push")) router.push(editor);
         } catch (error) {
+            if (!isCurrentVisit()) return;
             posthog.capture("room_creation_failed");
             console.error("Failed to create room:", error);
             setCreateError(
@@ -382,6 +404,7 @@ function RoomListContent({
                             variant="primary"
                             loading={searching}
                             iconName="search"
+                            aria-label="セットを検索"
                             className="shrink-0"
                             padding="large"
                         />
@@ -394,6 +417,7 @@ function RoomListContent({
                         disabled={viewerLoading || viewerError}
                         padding="large"
                         iconName="plus"
+                        aria-label="セットを新規作成"
                         className="w-fit shrink-0"
                     >
                         {!semanticSearch && "新規作成"}

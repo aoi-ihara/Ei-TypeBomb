@@ -18,7 +18,7 @@ export default function Page() {
                     className="w-full"
                     iconName="activity"
                     alignment="left"
-                    href="https://status.ei-typebomb.com"
+                    href="https://status.ei-typebomb.com/ja"
                     prefetch={false}
                 >
                     ステータスページ

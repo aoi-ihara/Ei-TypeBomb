@@ -612,7 +612,15 @@ function TypingAttempt({
                     setInput([]);
                     setCurrentSelection(0);
                     onChangeInput("", true);
-                } else resetInput();
+                } else {
+                    // Reaching the last cell out of order does not constitute
+                    // a complete attempt when other answer cells are blank.
+                    const complete = english.split("").every(
+                        (character, index) => character === " " || Boolean(next[index]),
+                    );
+                    if (complete) resetInput(next, pendingRoman);
+                    else resetInput([], "");
+                }
             }
         }
     };

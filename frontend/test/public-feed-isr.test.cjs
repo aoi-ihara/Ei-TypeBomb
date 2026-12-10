@@ -515,35 +515,84 @@ test("saved-room summary lookup is restricted to saved IDs and current visibilit
     assert.equal(result[1].ownerUsername, "other.profile");
 });
 
-test("save action permits unlisted and own private rooms but rejects other private rooms and guests", async () => {
-    for (const [user, room, allowed] of [
-        ["viewer", { user_id: "other", visibility: "public" }, true],
-        ["viewer", { user_id: "other", visibility: "unlisted" }, true],
-        ["viewer", { user_id: "viewer", visibility: "private" }, true],
-        ["viewer", { user_id: "other", visibility: "private" }, false],
-        ["viewer", null, false],
-        [null, { user_id: "other", visibility: "unlisted" }, false],
+test("save action respects database authorization and permits unsaving a set that became private", async () => {
+    const otherPrivate = { user_id: "other", visibility: "private" };
+    for (const [user, room, alreadySaved, allowed, expectedSaved] of [
+        ["viewer", { user_id: "other", visibility: "public" }, false, true, true],
+        ["viewer", { user_id: "other", visibility: "unlisted" }, false, true, true],
+        ["viewer", { user_id: "viewer", visibility: "private" }, false, true, true],
+        ["viewer", otherPrivate, false, false, false],
+        ["viewer", otherPrivate, true, true, false],
+        ["viewer", null, false, false, false],
+        [null, { user_id: "other", visibility: "unlisted" }, false, false, false],
     ]) {
         const writes = [];
         let refreshes = 0;
-        const query = {
-            select() { return query; },
-            eq(key, value) { assert.equal(key, "id"); assert.equal(value, "room"); return query; },
-            async maybeSingle() { return { data: room, error: null }; },
-        };
         const { toggleSavedRoom } = loadSavedModule("lib/room/save.ts", {
             "./revalidate": { revalidateRoomLists() { refreshes++; } },
             "@/lib/db/server": { createAdminClient: async () => ({
-                from: () => query,
-                async rpc(name, args) { writes.push([name, args.p_user_id, args.p_room_id]); return { data: true, error: null }; },
+                async rpc(name, args) {
+                    writes.push([name, args.p_user_id, args.p_room_id]);
+                    // Model the P0 database trigger and the delete-first RPC.
+                    // The actual database authorization is covered by roles_and_rls.sql.
+                    if (alreadySaved) return { data: false, error: null };
+                    if (!room || (room.user_id !== user && room.visibility === "private"))
+                        return { data: null, error: { code: "42501" } };
+                    return { data: true, error: null };
+                },
             }) },
             "./list-queries": {},
             "@/lib/auth/session": { getUser: async () => user },
         });
         const result = await toggleSavedRoom("room");
         assert.equal(result.error === null, allowed);
-        assert.equal(writes.length, allowed ? 1 : 0);
+        assert.equal(result.saved, expectedSaved);
+        assert.equal(writes.length, user ? 1 : 0);
         assert.equal(refreshes, allowed ? 1 : 0);
-        if (allowed) assert.deepEqual(writes[0], ["toggle_ei_typebomb_saved_room", user, "room"]);
+        if (user) assert.deepEqual(writes[0], ["toggle_ei_typebomb_saved_room", user, "room"]);
+        if (user && !allowed) assert.equal(result.error, "このセットは保存できません。");
+    }
+});
+
+test("pending set creation only navigates from the original list visit", async () => {
+    const source = readFileSync(path.join(__dirname, "../components/rooms/RoomList.tsx"), "utf8");
+    const ast = ts.createSourceFile("RoomList.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    let handler;
+    function visit(node) {
+        if (ts.isVariableDeclaration(node) && node.name.getText(ast) === "addRoom")
+            handler = node.initializer.getText(ast);
+        ts.forEachChild(node, visit);
+    }
+    visit(ast);
+    assert.ok(handler);
+
+    for (const scenario of ["same", "different path", "unmounted", "new visit"]) {
+        let finish;
+        const pending = new Promise(resolve => { finish = resolve; });
+        const calls = [];
+        const listVisit = { current: Symbol() };
+        const location = { pathname: "/" };
+        const searchSelectionRef = { current: { keyword: "old", rankedIds: ["old"], fallbackQuery: "" } };
+        const addRoom = vm.runInNewContext(handler, {
+            creating: false, viewerLoading: false, viewerError: false, currentUser: {},
+            listVisit, searchSelectionRef, window: { location, scrollY: 42 },
+            createNewRoom: () => pending, setCreating() {}, setCreateError() {},
+            startNavigationProgress: () => calls.push("progress"),
+            navigation: {
+                rememberSelection: selection => calls.push(JSON.parse(JSON.stringify(selection))),
+                navigate: editor => { calls.push(editor); return true; },
+            },
+            router: { push: editor => calls.push(editor) },
+        });
+        const completion = addRoom();
+        searchSelectionRef.current = { keyword: "new", rankedIds: ["new"], fallbackQuery: "" };
+        if (scenario === "different path") location.pathname = "/latest";
+        if (scenario === "unmounted") listVisit.current = null;
+        if (scenario === "new visit") listVisit.current = Symbol();
+        finish("/@user/new/edit");
+        await completion;
+        assert.deepEqual(calls, scenario === "same"
+            ? ["progress", { keyword: "new", rankedIds: ["new"], fallbackQuery: "", scrollTop: 42 }, "/@user/new/edit"]
+            : [], scenario);
     }
 });

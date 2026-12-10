@@ -459,6 +459,14 @@
     // },
   },
 
+  "functions": {
+    "update-room-tags": {
+      // The handler authorizes a one-time database-issued batch token.
+      "verify_jwt": false,
+      "entrypoint": "./edge-functions/update-room-tags/index.ts"
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,
