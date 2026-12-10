@@ -40,7 +40,7 @@ export function requireRoomItems(room: Pick<Room, "items">): void {
         )
     ) {
         throw new ClientError(
-            "ルームに問題が設定されていません。問題を設定してから再度お試しください。",
+            "セットに問題が設定されていません。問題を設定してから再度お試しください。",
         );
     }
 }
@@ -123,7 +123,7 @@ export function parseClientEvent(
                 typeof data.jwtToken !== "string"
             ) {
                 throw new ClientError(
-                    "認証情報が不正です。ルームに入り直してください。",
+                    "認証情報が不正です。セットに入り直してください。",
                 );
             }
             if (
@@ -139,7 +139,7 @@ export function parseClientEvent(
                 (typeof data.expectedInstance !== "string" ||
                     data.expectedInstance.length > 100)
             )
-                throw new ClientError("ルーム識別子が不正です。");
+                throw new ClientError("セット識別子が不正です。");
             return {
                 event,
                 data: {

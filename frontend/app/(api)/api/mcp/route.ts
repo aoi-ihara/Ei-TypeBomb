@@ -201,8 +201,8 @@ const itemSchema = {
 };
 
 const roomProperties = {
-    title: { type: "string", description: "ルーム名（64文字以内）" },
-    explanation: { type: "string", description: "ルームの説明（512文字以内）" },
+    title: { type: "string", description: "セット名（64文字以内）" },
+    explanation: { type: "string", description: "セットの説明（512文字以内）" },
     visibility: {
         type: "string",
         enum: ["public", "unlisted", "private"],
@@ -229,15 +229,15 @@ const roomProperties = {
         type: "array",
         maxItems: 512,
         items: itemSchema,
-        description: "ルームに登録する問題",
+        description: "セットに登録する問題",
     },
 };
 
 const tools = [
     {
-        name: "list_rooms",
+        name: "list_sets",
         description:
-            "おすすめ・自分のルーム・保存済みルームを一覧取得・検索します。view省略時は自分のルーム。おすすめは公開ルームのみ、保存済みは公開・限定公開および自分の非公開ルームのみ返します。",
+            "おすすめ・自分のセット・保存済みセットを一覧取得・検索します。view省略時は自分のセット。おすすめは公開セットのみ、保存済みは公開・限定公開および自分の非公開セットのみ返します。",
         inputSchema: {
             type: "object",
             properties: {
@@ -245,7 +245,7 @@ const tools = [
                     type: "string",
                     enum: ["recommended", "mine", "saved"],
                     description:
-                        "recommended=おすすめ、mine=自分のルーム、saved=保存済み。省略時はmine。",
+                        "recommended=おすすめ、mine=自分のセット、saved=保存済み。省略時はmine。",
                 },
                 query: {
                     type: "string",
@@ -271,9 +271,9 @@ const tools = [
         },
     },
     {
-        name: "create_room",
+        name: "create_set",
         description:
-            "認証中のユーザーのEi-TypeBombルームを作成します。作成後はEi-TypeBombで通常どおり利用できます。",
+            "認証中のユーザーのEi-TypeBombセットを作成します。作成後はEi-TypeBombで通常どおり利用できます。",
         inputSchema: {
             type: "object",
             properties: roomProperties,
@@ -281,33 +281,33 @@ const tools = [
         },
     },
     {
-        name: "get_room",
+        name: "get_set",
         description:
-            "認証中のユーザーが所有するルームの設定を取得します。ルームIDまたはリンクを指定できます。",
+            "認証中のユーザーが所有するセットの設定を取得します。セットIDまたはリンクを指定できます。",
         inputSchema: {
             type: "object",
             properties: {
-                room_identifier: {
+                set_identifier: {
                     type: "string",
-                    description: "ルームIDまたは共有リンク",
+                    description: "セットIDまたは共有リンク",
                 },
             },
-            required: ["room_identifier"],
+            required: ["set_identifier"],
             additionalProperties: false,
         },
     },
     {
-        name: "update_room",
+        name: "update_set",
         description:
-            "認証中のユーザーが所有するルームの設定を更新します。指定した項目だけを変更します。",
+            "認証中のユーザーが所有するセットの設定を更新します。指定した項目だけを変更します。",
         inputSchema: {
             type: "object",
             properties: {
-                room_id: { type: "string", description: "変更するルームのID" },
+                set_id: { type: "string", description: "変更するセットのID" },
                 expected_edit_version: { type: "integer", minimum: 0 },
                 ...roomProperties,
             },
-            required: ["room_id"],
+            required: ["set_id"],
             additionalProperties: false,
         },
     },
@@ -317,21 +317,21 @@ const tools = [
 // Never include room content, identifiers, passwords, or other raw arguments.
 function inferToolIntent(name: string): string {
     switch (name) {
-        case "list_rooms":
-            return "The user is discovering available Ei-TypeBomb rooms to choose a learning activity.";
-        case "create_room":
-            return "The user is creating an Ei-TypeBomb room to prepare a learning activity.";
-        case "get_room":
-            return "The user is reviewing an owned Ei-TypeBomb room before using or editing it.";
-        case "update_room":
-            return "The user is updating an owned Ei-TypeBomb room to adjust a learning activity.";
+        case "list_sets":
+            return "The user is discovering available Ei-TypeBomb sets to choose a learning activity.";
+        case "create_set":
+            return "The user is creating an Ei-TypeBomb set to prepare a learning activity.";
+        case "get_set":
+            return "The user is reviewing an owned Ei-TypeBomb set before using or editing it.";
+        case "update_set":
+            return "The user is updating an owned Ei-TypeBomb set to adjust a learning activity.";
         default:
             return "The user is requesting an unsupported Ei-TypeBomb operation.";
     }
 }
 
 const fallbackInstructions =
-    "Ei-TypeBombのMCPサーバーです。OAuthで認証されたユーザー本人のルームを作成・取得・編集でき、おすすめの公開ルームや保存済みの閲覧可能なルームも一覧取得できます。";
+    "Ei-TypeBombのMCPサーバーです。OAuthで認証されたユーザー本人のセットを作成・取得・編集でき、おすすめの公開セットや保存済みの閲覧可能なセットも一覧取得できます。";
 
 function validateRoomPatch(input: JsonRecord): {
     patch: JsonRecord;
@@ -344,7 +344,7 @@ function validateRoomPatch(input: JsonRecord): {
             (v) =>
                 typeof v === "string"
                     ? validateTitle(v)
-                    : "ルーム名が不正です。",
+                    : "セット名が不正です。",
             "title",
         ],
         [
@@ -470,7 +470,7 @@ async function callTool(
     args: JsonRecord,
     userId: string,
 ): Promise<ToolResult> {
-    if (name === "list_rooms") {
+    if (name === "list_sets") {
         const view = args.view ?? "mine";
         if (view !== "recommended" && view !== "mine" && view !== "saved") {
             return toolError(
@@ -548,7 +548,7 @@ async function callTool(
             // Removed rooms leave holes rather than shifting subsequent offsets.
             const pageIds = ids.slice(offset, offset + limit);
             const fresh = await getSavedRoomsForUser(userId, pageIds);
-            if (fresh === null) return toolError("ルームの取得に失敗しました。", "DATABASE_ERROR", true);
+            if (fresh === null) return toolError("セットの取得に失敗しました。", "DATABASE_ERROR", true);
             const visible = new Map(fresh.filter(room => view === "recommended"
                 ? room.visibility === "public"
                 : view === "mine" ? room.userId === userId : savedIds.has(room.id))
@@ -562,7 +562,7 @@ async function callTool(
             limit,
             next_offset: nextOffset,
             ...(query ? { search_token: searchToken } : {}),
-            rooms: page.map((room) => ({
+            sets: page.map((room) => ({
                 id: room.id,
                 link: room.link ?? room.id,
                 title: room.title ?? null,
@@ -584,13 +584,13 @@ async function callTool(
     const supabase = await createAdminClient();
     const getOwnerProfile = () => getRoomOwnerProfile(userId);
 
-    if (name === "create_room") {
+    if (name === "create_set") {
         const { patch, error } = validateRoomPatch(args);
         if (error) return toolError(error);
 
         const profile = await getOwnerProfile();
         if (!profile) return toolError(
-            "ルームを作成する前にプロフィールを設定してください: " + getEtbUrl(PROFILE_SETUP_PATH),
+            "セットを作成する前にプロフィールを設定してください: " + getEtbUrl(PROFILE_SETUP_PATH),
             "PROFILE_REQUIRED",
         );
 
@@ -626,7 +626,7 @@ async function callTool(
         if (insertError || !data) {
             console.error("MCP room creation failed", insertError?.code);
             return toolError(
-                "ルームを作成できませんでした。入力内容と設定を確認してください。",
+                "セットを作成できませんでした。入力内容と設定を確認してください。",
                 "DATABASE_ERROR",
                 true,
             );
@@ -637,19 +637,19 @@ async function callTool(
         ]);
         revalidateRoomContent();
         return toolResult({
-            room: presentWrittenRoom(data as unknown as JsonRecord),
+            set: presentWrittenRoom(data as unknown as JsonRecord),
             url: getOwnedRoomUrl(data, profile.username),
         });
     }
 
-    if (name === "get_room") {
-        const rawIdentifier = args.room_identifier;
+    if (name === "get_set") {
+        const rawIdentifier = args.set_identifier;
         if (typeof rawIdentifier !== "string" || !rawIdentifier.trim()) {
-            return toolError("room_identifierを指定してください。");
+            return toolError("set_identifierを指定してください。");
         }
         const address = normalizeRoomIdentifier(rawIdentifier);
         if (!address) {
-            return toolError("有効なEi-TypeBombのルームIDまたは共有リンクを指定してください。");
+            return toolError("有効なEi-TypeBombのセットIDまたは共有リンクを指定してください。");
         }
         const { link: identifier, username } = address;
         // The id column is UUID-typed, while custom room links are arbitrary strings.
@@ -670,7 +670,7 @@ async function callTool(
             if (error) {
                 console.error("MCP room lookup by id failed", error.code);
                 return toolError(
-                    "ルームを取得できませんでした。",
+                    "セットを取得できませんでした。",
                     "DATABASE_ERROR",
                     true,
                 );
@@ -688,7 +688,7 @@ async function callTool(
             if (error) {
                 console.error("MCP room lookup by link failed", error.code);
                 return toolError(
-                    "ルームを取得できませんでした。",
+                    "セットを取得できませんでした。",
                     "DATABASE_ERROR",
                     true,
                 );
@@ -701,25 +701,25 @@ async function callTool(
             : null;
         if (!room || (username && profile?.username !== username))
             return toolError(
-                "ルームが見つからないか、アクセス権限がありません。",
+                "セットが見つからないか、アクセス権限がありません。",
                 "ROOM_NOT_FOUND",
             );
         const { data: hasPassword, error: passwordError } = await supabase
             .rpc("room_has_password", { p_room_id: room.id });
         if (passwordError) {
             console.error("MCP room password status lookup failed", passwordError.code);
-            return toolError("ルームを取得できませんでした。", "DATABASE_ERROR", true);
+            return toolError("セットを取得できませんでした。", "DATABASE_ERROR", true);
         }
         return toolResult({
-            room: { ...room, has_password: hasPassword === true },
+            set: { ...room, has_password: hasPassword === true },
             url: getOwnedRoomUrl(room, profile?.username),
         });
     }
 
-    if (name === "update_room") {
-        const roomId = args.room_id;
+    if (name === "update_set") {
+        const roomId = args.set_id;
         if (typeof roomId !== "string" || !roomId.trim()) {
-            return toolError("room_idを指定してください。");
+            return toolError("set_idを指定してください。");
         }
         const { ...input } = args;
         const { patch, error } = validateRoomPatch(input);
@@ -744,10 +744,10 @@ async function callTool(
             version,
         );
         const conflict =
-            "ルームが更新されました。get_roomで再取得してください。";
+            "セットが更新されました。get_setで再取得してください。";
         if (prepared.status === "conflict") return toolError(conflict, "EDIT_CONFLICT");
         if (prepared.status === "error")
-            return toolError("ルームを取得できませんでした。", "DATABASE_ERROR", true);
+            return toolError("セットを取得できませんでした。", "DATABASE_ERROR", true);
         if (typeof patch.password === "string") {
             const hashed = await hashPassword(patch.password, userId);
             if (hashed === null)
@@ -765,7 +765,7 @@ async function callTool(
             try {
                 privacyFence = await blockRoomDataCache(roomId, prepared.previousLink, patch.link as string | undefined);
             } catch {
-                return toolError("ルームの公開設定を安全に変更できませんでした。", "CACHE_UNAVAILABLE", true);
+                return toolError("セットの公開設定を安全に変更できませんでした。", "CACHE_UNAVAILABLE", true);
             }
         }
 
@@ -782,7 +782,7 @@ async function callTool(
         if (!updateError && !data) return toolError(conflict);
         if (updateError || !data) {
             console.error("MCP room update failed", updateError?.code);
-            return toolError("ルームが見つからないか、更新できませんでした。", "DATABASE_ERROR", true);
+            return toolError("セットが見つからないか、更新できませんでした。", "DATABASE_ERROR", true);
         }
         await Promise.all([
             invalidatePublicRooms(),
@@ -791,7 +791,7 @@ async function callTool(
                 : invalidateRoomDataCache(roomId, prepared.previousLink, data.link),
         ]);
         revalidateRoomContent();
-        return toolResult({ room: presentWrittenRoom(data), url: getOwnedRoomUrl(data, (await getOwnerProfile().catch(() => null))?.username) });
+        return toolResult({ set: presentWrittenRoom(data), url: getOwnedRoomUrl(data, (await getOwnerProfile().catch(() => null))?.username) });
     }
 
     return toolError(`未対応のToolです: ${name}`);

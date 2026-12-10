@@ -34,7 +34,7 @@ export const toggleSavedRoom = async (
         room.visibility !== "public" &&
         room.visibility !== "unlisted"
     )) {
-        return { saved: false, error: "このルームは保存できません。" };
+        return { saved: false, error: "このセットは保存できません。" };
     }
 
     const { data, error } = await supabase.rpc(
@@ -49,7 +49,7 @@ export const toggleSavedRoom = async (
         console.error("Failed to toggle saved room:", error);
         return {
             saved: false,
-            error: "ルームの保存状態を更新できませんでした。",
+            error: "セットの保存状態を更新できませんでした。",
         };
     }
 

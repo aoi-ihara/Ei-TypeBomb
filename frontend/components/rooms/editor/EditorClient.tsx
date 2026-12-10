@@ -340,7 +340,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             if (refreshSequence !== refreshSequenceRef.current) return false;
             console.error("Failed to refresh room editor:", error);
             setEditorSyncError(
-                "ルームの最新情報を取得できませんでした。再読み込みしてください。",
+                "セットの最新情報を取得できませんでした。再読み込みしてください。",
             );
             return false;
         }
@@ -416,7 +416,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         } catch (error) {
             console.error("Failed to delete room:", error);
             setDeleteError(
-                "ルームを削除できませんでした。もう一度お試しください。",
+                "セットを削除できませんでした。もう一度お試しください。",
             );
         } finally {
             setIsDeletingRoom(false);
@@ -529,7 +529,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         setVisibilityError("");
 
         if (!roomId) {
-            setVisibilityError("ルームを取得できませんでした。");
+            setVisibilityError("セットを取得できませんでした。");
             return;
         }
 
@@ -752,7 +752,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                             return true;
                         }
                         setSaveError(
-                            "ルームを保存できませんでした。もう一度お試しください。",
+                            "セットを保存できませんでした。もう一度お試しください。",
                         );
                     }
                     return false;
@@ -773,7 +773,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         if (!isLoadedRef.current) {
             setLinkSaveError({
                 value: roomLink,
-                message: "ルームの最新情報を確認してからお試しください。",
+                message: "セットの最新情報を確認してからお試しください。",
             });
             return;
         }
@@ -966,7 +966,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     <input
                         className="w-full outline-none text-2xl font-bold font-mono"
                         value={roomTitle}
-                        placeholder="ルーム名"
+                        placeholder="セット名"
                         data-cursor="text"
                         onChange={(e) => setRoomTitle(e.target.value)}
                     />
@@ -1087,8 +1087,8 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         }
                         open={showPlayWarning}
                         onClose={() => setShowPlayWarning(false)}
-                        title="ルームに単語がありません"
-                        description="ゲームをプレイするためには、ルームに最低でも1つの単語が必要です。"
+                        title="セットに単語がありません"
+                        description="ゲームをプレイするためには、セットに最低でも1つの単語が必要です。"
                         alignment="vertical"
                     >
                         <Button
@@ -1289,10 +1289,10 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                             className=""
                             iconName="trash"
                         >
-                            ルームを削除
+                            セットを削除
                         </Button>
                     }
-                    title="本当にこのルームを削除しますか？"
+                    title="本当にこのセットを削除しますか？"
                     description="この操作は取り消すことができません。"
                     open={showDeleteDialog}
                     alignment="vertical"

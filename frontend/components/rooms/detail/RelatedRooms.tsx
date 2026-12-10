@@ -32,7 +32,7 @@ export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
             });
         } catch (error) {
             console.error("Failed to update saved room", error);
-            setSaveError("ルームの保存状態を更新できませんでした。");
+            setSaveError("セットの保存状態を更新できませんでした。");
         }
     };
 
@@ -40,14 +40,14 @@ export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
     return (
         <section
             className="flex w-full min-w-0 flex-col gap-4"
-            aria-label="関連するルーム"
+            aria-label="関連するセット"
         >
             <h2
                 id="room-editor-settings"
                 data-cursor="text"
                 className="font-bold flex w-fit text-lg mt-4"
             >
-                関連するルーム
+                関連するセット
             </h2>
             {saveError && <p role="alert" className="text-red-500">{saveError}</p>}
             {rooms.map((room) => (

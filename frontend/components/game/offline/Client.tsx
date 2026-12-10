@@ -1090,7 +1090,7 @@ export default function Client({
                                     router.push(getRoomPath(room))
                                 }
                             >
-                                ルームへ戻る
+                                セットへ戻る
                             </Button>
                         </div>
                     ) : memoryReady && showInstructions && !autoStart ? (
@@ -1214,7 +1214,7 @@ export default function Client({
                             });
                         }}
                     >
-                        別のルームを選択
+                        別のセットを選択
                     </Button>
                 }
             />

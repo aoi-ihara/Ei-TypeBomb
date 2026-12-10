@@ -184,7 +184,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
             headers: new Map([["content-type", "application/json"]]),
             text: async () => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
         }),
-        mcp: (args, name = "update_room") => route.POST({
+        mcp: (args, name = "update_set") => route.POST({
             headers: new Map([["content-type", "application/json"]]),
             text: async () => JSON.stringify({ jsonrpc: "2.0", id: 1,
                 method: "tools/call", params: { name, arguments: args } }),
@@ -255,7 +255,7 @@ test("MCP checks authentication before returning method restrictions", async () 
 });
 
 test("MCP updates reject unauthorized and stale edits before hashing; owner edits save", async () => {
-    const args = { room_id: "room", password: "password123", expected_edit_version: 3 };
+    const args = { set_id: "room", password: "password123", expected_edit_version: 3 };
     for (const options of [{ user: null }, { owner: "another" }, { version: 4 },
         { lookupError: true }]) {
         const h = editor(options);
@@ -270,7 +270,7 @@ test("MCP updates reject unauthorized and stale edits before hashing; owner edit
     assert.ok(!(await h.mcp(args)).result.isError);
     assert.deepEqual(h.calls.slice(0, 3), ["lookup", "hash", "write"]);
     assert.equal(h.writes[0].password, "argon2-hash");
-    for (const name of ["update_room", "create_room"]) {
+    for (const name of ["update_set", "create_set"]) {
         const busy = editor({ busy: true });
         const response = await busy.mcp({ ...args, visibility: "private" }, name);
         assert.ok(response.result.isError);
@@ -332,15 +332,15 @@ test("admitted password hashes remain compatible with the existing Argon2 verifi
 });
 
 
-test("MCP get_room accepts canonical room URLs without changing ownership filters", async () => {
+test("MCP get_set accepts canonical room URLs without changing ownership filters", async () => {
     for (const identifier of ["custom-room", "/custom-room",
         "https://ei-typebomb.com/custom-room?ref=chat", "/@owner.profile/custom-room",
         "@owner.profile/custom-room", "https://ei-typebomb.com/@owner.profile/custom-room?ref=chat"]) {
         const h = editor();
-        const response = await h.mcp({ room_identifier: identifier }, "get_room");
+        const response = await h.mcp({ set_identifier: identifier }, "get_set");
         assert.equal(response.result.isError, undefined);
-        assert.equal(response.result.structuredContent.room.link, "custom-room");
-        assert.equal(response.result.structuredContent.room.has_password, false);
+        assert.equal(response.result.structuredContent.set.link, "custom-room");
+        assert.equal(response.result.structuredContent.set.has_password, false);
         assert.equal(response.result.structuredContent.url, "https://ei-typebomb.com/@owner.profile/custom-room");
         assert.equal(h.telemetry[0].isError, false);
     }
@@ -348,20 +348,20 @@ test("MCP get_room accepts canonical room URLs without changing ownership filter
         "https://ei-typebomb.com/another/path", "/@someone.else/custom-room",
         "/@owner.profile/custom-room/edit"]) {
         const h = editor();
-        const response = await h.mcp({ room_identifier: identifier }, "get_room");
+        const response = await h.mcp({ set_identifier: identifier }, "get_set");
         assert.equal(response.result.isError, true);
         assert.equal(h.telemetry[0].isError, false);
         assert.equal(h.telemetry[0].properties.$etb_tool_outcome, "expected_error");
     }
     const notOwner = editor({ owner: "someone-else" });
-    const forbidden = await notOwner.mcp({ room_identifier: "custom-room" }, "get_room");
+    const forbidden = await notOwner.mcp({ set_identifier: "custom-room" }, "get_set");
     assert.equal(forbidden.result.isError, true);
     assert.equal(notOwner.telemetry[0].properties.$etb_error_code, "ROOM_NOT_FOUND");
 });
 
 test("MCP separates expected failures from database failures in PostHog", async () => {
     const expected = editor();
-    const missing = await expected.mcp({ room_identifier: "missing" }, "get_room");
+    const missing = await expected.mcp({ set_identifier: "missing" }, "get_set");
     assert.equal(missing.result.isError, true);
     assert.equal("errorCode" in missing.result, false);
     assert.equal("reportToErrorTracking" in missing.result, false);
@@ -369,7 +369,7 @@ test("MCP separates expected failures from database failures in PostHog", async 
     assert.equal(expected.telemetry[0].properties.$etb_error_code, "ROOM_NOT_FOUND");
 
     const database = editor({ lookupError: true });
-    const failed = await database.mcp({ room_identifier: "custom-room" }, "get_room");
+    const failed = await database.mcp({ set_identifier: "custom-room" }, "get_set");
     assert.equal(failed.result.isError, true);
     assert.equal(database.telemetry[0].isError, true);
     assert.equal(database.telemetry[0].properties.$etb_error_code, "DATABASE_ERROR");
@@ -381,14 +381,14 @@ test("successful owner and MCP updates invalidate the affected room aliases", as
     assert.equal((await owner.update({ id: "room", title: "Changed", link: "new-room" }, 3)).status, "saved");
     assert.ok(owner.calls.includes("invalidate-room:room,custom-room,new-room"));
     const mcp = editor();
-    assert.equal((await mcp.mcp({ room_id: "room", title: "Changed", expected_edit_version: 3 }, "update_room")).result.isError, undefined);
+    assert.equal((await mcp.mcp({ set_id: "room", title: "Changed", expected_edit_version: 3 }, "update_set")).result.isError, undefined);
     assert.ok(mcp.calls.some((call) => call.startsWith("invalidate-room:room,custom-room,")));
 });
 
 for (const context of [undefined, "", "   ", "The user wants to revise a learning activity."]) {
     test(`MCP intent captures context or falls back: ${JSON.stringify(context)}`, async () => {
         const h = editor();
-        await h.mcp({ room_id: "room", expected_edit_version: 3, title: "Private title", context });
+        await h.mcp({ set_id: "room", expected_edit_version: 3, title: "Private title", context });
         const event = h.telemetry.at(-1);
         assert.equal(event.intentSource, context?.trim() ? "context_parameter" : "inferred");
         assert.equal(event.intent, context?.trim() ||
@@ -407,7 +407,7 @@ test("MCP advertises the SDK context argument on every tool", async () => {
 });
 
 test("MCP fallback covers each tool without copying arguments", async () => {
-    for (const name of ["list_rooms", "create_room", "get_room", "update_room", "unknown"]) {
+    for (const name of ["list_sets", "create_set", "get_set", "update_set", "unknown"]) {
         const h = editor();
         await h.mcp({ title: 123, view: "invalid" }, name);
         const event = h.telemetry.at(-1);
@@ -435,7 +435,7 @@ test("room link validation matches the database format and preserves reserved pa
         assert.equal(web.writes[0].link, link);
 
         const mcp = editor();
-        assert.equal((await mcp.mcp({ room_id: "room", link, expected_edit_version: 3 })).result.isError, undefined);
+        assert.equal((await mcp.mcp({ set_id: "room", link, expected_edit_version: 3 })).result.isError, undefined);
         assert.equal(mcp.writes[0].link, link);
     }
     for (const link of ["-ab", "ab_", "ABC", "a".repeat(65), "account"]) {
@@ -444,15 +444,15 @@ test("room link validation matches the database format and preserves reserved pa
         assert.equal(web.writes[0].title, "Updated");
         assert.ok(!("link" in web.writes[0]));
 
-        for (const name of ["create_room", "update_room"]) {
+        for (const name of ["create_set", "update_set"]) {
             const mcp = editor();
-            assert.equal((await mcp.mcp({ room_id: "room", link, expected_edit_version: 3 }, name)).result.isError, true);
+            assert.equal((await mcp.mcp({ set_id: "room", link, expected_edit_version: 3 }, name)).result.isError, true);
             assert.equal(mcp.writes.length, 0);
         }
     }
 
     const response = await editor().listTools();
-    for (const name of ["create_room", "update_room"]) {
+    for (const name of ["create_set", "update_set"]) {
         const schema = response.result.tools.find((tool) => tool.name === name).inputSchema.properties.link;
         assert.equal(schema.minLength, 3);
         assert.equal(schema.maxLength, 64);
@@ -468,27 +468,27 @@ test("editor and MCP write valid restrictions, preserve omissions and reject inv
     assert.equal((await valid.update({ id: "room", title: "Unrelated edit" }, 3)).status, "saved");
     assert.equal("disabled_formats" in valid.writes[1], false);
 
-    const created = await valid.mcp({ disabled_formats: ["multiple_choice"] }, "create_room");
+    const created = await valid.mcp({ disabled_formats: ["multiple_choice"] }, "create_set");
     assert.equal(created.result.isError, undefined);
-    assert.deepEqual(Array.from(created.result.structuredContent.room.disabled_formats), ["multiple_choice"]);
+    assert.deepEqual(Array.from(created.result.structuredContent.set.disabled_formats), ["multiple_choice"]);
 
-    const updated = await valid.mcp({ room_id: "room", disabled_formats: [] });
+    const updated = await valid.mcp({ set_id: "room", disabled_formats: [] });
     assert.equal(updated.result.isError, undefined);
-    assert.deepEqual(Array.from(updated.result.structuredContent.room.disabled_formats), []);
-    const loaded = await valid.mcp({ room_identifier: "custom-room" }, "get_room");
-    assert.deepEqual(loaded.result.structuredContent.room.disabled_formats, ["typing"]);
+    assert.deepEqual(Array.from(updated.result.structuredContent.set.disabled_formats), []);
+    const loaded = await valid.mcp({ set_identifier: "custom-room" }, "get_set");
+    assert.deepEqual(loaded.result.structuredContent.set.disabled_formats, ["typing"]);
 
     for (const value of [null, "typing", ["flashcard"], ["typing", "typing"], [null]]) {
         const invalid = editor();
         assert.equal((await invalid.update({ id: "room", disabledFormats: value }, 3)).status, "error");
-        assert.equal((await invalid.mcp({ room_id: "room", disabled_formats: value })).result.isError, true);
+        assert.equal((await invalid.mcp({ set_id: "room", disabled_formats: value })).result.isError, true);
         assert.equal(invalid.writes.length, 0);
     }
 });
 
 test("MCP refuses to create a room without a profile before hashing or writing", async () => {
     const h = editor({ profile: null });
-    const response = await h.mcp({ visibility: "private", password: "password123" }, "create_room");
+    const response = await h.mcp({ visibility: "private", password: "password123" }, "create_set");
     assert.equal(response.result.isError, true);
     assert.match(response.result.content[0].text, /https:\/\/ei-typebomb\.com\/sign-up\/profile/);
     assert.equal(h.telemetry[0].properties.$etb_error_code, "PROFILE_REQUIRED");
@@ -506,42 +506,42 @@ test("MCP list search forwards only the authenticated identity to the shared AI 
     const collections = { publicRooms, myRooms: [], savedRoomIds: [], savedRooms: [] };
     const h = editor({ collections, searchResult: { ids: ["hidden", "two", "one"] } });
     const result = (await h.mcp({ view: "recommended", query: " English ", limit: 1,
-        userId: "forged" }, "list_rooms")).result;
+        userId: "forged" }, "list_sets")).result;
     assert.equal(result.isError, undefined);
     assert.deepEqual(h.searches, [{ query: "English", userId: "owner", ipHash: null }]);
     assert.equal(result.structuredContent.total, 2);
     assert.equal(result.structuredContent.next_offset, 1);
-    assert.equal(result.structuredContent.rooms[0].id, "two");
+    assert.equal(result.structuredContent.sets[0].id, "two");
     const token = result.structuredContent.search_token;
     assert.ok(token);
-    const second = (await h.mcp({ view: "recommended", query: "English", limit: 1, offset: 1, search_token: token }, "list_rooms")).result;
-    assert.equal(second.structuredContent.rooms[0].id, "one");
+    const second = (await h.mcp({ view: "recommended", query: "English", limit: 1, offset: 1, search_token: token }, "list_sets")).result;
+    assert.equal(second.structuredContent.sets[0].id, "one");
     assert.equal(h.searches.length, 1);
-    assert.equal((await h.mcp({ view: "recommended", query: "other", offset: 1, search_token: token }, "list_rooms")).result.isError, true);
-    assert.equal((await h.mcp({ view: "recommended", query: "English", offset: 1 }, "list_rooms")).result.isError, true);
+    assert.equal((await h.mcp({ view: "recommended", query: "other", offset: 1, search_token: token }, "list_sets")).result.isError, true);
+    assert.equal((await h.mcp({ view: "recommended", query: "English", offset: 1 }, "list_sets")).result.isError, true);
     publicRooms[0].visibility = "private";
-    const removed = (await h.mcp({ view: "recommended", query: "English", limit: 1, offset: 1, search_token: token }, "list_rooms")).result;
-    assert.equal(removed.structuredContent.rooms.length, 0);
+    const removed = (await h.mcp({ view: "recommended", query: "English", limit: 1, offset: 1, search_token: token }, "list_sets")).result;
+    assert.equal(removed.structuredContent.sets.length, 0);
     assert.equal(h.searches.length, 1);
 
     const guest = editor({ user: null, collections });
-    assert.equal((await guest.mcp({ view: "recommended", query: "English" }, "list_rooms")).unauthorized, true);
+    assert.equal((await guest.mcp({ view: "recommended", query: "English" }, "list_sets")).unauthorized, true);
     assert.equal(guest.searches.length, 0);
 });
 
 test("MCP list search validates queries and skips AI for blank and keyword-only views", async () => {
     const room = { id: "mine", title: "English vocabulary", visibility: "private", userId: "owner" };
     const h = editor({ collections: { publicRooms: [], myRooms: [room], savedRoomIds: [], savedRooms: [] } });
-    const schema = (await h.listTools()).result.tools.find(tool => tool.name === "list_rooms").inputSchema;
+    const schema = (await h.listTools()).result.tools.find(tool => tool.name === "list_sets").inputSchema;
     assert.equal(schema.properties.query.type, "string");
     assert.ok(!schema.required?.includes("query"));
     for (const query of [123, "x".repeat(1024)]) {
-        assert.equal((await h.mcp({ view: "recommended", query }, "list_rooms")).result.isError, true);
+        assert.equal((await h.mcp({ view: "recommended", query }, "list_sets")).result.isError, true);
     }
     for (const query of ["", "English"]) {
-        const result = (await h.mcp({ view: "mine", query }, "list_rooms")).result;
+        const result = (await h.mcp({ view: "mine", query }, "list_sets")).result;
         assert.equal(result.isError, undefined);
-        assert.equal(result.structuredContent.rooms[0].id, "mine");
+        assert.equal(result.structuredContent.sets[0].id, "mine");
     }
     assert.equal(h.searches.length, 0);
 });

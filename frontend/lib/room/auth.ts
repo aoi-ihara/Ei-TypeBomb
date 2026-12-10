@@ -97,7 +97,7 @@ export const prepareRoomJoin = async (link: string) => {
     if (error) {
         console.error(error);
         return {
-            error: "ルーム情報を取得できませんでした。しばらくしてから再度お試しください。",
+            error: "セット情報を取得できませんでした。しばらくしてから再度お試しください。",
         };
     }
     if (!data) return null;
@@ -134,24 +134,24 @@ export const signInToRoom = async (
     turnstileToken?: string,
     playMode?: RoomPlayMode,
 ) => {
-    if (!isUUID(room.id, 4)) return "ルームIDが正しくありません。";
+    if (!isUUID(room.id, 4)) return "セットIDが正しくありません。";
 
     const access = await readRoomAccess(room.id);
-    if (!access) return "ルームが見つかりません。";
+    if (!access) return "セットが見つかりません。";
 
     if (access.visibility !== "private") {
         await setAuthCookie(room.id);
     } else {
         const userId = await getUser();
         const authVersion = access.auth_version;
-        if (authVersion === null) return "ルームの認証情報を取得できませんでした。";
+        if (authVersion === null) return "セットの認証情報を取得できませんでした。";
 
         if (userId && access.user_id === userId) {
             if (!(await setOwnerAuthCookie(room.id, authVersion, userId))) {
                 return "アカウントにサインインし直してください。";
             }
         } else if (!access.has_password) {
-            return "ルームが見つかりません。";
+            return "セットが見つかりません。";
         } else if (!room.password) {
             const current = await readRoomToken();
             if (current?.roomId !== room.id || !(await roomTokenIsCurrent(current.payload, access, userId))) {
@@ -169,7 +169,7 @@ export const signInToRoom = async (
                 .rpc("read_room_password_hash", { p_room_id: room.id });
 
             if (error || typeof data !== "string" || !data) {
-                return "ルームのパスワードを確認できませんでした。";
+                return "セットのパスワードを確認できませんでした。";
             }
             if (!(await argon2.verify(data, room.password))) return "パスワードが正しくありません。";
 

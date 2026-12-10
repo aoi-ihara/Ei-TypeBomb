@@ -352,7 +352,7 @@ export class RoomDO extends DurableObject<Env> {
             (!saved.ownership || saved.ownership.lifecycle === "DELETED") &&
             !initial
         )
-            throw new ClientError("ルーム情報を取得できませんでした。");
+            throw new ClientError("セット情報を取得できませんでした。");
         const game = new DistributedRoom(
             roomId,
             this.control,
@@ -442,7 +442,7 @@ export class RoomDO extends DurableObject<Env> {
         const text =
             error instanceof ClientError
                 ? error.message
-                : "認証またはルーム処理に失敗しました。再度お試しください。";
+                : "認証またはセット処理に失敗しました。再度お試しください。";
         this.send(ws, "error", {
             message: text,
             ...recoveryFailure(error),
@@ -489,7 +489,7 @@ export class RoomDO extends DurableObject<Env> {
             (previousRoomId && previousRoomId !== authenticatedRoomId)
         ) {
             throw new ClientError(
-                "認証されたルームが接続先と一致しません。",
+                "認証されたセットが接続先と一致しません。",
             );
         }
         const stableId = response.sessionToken
@@ -519,7 +519,7 @@ export class RoomDO extends DurableObject<Env> {
                 this.env,
             );
             if (!room)
-                throw new ClientError("ルーム情報を取得できませんでした。");
+                throw new ClientError("セット情報を取得できませんでした。");
             requireRoomItems(room);
             this.game = { room, revision: 0 };
             await this.ctx.storage.put("state", this.game);

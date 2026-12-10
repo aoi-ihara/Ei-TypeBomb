@@ -33,7 +33,7 @@ export const updateRoomFromId = async (
     expectedEditVersion: number,
 ): Promise<RoomUpdateResult> => {
     if (!Number.isSafeInteger(expectedEditVersion) || expectedEditVersion < 0) {
-        return { status: "error", message: "ルームの更新番号が不正です。" };
+        return { status: "error", message: "セットの更新番号が不正です。" };
     }
     room = validRoomUpdate(room);
     const validationErrors: string[] = [];
@@ -152,7 +152,7 @@ export const updateRoomFromId = async (
     );
     if (prepared.status === "conflict") return { status: "conflict" };
     if (prepared.status === "error")
-        return { status: "error", message: "ルームを取得できませんでした。" };
+        return { status: "error", message: "セットを取得できませんでした。" };
     // Only an authenticated owner editing the current version may spend hashing
     // resources. Keep the conditional UPDATE below to fence edits during hashing.
     if (shouldUpdatePassword && typeof pendingPassword === "string") {
@@ -173,7 +173,7 @@ export const updateRoomFromId = async (
         try {
             privacyFence = await blockRoomDataCache(room.id, prepared.previousLink, room.link);
         } catch {
-            return { status: "error", message: "ルームの公開設定を安全に変更できませんでした。もう一度お試しください。" };
+            return { status: "error", message: "セットの公開設定を安全に変更できませんでした。もう一度お試しください。" };
         }
     }
     const { data, error: updateError } = await supabase
@@ -206,7 +206,7 @@ export const updateRoomFromId = async (
         }
         return {
             status: "error",
-            message: "ルームを保存できませんでした。もう一度お試しください。",
+            message: "セットを保存できませんでした。もう一度お試しください。",
         };
     }
     if (!data) {
@@ -220,7 +220,7 @@ export const updateRoomFromId = async (
         if (!lookupError && existing) return { status: "conflict" };
         return {
             status: "error",
-            message: "ルームが見つからないか、アクセス権限がありません。",
+            message: "セットが見つからないか、アクセス権限がありません。",
         };
     }
 
