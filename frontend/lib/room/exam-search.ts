@@ -8,7 +8,7 @@ import {
 
 export { normalizeSearchText } from "./keyword-search";
 
-type ExamRoom = Pick<KeywordRoom, "title" | "explanation">;
+type ExamRoom = KeywordRoom;
 
 const examName = /実用英語技能検定|日本漢字能力検定|実用数学技能検定|日本語能力試験|英検|漢検|数検|数学検定|\b(?:toeic|toefl|ielts|jlpt|eiken)\b/;
 const examAliases: Record<string, string> = {
@@ -22,18 +22,25 @@ const examAliases: Record<string, string> = {
 const examIntent = /検定\s*(?:の\s*)?(?:対策|試験|向け)|資格\s*(?:試験|対策)|^検定$/;
 const examGrade = /^\s*(?:の\s*)?((?:準\s*)?\d+\s*級|n[1-5](?![a-z0-9]))/;
 
-function findExam(text: string) {
-    const match = examName.exec(text);
-    if (!match) return null;
+function parseExam(text: string, match: RegExpExecArray | RegExpMatchArray) {
     const name = examAliases[match[0]] ?? match[0];
-    const afterName = text.slice(match.index + match[0].length);
+    const afterName = text.slice((match.index ?? 0) + match[0].length);
     const gradeMatch = examGrade.exec(afterName);
     const grade = gradeMatch?.[1].replace(/\s+/g, "");
     return {
         name,
         grade,
-        remainder: `${text.slice(0, match.index)} ${afterName.slice(gradeMatch?.[0].length ?? 0)}`,
+        remainder: `${text.slice(0, match.index ?? 0)} ${afterName.slice(gradeMatch?.[0].length ?? 0)}`,
     };
+}
+
+function findExam(text: string) {
+    const match = examName.exec(text);
+    return match ? parseExam(text, match) : null;
+}
+
+function findExams(text: string) {
+    return Array.from(text.matchAll(new RegExp(examName.source, "g")), match => parseExam(text, match));
 }
 
 export function createExamSearchScorer(query: string) {
@@ -43,11 +50,12 @@ export function createExamSearchScorer(query: string) {
     const remainder = (requestedExam?.remainder ?? text)
         .replace(examIntent, " ").replace(/^\s*対策/u, "");
     const scoreRemainder = createKeywordScorer(remainder, ROOM_KEYWORD_WEIGHTS);
+    const scoreIdentifier = createKeywordScorer(query, [0.3, 0.1]);
 
     return (room: ExamRoom) => {
         const fields = [room.title, room.explanation].map(value => normalizeSearchText(value ?? ""));
-        const exams = fields.map(findExam);
-        const coverage = scoreRemainder(fields);
+        const exams = fields.flatMap(findExams);
+        const coverage = Math.max(scoreRemainder(fields), scoreIdentifier([room.link, room.id]));
 
         if (!requestedExam) {
             const preparesForExam = exams.some(Boolean) || fields.some(field => examIntent.test(field));
