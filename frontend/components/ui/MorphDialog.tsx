@@ -210,12 +210,20 @@ export default function MorphDialog({
                 }
             }
         };
+        const onEscape = (event: KeyboardEvent) => {
+            if (!matchesShortcut(event, "Escape")) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            closeFromKeyboard();
+        };
+        document.addEventListener("keydown", onEscape, true);
         const previousOverflow = document.body.style.overflow;
         document.body.style.overflow = "hidden";
         document.addEventListener("keydown", onKeyDown);
         return () => {
             document.body.style.overflow = previousOverflow;
             document.removeEventListener("keydown", onKeyDown);
+            document.removeEventListener("keydown", onEscape, true);
         };
     }, [anchor, open]);
 
