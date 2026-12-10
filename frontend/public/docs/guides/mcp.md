@@ -66,7 +66,7 @@ https://ei-typebomb.com/api/mcp
 
 ETBの
 
-[アカウントページ](https://ei-typebomb.com/account)
+[アカウントページ](https://ei-typebomb.com/account/integrations)
 
 を開き、**アプリ**を選択すると、接続されているエージェントの一覧を見ることができます。
 
