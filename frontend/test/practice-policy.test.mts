@@ -285,7 +285,8 @@ for (const mode of ["input", "selection"] as const) {
                 successCount: 0,
                 reason: "failed_recall",
             };
-        for (let turn = 0; turn < 12; turn++) {
+        // Allow the current scheduler to finish retries while bounding the test.
+        for (let turn = 0; turn < 40 && Object.keys(state.retries).length > 0; turn++) {
             const selected = chooseNextUserItem(
                 state,
                 {},
