@@ -3,7 +3,7 @@ import AccountPage from "../AccountPage";
 
 export default function Page() {
     return (
-        <AccountPage title="設定">
+        <AccountPage title="環境設定">
             <div className="flex w-full flex-col gap-4">
                 <Button
                     className="w-full"
