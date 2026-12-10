@@ -30,7 +30,7 @@ export default async function OfflinePlayPage(request: RoomRequest) {
             <Client
                 room={{ ...room, distractorConfig, ownerUsername: address.ownerUsername }}
                 answerMode={answerMode}
-                autoStart={options.length === 1}
+                autoStart={options.length === 1 || requestedMode === answerMode}
                 visibility={address.visibility}
             />
         </div>
