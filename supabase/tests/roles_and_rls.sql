@@ -94,7 +94,8 @@ insert into auth.users (id) values ('a11a0000-0000-4000-8000-000000000003');
 insert into public.rooms (id, user_id, title, visibility)
 values
     ('a11a0000-0000-4000-8000-000000000004', 'a11a0000-0000-4000-8000-000000000003', 'Other private set', 'private'),
-    ('a11a0000-0000-4000-8000-000000000005', 'a11a0000-0000-4000-8000-000000000001', 'Own private set', 'private');
+    ('a11a0000-0000-4000-8000-000000000005', 'a11a0000-0000-4000-8000-000000000001', 'Own private set', 'private'),
+    ('a11a0000-0000-4000-8000-000000000006', 'a11a0000-0000-4000-8000-000000000003', 'Other unlisted set', 'unlisted');
 
 set local role authenticated;
 select set_config('request.jwt.claims',
@@ -106,7 +107,7 @@ values ('rls-fixture', 'Explicit profile');
 do $
 declare
     owner_id constant uuid := 'a11a0000-0000-4000-8000-000000000001';
-    unlisted_id constant uuid := 'a11a0000-0000-4000-8000-000000000002';
+    unlisted_id constant uuid := 'a11a0000-0000-4000-8000-000000000006';
     other_private_id constant uuid := 'a11a0000-0000-4000-8000-000000000004';
     own_private_id constant uuid := 'a11a0000-0000-4000-8000-000000000005';
 begin
@@ -144,6 +145,20 @@ begin
 end;
 $;
 
+reset role;
+update public.rooms set visibility = 'private'
+where id = 'a11a0000-0000-4000-8000-000000000006';
+set local role authenticated;
+do $
+begin
+    if public.toggle_ei_typebomb_saved_room(
+        'a11a0000-0000-4000-8000-000000000001',
+        'a11a0000-0000-4000-8000-000000000006'
+    ) then
+        raise exception 'User could not unsave a set that became private';
+    end if;
+end;
+$;
 reset role;
 -- The service-role write path must also respect set visibility.
 set local role service_role;
