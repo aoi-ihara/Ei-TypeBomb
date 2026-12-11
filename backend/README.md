@@ -66,3 +66,19 @@ To migrate, deploy the compatible code first, configure the matching public
 and private JWKs in the intended environment and verify room access against
 that Supabase project before removing the old JWT_KEY_ID or retiring old keys.
 Production and Beta must not share signing credentials.
+
+### JWT configuration diagnostics
+
+If a room token cannot be issued or verified, inspect the server-side
+`authentication_failed` record. The client still receives a generic error.
+Common diagnostic codes:
+
+- `JWT_CONFIG_KID_MISMATCH`: public JWK kid differs from legacy JWT_KEY_ID.
+  Remove the legacy setting only for environments whose JWK contains kid,
+  or make the values match. Do not remove a shared production setting blindly.
+- `JWT_CONFIG_PRIVATE_KID_MISMATCH`: private JWK kid differs from the public key ID.
+- `JWT_CONFIG_KEY_PAIR_MISMATCH`: public/private coordinates differ.
+- `JWT_CONFIG_PUBLIC_JSON_INVALID` / `JWT_CONFIG_PRIVATE_JSON_INVALID`: malformed JSON.
+- `JWT_CONFIG_PUBLIC_IMPORT_FAILED` / `JWT_CONFIG_PRIVATE_IMPORT_FAILED`: crypto import failed.
+
+No key material, raw parser errors, or tokens are logged.

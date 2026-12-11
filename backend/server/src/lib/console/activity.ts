@@ -1,3 +1,5 @@
+import { JWT_CONFIG_CODES } from "../../../../shared/jwtKeys";
+
 /** Dashboard-only event history. Persistent logging remains per occurrence. */
 export type ConsoleActivity = {
     context: string;
@@ -29,6 +31,7 @@ export function appendActivity(
 const phases = new Set(["room_token", "session_token", "room_access", "room_issue", "session_issue"]);
 const operations = new Set(["route", "report", "leave", "socket", "credentials", "issue"]);
 const codes = new Set([
+    ...JWT_CONFIG_CODES,
     "JWT_MISSING", "JWT_EXPIRED", "JWT_INVALID_SIGNATURE", "JWT_UNKNOWN_KID",
     "JWT_INVALID_ISSUER", "JWT_INVALID_AUDIENCE", "JWT_INVALID_CLAIMS",
     "JWT_INVALID_FORMAT", "JWT_VERIFICATION_FAILED", "JWT_CONFIG_INVALID",

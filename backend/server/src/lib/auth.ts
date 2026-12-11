@@ -6,16 +6,24 @@ import { readPublicJwtConfig } from "../../../shared/jwtKeys";
 import { canReadPlayableRoom } from "../../../shared/roomAccess";
 import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
-import { AuthDiagnosticError, jwtDiagnostic, reportAuthDiagnostic, type AuthPhase } from "../../../shared/authDiagnostics";
+import { AuthDiagnosticError, jwtDiagnostic, jwtConfigDiagnostic, reportAuthDiagnostic, type AuthPhase } from "../../../shared/authDiagnostics";
 
-const { jwk, kid: KEY_ID } = readPublicJwtConfig(process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID);
+function loadPublicConfig() {
+    try { return readPublicJwtConfig(process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID); }
+    catch (error) {
+        const failure = jwtConfigDiagnostic(error, "room_token");
+        reportAuthDiagnostic(failure, "node", "credentials", logLocalAuthFailure);
+        throw failure;
+    }
+}
+const { jwk, kid: KEY_ID } = loadPublicConfig();
 const publicKeyPromise = importJWK(jwk, "ES256");
 // Observe a rejected import at startup even before the first request.
 void publicKeyPromise.catch(() => undefined);
 
 async function getVerificationKey(phase: AuthPhase) {
     try { return await publicKeyPromise; }
-    catch { throw new AuthDiagnosticError(phase, "JWT_CONFIG_INVALID"); }
+    catch (error) { throw jwtConfigDiagnostic(error, phase); }
 }
 
 async function requireSignedRoomToken(token: string): Promise<string> {

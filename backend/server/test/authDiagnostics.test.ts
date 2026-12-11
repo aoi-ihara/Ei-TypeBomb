@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AuthDiagnosticError, isRetryableAuthFailure, jwtDiagnostic, reportAuthDiagnostic } from "../../shared/authDiagnostics";
+import { AuthDiagnosticError, isRetryableAuthFailure, jwtDiagnostic, jwtConfigDiagnostic, reportAuthDiagnostic } from "../../shared/authDiagnostics";
 import { connectionErrorDetails, isTerminalConnectionError } from "../../../frontend/lib/room/connectionLogger";
 import { canReadPlayableRoom } from "../../shared/roomAccess";
 
@@ -69,4 +69,40 @@ test("temporary access failures remain retryable without weakening authorization
     }
     assert.equal(isTerminalConnectionError({ code: "AUTH_FAILED" }), true);
     assert.equal(isTerminalConnectionError({ code: "OTHER", retryable: false }), true);
+});
+
+import { parseEtbJwk, readPublicJwtConfig, assertMatchingJwtKeys, type JwtConfigCode } from "../../shared/jwtKeys";
+
+test("configuration failures retain actionable fixed codes and never include credentials", () => {
+    const coordinate = "A".repeat(43);
+    const publicKey = { kty: "EC", crv: "P-256", x: coordinate, y: coordinate, kid: "preview-kid" };
+    const privateKey = { ...publicKey, d: coordinate };
+    const raw = JSON.stringify(publicKey);
+    const cases: Array<[() => unknown, JwtConfigCode]> = [
+        [() => readPublicJwtConfig(raw, "production-kid"), "JWT_CONFIG_KID_MISMATCH"],
+        [() => readPublicJwtConfig(undefined), "JWT_CONFIG_PUBLIC_KEY_MISSING"],
+        [() => parseEtbJwk(undefined, "private"), "JWT_CONFIG_PRIVATE_KEY_MISSING"],
+        [() => readPublicJwtConfig("{secret"), "JWT_CONFIG_PUBLIC_JSON_INVALID"],
+        [() => parseEtbJwk("{secret", "private"), "JWT_CONFIG_PRIVATE_JSON_INVALID"],
+        [() => readPublicJwtConfig(JSON.stringify({ ...publicKey, crv: "P-384" })), "JWT_CONFIG_INVALID_CURVE"],
+        [() => readPublicJwtConfig(JSON.stringify({ ...publicKey, key_ops: ["sign"] })), "JWT_CONFIG_INVALID_KEY_OPS"],
+        [() => readPublicJwtConfig(JSON.stringify(privateKey)), "JWT_CONFIG_PUBLIC_CONTAINS_PRIVATE"],
+        [() => assertMatchingJwtKeys(parseEtbJwk(JSON.stringify({ ...privateKey, kid: "other" }), "private"), readPublicJwtConfig(raw).jwk, publicKey.kid), "JWT_CONFIG_PRIVATE_KID_MISMATCH"],
+        [() => assertMatchingJwtKeys(parseEtbJwk(JSON.stringify({ ...privateKey, x: "B".repeat(43) }), "private"), readPublicJwtConfig(raw).jwk, publicKey.kid), "JWT_CONFIG_KEY_PAIR_MISMATCH"],
+    ];
+    for (const [action, code] of cases) {
+        assert.throws(action, (error: unknown) => {
+            const diagnostic = jwtConfigDiagnostic(error, "room_issue");
+            assert.equal(diagnostic.diagnosticCode, code);
+            const records: Record<string, unknown>[] = [];
+            const packet = reportAuthDiagnostic(diagnostic, "web", "issue", record => records.push(record));
+            assert.equal(records[0].diagnosticCode, code);
+            assert.deepEqual(Object.keys(packet).sort(), ["code", "diagnosticId", "phase"]);
+            assert.doesNotMatch(JSON.stringify([diagnostic, records, packet]), /secret|preview-kid|production-kid|AAAA/);
+            return true;
+        });
+    }
+    assert.equal(jwtConfigDiagnostic(new Error("secret"), "room_issue", "JWT_CONFIG_PRIVATE_IMPORT_FAILED").diagnosticCode, "JWT_CONFIG_PRIVATE_IMPORT_FAILED");
+    assert.equal(jwtConfigDiagnostic(new Error("secret"), "room_token").diagnosticCode, "JWT_CONFIG_PUBLIC_IMPORT_FAILED");
+    assert.equal(readPublicJwtConfig(raw).kid, "preview-kid");
 });
