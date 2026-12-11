@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { logLocalAuthFailure } from "./console";
 import { ROOM_JWT_POLICY, SESSION_JWT_POLICY } from "../../../shared/jwtPolicy";
 import { importJWK, jwtVerify, type JWK } from "jose";
 import { canReadPlayableRoom } from "../../../shared/roomAccess";
@@ -39,7 +40,7 @@ async function requireSignedRoomToken(token: string): Promise<string> {
 export const verifySignedRoomToken = async (token: string): Promise<string | null> => {
     try { return await requireSignedRoomToken(token); }
     catch (error) {
-        reportAuthDiagnostic(jwtDiagnostic(error, "room_token"), "node", "leave");
+        reportAuthDiagnostic(jwtDiagnostic(error, "room_token"), "node", "leave", logLocalAuthFailure);
         return null;
     }
 };

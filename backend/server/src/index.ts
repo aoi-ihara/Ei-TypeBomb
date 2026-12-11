@@ -13,6 +13,7 @@ import {
     logError,
     logEvent,
     logLocalEvent,
+    logLocalAuthFailure,
     recordLatencySample,
     setServerState,
     startConsole,
@@ -232,7 +233,7 @@ for (const path of ["/cluster/route", "/cluster/report"]) {
         } catch (error) {
             if (error instanceof AuthDiagnosticError) {
                 const diagnostic = reportAuthDiagnostic(error, "node", path.endsWith("report") ? "report" : "route",
-                    (record) => logLocalEvent("SERVER", "authentication_failed", record));
+                    logLocalAuthFailure);
                 exposeTimings();
                 // Preserve the existing route status contract and fallback behavior.
                 const forbidden = error.phase === "room_token" || error.diagnosticCode === "ROOM_ACCESS_DENIED";
@@ -865,7 +866,7 @@ io.on("connection", (socket) => {
         } catch (error) {
             if (error instanceof AuthDiagnosticError) {
                 const diagnostic = reportAuthDiagnostic(error, "node", "socket",
-                    (record) => logLocalEvent("SERVER", "authentication_failed", record));
+                    logLocalAuthFailure);
                 socket.emit("error", { message: "認証に失敗しました。セットに入り直してください。", retryable: false, ...diagnostic });
                 return;
             }

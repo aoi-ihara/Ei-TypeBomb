@@ -1,3 +1,5 @@
+import type { ConsoleActivity } from "./activity";
+
 type Peer = {
     role: string;
     url: string;
@@ -25,7 +27,7 @@ type DashboardInput = {
     uptime: number;
     port: number;
     rooms: { id: string; players: unknown[]; isStart: boolean }[];
-    events: { context: string; message: string; at: number }[];
+    events: ConsoleActivity[];
     latencySamples: { at: number; value: number }[];
     roomIssues: ReadonlyMap<string, number>;
     snapshot?: DashboardSnapshot;
@@ -171,8 +173,12 @@ export function renderDashboard(input: DashboardInput): string {
     if (!input.events.length) line(part("Server ready", "muted"));
     for (const event of input.events.slice(-8).reverse()) {
         const time = new Date(event.at).toLocaleTimeString("en-GB", { hour12: false });
+        const tone = event.context === "ERROR" ? "bad" : "normal";
+        const count = (event.count ?? 1) > 1 ? `x${event.count}  ` : "";
         line(part(time + "  ", "muted"), part((event.context === "ROOM" ? "SET" : event.context) + "  ",
-            event.context === "ERROR" ? "bad" : "muted"), part(event.message, event.context === "ERROR" ? "bad" : "normal"));
+            event.context === "ERROR" ? "bad" : "muted"),
+            part(count, tone), part(event.message, tone),
+            ...(event.diagnosticId ? [part("  · " + event.diagnosticId, "muted")] : []));
     }
     if (lines.length > height) {
         // At low heights preserve connection/cluster details first, but explicitly mark truncation.

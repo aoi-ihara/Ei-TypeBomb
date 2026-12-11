@@ -67,3 +67,11 @@ these records. Existing routing statuses and quorum/election rules are unchanged
 Worker socket authentication now explicitly reports terminal credential failures
 like the Node runtime instead of waiting indefinitely. No new telemetry vendor
 or logging dependency is required.
+
+On Node's interactive dashboard, authentication failures are red ERROR rows
+with the safe cause, phase, operation and upstream HTTP/code when available.
+Adjacent events with the same context and displayed cause are grouped as xN;
+the timestamp and diagnostic ID are the latest occurrence. Different causes
+or intervening visible events start a new row. The persistent JSON log still
+contains every occurrence with its own ID and ERROR level; expected auth
+rejections do not trigger automatic incident reporting.
