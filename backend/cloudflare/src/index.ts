@@ -1,3 +1,4 @@
+import { AuthDiagnosticError, reportAuthDiagnostic } from "../../shared/authDiagnostics";
 import { reportWorkerIncident } from "./lib/incidents";
 import { parsePageExit } from "../../shared/distributed/pageExit";
 import { recoveryFailure, transientRecoveryFailure } from "../../shared/distributed/recovery";
@@ -95,7 +96,7 @@ export default {
                 const roomId = await verifyRoomToken(data.jwtToken, env);
                 const report = url.pathname.endsWith("report");
                 if (data.roomId && data.roomId !== roomId)
-                    throw new Error("Wrong room");
+                    throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
                 if (report) {
                     await verifyClientSessionToken(
                         data.sessionToken,
@@ -125,6 +126,11 @@ export default {
                     { headers: cors },
                 );
             } catch (error) {
+                if (error instanceof AuthDiagnosticError) {
+                    const operation = url.pathname.endsWith("leave") ? "leave" : url.pathname.endsWith("report") ? "report" : "route";
+                    const diagnostic = reportAuthDiagnostic(error, "worker", operation);
+                    return Response.json(diagnostic, { status: 503, headers: cors });
+                }
                 // Diagnose failed promotion/peer lookups in Worker logs without
                 // exposing cluster internals or secrets to unauthenticated clients.
                 console.error(

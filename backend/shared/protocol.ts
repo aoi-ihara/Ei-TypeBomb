@@ -1,3 +1,4 @@
+import type { AuthPhase } from "./authDiagnostics";
 import type { WordSubmission } from "./study-formats";
 import type { Room, GameLoser } from "./types";
 export type ClientPayloads = {
@@ -51,7 +52,13 @@ export type ServerPayloads = {
         latencyMs: number | null;
     };
     pong: undefined;
-    error: { message: string };
+    error: {
+        message: string;
+        code?: string;
+        retryable?: boolean;
+        diagnosticId?: string;
+        phase?: AuthPhase;
+    };
 };
 type Packets<T> = { [K in keyof T]: { event: K; data: T[K] } }[keyof T];
 export type ClientGameEvent = Packets<ClientPayloads>;

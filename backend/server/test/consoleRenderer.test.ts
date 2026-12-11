@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderDashboard, type DashboardSnapshot } from "../src/lib/console/renderer";
+import { appendActivity, authFailureActivity, type ConsoleActivity } from "../src/lib/console/activity";
 
 const snapshot: DashboardSnapshot = {
     role: "primary", draining: false, connections: 4, playing: 2,
@@ -49,4 +50,51 @@ test("recent error stays visible even when activity panel is truncated", () => {
     assert.doesNotMatch(output, /RECENT ACTIVITY/);
     assert.match(frame({ width: 60, height: 2, events }), /Recent error/);
     assert.doesNotMatch(frame(), /Recent error/);
+});
+
+test("adjacent identical events aggregate before eviction and keep the latest timestamp", () => {
+    const events: ConsoleActivity[] = [];
+    appendActivity(events, { context: "SERVER", message: "ready", at: 1 }, 3);
+    for (let i = 2; i < 102; i++)
+        appendActivity(events, { context: "ERROR", message: "rejected", at: i }, 3);
+    assert.equal(events.length, 2);
+    assert.equal(events[1].count, 100);
+    assert.equal(events[1].at, 101);
+    appendActivity(events, { context: "SERVER", message: "rejected", at: 102 }, 3);
+    appendActivity(events, { context: "ERROR", message: "rejected", at: 103 }, 3);
+    assert.equal(events.length, 3);
+    assert.equal(events[0].count, 100);
+    assert.equal(events[2].count, undefined);
+    assert.match(frame({ events }), /ERROR  x100  rejected/);
+});
+
+test("authentication errors display red with distinct causes and latest correlation ID", () => {
+    const events: ConsoleActivity[] = [];
+    const record = {
+        diagnosticCode: "ROOM_ACCESS_HTTP_ERROR", phase: "room_access",
+        operation: "route", upstreamStatus: 401, upstreamCode: "PGRST301",
+        diagnosticId: "3c789c1f-91af-4be0-8df3-0e0e6d3fb402",
+        jwtToken: "private-secret",
+    };
+    appendActivity(events, authFailureActivity(record, 1), 12);
+    const latest = "3c789c1f-91af-4be0-8df3-0e0e6d3fb403";
+    appendActivity(events, authFailureActivity({ ...record, diagnosticId: latest }, 2), 12);
+    assert.equal(events[0].diagnosticId, latest);
+    assert.equal(events[0].count, 2);
+    appendActivity(events, authFailureActivity({ ...record, upstreamStatus: 403 }, 3), 12);
+    assert.equal(events.length, 2);
+    const output = frame({ events, color: true, width: 200 });
+    assert.ok(output.includes("\x1b[31mERROR  \x1b[0m"));
+    assert.ok(output.includes("\x1b[31mx2  \x1b[0m"));
+    assert.match(output, /ROOM_ACCESS_HTTP_ERROR · room_access · route · HTTP 401 · PGRST301/);
+    assert.match(output, /HTTP 403/);
+    assert.match(output, new RegExp(latest));
+    assert.doesNotMatch(output, /private-secret/);
+    const monochrome = frame({ events, color: false, width: 200 });
+    assert.doesNotMatch(monochrome, /\x1b/);
+    assert.match(monochrome, /ERROR  x2/);
+    assert.deepEqual(authFailureActivity({
+        diagnosticCode: "private-secret", phase: "private-secret",
+        upstreamCode: "private-secret", diagnosticId: "private-secret",
+    }, 1), { context: "ERROR", at: 1, diagnosticId: undefined, message: "AUTH_FAILED" });
 });

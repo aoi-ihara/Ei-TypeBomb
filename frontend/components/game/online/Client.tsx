@@ -280,7 +280,12 @@ export default function Clinet({
 
         const configuredServers = getEffectiveClusterServers(clusterServers);
         const primaryUrl = configuredServers[0] ?? resolveServerUrl();
-        const sessionTokenPromise = getClientSessionToken().catch(() => null);
+        const sessionTokenPromise = getClientSessionToken().catch(() => {
+            connectionError("AUTH", "Unable to obtain client session credentials", {
+                code: "SESSION_CREDENTIALS_UNAVAILABLE",
+            });
+            return null;
+        });
         let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
         let disposed = false;
         const secondaryUrl = configuredServers.length
@@ -379,6 +384,8 @@ export default function Clinet({
                     {
                         server: candidate.url,
                         tier: candidate.tier,
+                        code: "JWT_MISSING",
+                        phase: !authToken ? "room_token" : "session_token",
                         reason: !authToken
                             ? "room_token_missing"
                             : "session_token_missing",

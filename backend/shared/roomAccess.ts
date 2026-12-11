@@ -1,3 +1,5 @@
+import { AuthDiagnosticError } from "./authDiagnostics";
+
 // Explicit diagnostic codes only; never reflect arbitrary upstream values.
 const SAFE_ROOM_ACCESS_CODES = new Set([
     "PGRST000", "PGRST001", "PGRST002", "PGRST003",
@@ -23,8 +25,10 @@ export async function canReadPlayableRoom(
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key,
     } = env;
     if (!origin || !key)
-        throw new Error("Supabase environment variables are missing");
-    const url = new URL("/rest/v1/playable_rooms", origin);
+        throw new AuthDiagnosticError("room_access", "ROOM_ACCESS_CONFIG_INVALID", "Supabase environment variables are missing");
+    let url: URL;
+    try { url = new URL("/rest/v1/playable_rooms", origin); }
+    catch { throw new AuthDiagnosticError("room_access", "ROOM_ACCESS_CONFIG_INVALID"); }
     url.searchParams.set("id", "eq." + roomId);
     url.searchParams.set("select", "id");
     url.searchParams.set("limit", "1");
@@ -32,7 +36,7 @@ export async function canReadPlayableRoom(
         headers: { apikey: key, Authorization: "Bearer " + token },
         cache: "no-store",
         signal: AbortSignal.timeout(10_000),
-    });
+    }).catch(() => { throw new AuthDiagnosticError("room_access", "ROOM_ACCESS_UNAVAILABLE"); });
     if (!response.ok) {
         const error: unknown = await response.json().catch(() => null);
         const code = error !== null && typeof error === "object" &&
@@ -40,10 +44,14 @@ export async function canReadPlayableRoom(
             SAFE_ROOM_ACCESS_CODES.has(error.code)
             ? error.code : "unknown";
         // Upstream free-form messages may contain internal data. Never log them.
-        throw new Error(
+        throw new AuthDiagnosticError(
+            "room_access", "ROOM_ACCESS_HTTP_ERROR",
             `Room access lookup failed: HTTP ${response.status}, code=${code}`,
+            response.status, code,
         );
     }
-    const rows: unknown = await response.json();
+    const rows: unknown = await response.json().catch(() => {
+        throw new AuthDiagnosticError("room_access", "ROOM_ACCESS_UNAVAILABLE");
+    });
     return Array.isArray(rows) && rows.some((row) => row?.id === roomId);
 }

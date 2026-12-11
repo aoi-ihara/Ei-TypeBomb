@@ -1,9 +1,11 @@
 import "dotenv/config";
+import { logLocalAuthFailure } from "./console";
 import { ROOM_JWT_POLICY, SESSION_JWT_POLICY } from "../../../shared/jwtPolicy";
 import { importJWK, jwtVerify, type JWK } from "jose";
 import { canReadPlayableRoom } from "../../../shared/roomAccess";
 import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
+import { AuthDiagnosticError, jwtDiagnostic, reportAuthDiagnostic, type AuthPhase } from "../../../shared/authDiagnostics";
 
 const KEY_ID = process.env.JWT_KEY_ID;
 const PUBLIC_KEY_JSON = process.env.JWT_PUBLIC_KEY;
@@ -13,41 +15,69 @@ if (!KEY_ID || !PUBLIC_KEY_JSON) {
 }
 
 const publicKeyPromise = importJWK(JSON.parse(PUBLIC_KEY_JSON) as JWK, "ES256");
+// Observe a rejected import at startup even before the first request.
+void publicKeyPromise.catch(() => undefined);
 
-export const verifySignedRoomToken = async (jwtToken: string): Promise<string | null> => {
+async function getVerificationKey(phase: AuthPhase) {
+    try { return await publicKeyPromise; }
+    catch { throw new AuthDiagnosticError(phase, "JWT_CONFIG_INVALID"); }
+}
+
+async function requireSignedRoomToken(token: string): Promise<string> {
+    if (typeof token !== "string" || !token)
+        throw new AuthDiagnosticError("room_token", "JWT_MISSING");
     try {
-        const publicKey = await publicKeyPromise;
         const { payload, protectedHeader } = await jwtVerify(
-            jwtToken,
-            publicKey,
-            ROOM_JWT_POLICY,
+            token, await getVerificationKey("room_token"), ROOM_JWT_POLICY,
         );
-        return getAuthenticatedRoomId(payload, protectedHeader.kid, KEY_ID);
-    } catch {
-        console.error("JWT verification failed");
+        return getAuthenticatedRoomId(payload, protectedHeader.kid, KEY_ID!);
+    } catch (error) {
+        throw jwtDiagnostic(error, "room_token");
+    }
+}
+
+// Existing page-exit callers intentionally retain their null-on-rejection contract.
+export const verifySignedRoomToken = async (token: string): Promise<string | null> => {
+    try { return await requireSignedRoomToken(token); }
+    catch (error) {
+        reportAuthDiagnostic(jwtDiagnostic(error, "room_token"), "node", "leave", logLocalAuthFailure);
         return null;
     }
 };
 
-export const verifyToken = async (jwtToken: string): Promise<string | null> => {
-    const roomId = await verifySignedRoomToken(jwtToken);
-    if (!roomId) return null;
-    const allowed = await canReadPlayableRoom(roomId, jwtToken, {
+export const requireVerifiedRoomToken = async (token: string): Promise<string> => {
+    const roomId = await requireSignedRoomToken(token);
+    const allowed = await canReadPlayableRoom(roomId, token, {
         NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     });
-    return allowed ? roomId : null;
+    if (!allowed) throw new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED");
+    return roomId;
 };
 
-/** A session JWT cannot be used to join a room; it only binds a verified room authorization to one browser tab. */
+// Retain the existing exported API for callers expecting a nullable room ID.
+export const verifyToken = async (token: string): Promise<string | null> => {
+    try { return await requireVerifiedRoomToken(token); }
+    catch (error) {
+        if (error instanceof AuthDiagnosticError &&
+            (error.phase === "room_token" || error.diagnosticCode === "ROOM_ACCESS_DENIED"))
+            return null;
+        throw error;
+    }
+};
+
+/** A session JWT cannot be used to join a room. */
 export const verifyClientSessionToken = async (
-    token: string,
-    roomId: string,
+    token: string, roomId: string,
 ): Promise<string> => {
-    const { payload, protectedHeader } = await jwtVerify(
-        token,
-        await publicKeyPromise,
-        SESSION_JWT_POLICY,
-    );
-    return getVerifiedSessionId(payload, protectedHeader.kid, KEY_ID!, roomId);
+    if (typeof token !== "string" || !token)
+        throw new AuthDiagnosticError("session_token", "JWT_MISSING");
+    try {
+        const { payload, protectedHeader } = await jwtVerify(
+            token, await getVerificationKey("session_token"), SESSION_JWT_POLICY,
+        );
+        return getVerifiedSessionId(payload, protectedHeader.kid, KEY_ID!, roomId);
+    } catch (error) {
+        throw jwtDiagnostic(error, "session_token");
+    }
 };
