@@ -18,7 +18,7 @@ import {
 } from "jose";
 import { cookies } from "next/headers";
 import { createPrivateKey, randomUUID } from "node:crypto";
-import { readRoomAccess } from "./room-access";
+import { readRoomAccess, readRoomAccessResult } from "./room-access";
 import { AuthDiagnosticError, jwtDiagnostic, reportAuthDiagnostic, type AuthPhase } from "../../../backend/shared/authDiagnostics";
 
 async function readRoomToken(diagnose = false) {
@@ -74,9 +74,9 @@ async function roomTokenIsCurrent(
 async function getAuthorizedRoomToken(roomId?: string, diagnose = false) {
     const auth = await readRoomToken(diagnose);
     if (!auth || (roomId !== undefined && auth.roomId !== roomId)) return null;
-    const access = await readRoomAccess(auth.roomId);
+    const { access, failure } = await readRoomAccessResult(auth.roomId);
     const authorized = access && (await roomTokenIsCurrent(auth.payload, access));
-    if (!authorized && diagnose) reportAuthDiagnostic(new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED"), "web", "credentials");
+    if (!authorized && diagnose) reportAuthDiagnostic(failure ?? new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED"), "web", "credentials");
     return authorized ? auth : null;
 }
 

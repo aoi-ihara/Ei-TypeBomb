@@ -5,7 +5,7 @@ import { randomUUID } from "crypto";
 import { Server } from "socket.io";
 import type { Room, User } from "./type";
 import { requireVerifiedRoomToken, verifySignedRoomToken, verifyClientSessionToken } from "./lib/auth";
-import { AuthDiagnosticError, reportAuthDiagnostic } from "../../shared/authDiagnostics";
+import { AuthDiagnosticError, isRetryableAuthFailure, reportAuthDiagnostic } from "../../shared/authDiagnostics";
 import { getRoomFromId } from "./lib/get";
 import { createSocketRateLimit } from "./lib/socketRateLimit";
 import { createHealthRttProbeRateLimit } from "./lib/healthRttProbeRateLimit";
@@ -867,7 +867,7 @@ io.on("connection", (socket) => {
             if (error instanceof AuthDiagnosticError) {
                 const diagnostic = reportAuthDiagnostic(error, "node", "socket",
                     logLocalAuthFailure);
-                socket.emit("error", { message: "認証に失敗しました。セットに入り直してください。", retryable: false, ...diagnostic });
+                socket.emit("error", { message: "認証に失敗しました。セットに入り直してください。", retryable: isRetryableAuthFailure(error), ...diagnostic });
                 return;
             }
             reportError(

@@ -23,6 +23,16 @@ export class AuthDiagnosticError extends Error {
     }
 }
 
+/** Temporary upstream access failures must not terminate socket recovery. */
+export function isRetryableAuthFailure(error: AuthDiagnosticError): boolean {
+    return error.phase === "room_access" && (
+        error.diagnosticCode === "ROOM_ACCESS_UNAVAILABLE" ||
+        (error.diagnosticCode === "ROOM_ACCESS_HTTP_ERROR" &&
+            error.upstreamStatus !== undefined &&
+            error.upstreamStatus >= 500 && error.upstreamStatus < 600)
+    );
+}
+
 /** Only fixed error codes/claim names and locally generated policy messages
  * are used; the original error object is deliberately discarded. */
 export function jwtDiagnostic(error: unknown, phase: AuthPhase): AuthDiagnosticError {

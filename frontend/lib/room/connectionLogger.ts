@@ -122,9 +122,9 @@ export function connectionErrorDetails(error: unknown): DiagnosticDetails {
     };
 }
 
-/** A connected socket will not retry authentication automatically. */
+/** Explicit retryability takes precedence over the generic auth error code. */
 export function isTerminalConnectionError(error: unknown): boolean {
     if (!error || typeof error !== "object") return false;
     const value = error as { code?: unknown; retryable?: unknown };
-    return value.code === "AUTH_FAILED" || value.retryable === false;
+    return value.retryable === false || (value.code === "AUTH_FAILED" && value.retryable !== true);
 }

@@ -281,8 +281,8 @@ export default function Clinet({
         const configuredServers = getEffectiveClusterServers(clusterServers);
         const primaryUrl = configuredServers[0] ?? resolveServerUrl();
         const sessionTokenPromise = getClientSessionToken().catch(() => {
-            connectionError("AUTH", "Unable to issue client session credentials", {
-                code: "JWT_ISSUE_FAILED", phase: "session_issue",
+            connectionError("AUTH", "Unable to obtain client session credentials", {
+                code: "SESSION_CREDENTIALS_UNAVAILABLE",
             });
             return null;
         });

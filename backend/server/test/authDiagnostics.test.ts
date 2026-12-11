@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AuthDiagnosticError, jwtDiagnostic, reportAuthDiagnostic } from "../../shared/authDiagnostics";
-import { connectionErrorDetails } from "../../../frontend/lib/room/connectionLogger";
+import { AuthDiagnosticError, isRetryableAuthFailure, jwtDiagnostic, reportAuthDiagnostic } from "../../shared/authDiagnostics";
+import { connectionErrorDetails, isTerminalConnectionError } from "../../../frontend/lib/room/connectionLogger";
 import { canReadPlayableRoom } from "../../shared/roomAccess";
 
 test("JOSE failures use fixed diagnostic codes without leaking claims or messages", () => {
@@ -48,4 +48,25 @@ test("Supabase HTTP rejection and network failure retain distinct safe diagnosti
             phase: "room_access", diagnosticCode: "ROOM_ACCESS_UNAVAILABLE",
         });
     } finally { globalThis.fetch = original; }
+});
+
+test("temporary access failures remain retryable without weakening authorization", () => {
+    const cases: Array<[AuthDiagnosticError, boolean]> = [
+        [new AuthDiagnosticError("room_access", "ROOM_ACCESS_UNAVAILABLE"), true],
+        [new AuthDiagnosticError("room_access", "ROOM_ACCESS_HTTP_ERROR", undefined, 503), true],
+        [new AuthDiagnosticError("room_access", "ROOM_ACCESS_HTTP_ERROR", undefined, 500), true],
+        [new AuthDiagnosticError("room_access", "ROOM_ACCESS_HTTP_ERROR", undefined, 401), false],
+        [new AuthDiagnosticError("room_access", "ROOM_ACCESS_HTTP_ERROR", undefined, 403), false],
+        [new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED"), false],
+        [new AuthDiagnosticError("room_access", "ROOM_ACCESS_CONFIG_INVALID"), false],
+        [new AuthDiagnosticError("room_token", "JWT_INVALID_SIGNATURE"), false],
+        [new AuthDiagnosticError("session_token", "JWT_MISSING"), false],
+    ];
+    for (const [failure, expected] of cases) {
+        const retryable = isRetryableAuthFailure(failure);
+        assert.equal(retryable, expected);
+        assert.equal(isTerminalConnectionError({ code: "AUTH_FAILED", retryable }), !expected);
+    }
+    assert.equal(isTerminalConnectionError({ code: "AUTH_FAILED" }), true);
+    assert.equal(isTerminalConnectionError({ code: "OTHER", retryable: false }), true);
 });

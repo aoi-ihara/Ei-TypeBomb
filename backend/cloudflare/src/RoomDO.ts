@@ -1,4 +1,4 @@
-import { AuthDiagnosticError, reportAuthDiagnostic } from "../../shared/authDiagnostics";
+import { AuthDiagnosticError, isRetryableAuthFailure, reportAuthDiagnostic } from "../../shared/authDiagnostics";
 import { reportWorkerIncident } from "./lib/incidents";
 import { recoveryFailure } from "../../shared/distributed/recovery";
 import { DurableObject } from "cloudflare:workers";
@@ -434,7 +434,7 @@ export class RoomDO extends DurableObject<Env> {
     ) {
         if (error instanceof AuthDiagnosticError) {
             const diagnostic = reportAuthDiagnostic(error, "worker", "socket");
-            this.send(ws, "error", { message: "認証に失敗しました。セットに入り直してください。", retryable: false, ...diagnostic });
+            this.send(ws, "error", { message: "認証に失敗しました。セットに入り直してください。", retryable: isRetryableAuthFailure(error), ...diagnostic });
             return;
         }
         console.error("Worker room event failed", {
