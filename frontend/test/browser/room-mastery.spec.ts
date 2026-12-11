@@ -94,3 +94,41 @@ test("guest mastery is local, excludes removed items and never shows account sto
     await page.reload();
     await expect(bar).toHaveAttribute("aria-valuenow", "50");
 });
+
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`mastery bar fades in only when motion is allowed (${reducedMotion})`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion });
+        await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+            currentUser: { id: "viewer-a", email: null, displayName: null },
+            ownedRoomIds: [], savedRoomIds: [],
+        } }));
+        // Observe the CSS animation event without racing the short animation.
+        await page.addInitScript(() => {
+            document.addEventListener("animationstart", event => {
+                if (event.animationName === "roomMasteryFadeIn" && event.target instanceof HTMLElement) {
+                    event.target.dataset.testMasteryAnimated = "true";
+                }
+            });
+        });
+        await page.route("**/api/room-mastery", route => {
+            const { roomIds } = route.request().postDataJSON() as { roomIds: string[] };
+            return route.fulfill({ json: {
+                userId: "viewer-a",
+                mastery: roomIds.includes("room-0") ? { "room-0": summary } : {},
+            } });
+        });
+        await page.goto(feed);
+        const bar = page.locator('[data-room-list-card="room-0"]').getByRole("progressbar");
+        await expect(bar).toHaveAttribute("aria-valuenow", "50");
+        if (reducedMotion === "reduce") {
+            await expect(bar).toHaveCSS("animation-name", "none");
+            await expect(bar).toHaveCSS("opacity", "1");
+        } else {
+            await expect(bar).toHaveCSS("animation-name", "roomMasteryFadeIn");
+            await expect(bar).toHaveAttribute("data-test-mastery-animated", "true");
+            await expect(bar).toHaveCSS("opacity", "1");
+        }
+        await expect(page.locator('[data-room-list-card="room-1"]').getByRole("progressbar")).toHaveCount(0);
+    });
+}
