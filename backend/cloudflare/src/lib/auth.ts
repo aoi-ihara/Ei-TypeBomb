@@ -1,5 +1,6 @@
 import { ROOM_JWT_POLICY, SESSION_JWT_POLICY } from "../../../shared/jwtPolicy";
-import { importJWK, jwtVerify, type JWK } from "jose";
+import { importJWK, jwtVerify } from "jose";
+import { readPublicJwtConfig } from "../../../shared/jwtKeys";
 import { canReadPlayableRoom } from "../../../shared/roomAccess";
 import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
@@ -10,16 +11,14 @@ export async function verifySignedRoomToken(
     env: Env,
 ): Promise<string> {
     // Verify the JWT cryptographically *before* trusting its room ID.
-    if (!env.JWT_KEY_ID || !env.JWT_PUBLIC_KEY) {
-        throw new Error("Worker JWT configuration is missing");
-    }
-    const key = await importJWK(JSON.parse(env.JWT_PUBLIC_KEY) as JWK, "ES256");
+    const { jwk, kid } = readPublicJwtConfig(env.JWT_PUBLIC_KEY, env.JWT_KEY_ID);
+    const key = await importJWK(jwk, "ES256");
     const { payload, protectedHeader } = await jwtVerify(
         token,
         key,
         ROOM_JWT_POLICY,
     );
-    return getAuthenticatedRoomId(payload, protectedHeader.kid, env.JWT_KEY_ID);
+    return getAuthenticatedRoomId(payload, protectedHeader.kid, kid);
 }
 
 export async function requireRoomAccess(roomId: string, token: string, env: Env): Promise<void> {
@@ -37,7 +36,8 @@ export async function verifyClientSessionToken(
     roomId: string,
     env: Env,
 ): Promise<string> {
-    const key = await importJWK(JSON.parse(env.JWT_PUBLIC_KEY) as JWK, "ES256");
+    const { jwk, kid } = readPublicJwtConfig(env.JWT_PUBLIC_KEY, env.JWT_KEY_ID);
+    const key = await importJWK(jwk, "ES256");
     const { payload, protectedHeader } = await jwtVerify(
         token,
         key,
@@ -46,7 +46,7 @@ export async function verifyClientSessionToken(
     return getVerifiedSessionId(
         payload,
         protectedHeader.kid,
-        env.JWT_KEY_ID,
+        kid,
         roomId,
     );
 }

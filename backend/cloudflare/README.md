@@ -39,14 +39,14 @@ npx wrangler login
 Set the following as Wrangler secrets:
 
 ```sh
-npx wrangler secret put JWT_KEY_ID
 npx wrangler secret put JWT_PUBLIC_KEY
 npx wrangler secret put NEXT_PUBLIC_SUPABASE_URL
 npx wrangler secret put NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 ```
 
-Use the same ES256 verification public JWK (JSON) and key ID as the Node
-backend. Set `ALLOWED_ORIGINS` as an optional comma-separated allowlist of
+Use the same ES256 verification public JWK (JSON, including kid) as the Node
+backend. For legacy JWKs without kid, also set JWT_KEY_ID. If both are present,
+they must match. Set `ALLOWED_ORIGINS` as an optional comma-separated allowlist of
 trusted browser origins, e.g. `https://ei-typebomb.com`. If set, other
 browser origins are rejected at the upgrade boundary.
 

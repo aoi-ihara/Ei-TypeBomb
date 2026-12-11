@@ -13,19 +13,19 @@ import {
     importPKCS8,
     jwtVerify,
     SignJWT,
-    type JWK,
     type JWTPayload,
 } from "jose";
 import { cookies } from "next/headers";
 import { createPrivateKey, randomUUID } from "node:crypto";
 import { readRoomAccess } from "./room-access";
+import { assertMatchingJwtKeys, parseEtbJwk, readPublicJwtConfig } from "../../../backend/shared/jwtKeys";
 
 async function readRoomToken() {
     const token = (await cookies()).get("jwt_token")?.value;
     if (!token) return null;
 
     try {
-        const jwk = JSON.parse(process.env.JWT_PUBLIC_KEY!) as JWK;
+        const { jwk, kid } = readPublicJwtConfig(process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID);
         const publicKey = await importJWK(jwk, "ES256");
         const { payload, protectedHeader } = await jwtVerify(token, publicKey, {
             algorithms: ["ES256"],
@@ -34,7 +34,7 @@ async function readRoomToken() {
             requiredClaims: ["exp", "iat"],
         });
         if (
-            protectedHeader.kid !== process.env.JWT_KEY_ID ||
+            protectedHeader.kid !== kid ||
             payload.role !== "authenticated" ||
             typeof payload.id !== "string" ||
             !isUUID(payload.id, 4)
@@ -196,12 +196,7 @@ async function setOwnerAuthCookie(roomId: string, authVersion: number, userId: s
 }
 
 const setAuthCookie = async (id: string, accessClaims?: JWTPayload) => {
-    const privateKey = await getSigningKey();
-
-    const kid = process.env.JWT_KEY_ID;
-    if (!kid) {
-        throw new Error("JWT_KEY_ID is not configured");
-    }
+    const { privateKey, kid } = await getSigningKey();
 
     const token = await new SignJWT({
         ...accessClaims,
@@ -238,7 +233,7 @@ const setAuthCookie = async (id: string, accessClaims?: JWTPayload) => {
 export const getClientSessionToken = async (): Promise<string> => {
     const auth = await readRoomToken();
     if (!auth) throw new Error("Room authorization is required");
-    const kid = process.env.JWT_KEY_ID!;
+    const { privateKey, kid } = await getSigningKey();
     return new SignJWT({
         role: "client_session",
         roomId: auth.roomId,
@@ -249,20 +244,29 @@ export const getClientSessionToken = async (): Promise<string> => {
         .setAudience("ei-typebomb:client-session")
         .setIssuedAt()
         .setExpirationTime("4h")
-        .sign(await getSigningKey());
+        .sign(privateKey);
 };
 
 async function getSigningKey() {
-    const pem = process.env.JWT_PRIVATE_KEY;
-    if (!pem) {
-        throw new Error("JWT_PRIVATE_KEY is not configured");
+    const { jwk: publicJwk, kid } = readPublicJwtConfig(
+        process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID,
+    );
+    const raw = process.env.JWT_PRIVATE_KEY;
+    if (!raw?.trim()) throw new Error("JWT_PRIVATE_KEY is not configured");
+
+    if (raw.trimStart().startsWith("{")) {
+        const jwk = parseEtbJwk(raw, "private");
+        assertMatchingJwtKeys(jwk, publicJwk, kid);
+        return { privateKey: await importJWK(jwk, "ES256"), kid };
     }
 
-    const normalizedPem = pem.replace(/\\n/g, "\n");
-
-    const pkcs8 = createPrivateKey(normalizedPem)
-        .export({ type: "pkcs8", format: "pem" })
-        .toString();
-
-    return importPKCS8(pkcs8, "ES256");
+    // Existing deployments may still use a PEM private key.
+    if (!raw.trimStart().startsWith("-----BEGIN "))
+        throw new Error("JWT_PRIVATE_KEY must be an ES256 JWK or PEM");
+    const normalizedPem = raw.replace(/\\n/g, "\n");
+    const key = createPrivateKey(normalizedPem);
+    const jwk = parseEtbJwk(JSON.stringify(key.export({ format: "jwk" })), "private");
+    assertMatchingJwtKeys(jwk, publicJwk, kid);
+    const pkcs8 = key.export({ type: "pkcs8", format: "pem" }).toString();
+    return { privateKey: await importPKCS8(pkcs8, "ES256"), kid };
 }

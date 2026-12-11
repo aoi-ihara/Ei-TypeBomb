@@ -1,18 +1,13 @@
 import "dotenv/config";
 import { ROOM_JWT_POLICY, SESSION_JWT_POLICY } from "../../../shared/jwtPolicy";
-import { importJWK, jwtVerify, type JWK } from "jose";
+import { importJWK, jwtVerify } from "jose";
+import { readPublicJwtConfig } from "../../../shared/jwtKeys";
 import { canReadPlayableRoom } from "../../../shared/roomAccess";
 import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
 
-const KEY_ID = process.env.JWT_KEY_ID;
-const PUBLIC_KEY_JSON = process.env.JWT_PUBLIC_KEY;
-
-if (!KEY_ID || !PUBLIC_KEY_JSON) {
-    throw new Error("JWT public key configuration is missing");
-}
-
-const publicKeyPromise = importJWK(JSON.parse(PUBLIC_KEY_JSON) as JWK, "ES256");
+const { jwk, kid: KEY_ID } = readPublicJwtConfig(process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID);
+const publicKeyPromise = importJWK(jwk, "ES256");
 
 export const verifySignedRoomToken = async (jwtToken: string): Promise<string | null> => {
     try {
@@ -49,5 +44,5 @@ export const verifyClientSessionToken = async (
         await publicKeyPromise,
         SESSION_JWT_POLICY,
     );
-    return getVerifiedSessionId(payload, protectedHeader.kid, KEY_ID!, roomId);
+    return getVerifiedSessionId(payload, protectedHeader.kid, KEY_ID, roomId);
 };

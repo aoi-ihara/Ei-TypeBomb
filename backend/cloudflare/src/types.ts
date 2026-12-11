@@ -12,7 +12,7 @@ export interface Env {
     ROOMS: DurableObjectNamespace<RoomDO>;
     ETB_CLUSTER_CONFIG?: string;
     ETB_ONLINE_LEARNING_DIAGNOSTICS?: string;
-    JWT_KEY_ID: string;
+    JWT_KEY_ID?: string;
     JWT_PUBLIC_KEY: string;
     NEXT_PUBLIC_SUPABASE_URL: string;
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: string;
