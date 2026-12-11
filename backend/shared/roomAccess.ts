@@ -6,10 +6,17 @@
 export async function canReadPlayableRoom(
     roomId: string,
     token: string,
-    env: { NEXT_PUBLIC_SUPABASE_URL?: string; NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string },
+    env: {
+        NEXT_PUBLIC_SUPABASE_URL?: string;
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
+    },
 ): Promise<boolean> {
-    const { NEXT_PUBLIC_SUPABASE_URL: origin, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key } = env;
-    if (!origin || !key) throw new Error("Supabase environment variables are missing");
+    const {
+        NEXT_PUBLIC_SUPABASE_URL: origin,
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key,
+    } = env;
+    if (!origin || !key)
+        throw new Error("Supabase environment variables are missing");
     const url = new URL("/rest/v1/playable_rooms", origin);
     url.searchParams.set("id", "eq." + roomId);
     url.searchParams.set("select", "id");
@@ -19,7 +26,15 @@ export async function canReadPlayableRoom(
         cache: "no-store",
         signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) throw new Error("Room access lookup failed");
+    if (!response.ok) {
+        const error = await response.json().catch(() => null);
+
+        throw new Error(
+            `Room access lookup failed: HTTP ${response.status}, ` +
+                `code=${error?.code ?? "unknown"}, ` +
+                `message=${error?.message ?? "unknown"}`,
+        );
+    }
     const rows: unknown = await response.json();
     return Array.isArray(rows) && rows.some((row) => row?.id === roomId);
 }
