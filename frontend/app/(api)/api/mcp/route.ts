@@ -754,7 +754,7 @@ async function callTool(
         if (prepared.status === "error")
             return toolError("セットを取得できませんでした。", "DATABASE_ERROR", true);
         const effectiveVisibility = patch.visibility ?? prepared.previousVisibility;
-        if (effectiveVisibility === "public" || effectiveVisibility === "unlisted") {
+        if (typeof patch.password === "string" && (effectiveVisibility === "public" || effectiveVisibility === "unlisted")) {
             patch.password = null;
         } else if (typeof patch.password === "string") {
             const hashed = await hashPassword(patch.password, userId);
