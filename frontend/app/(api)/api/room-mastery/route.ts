@@ -4,7 +4,7 @@ import { getMemoryAuthStatus } from "@/lib/auth/memory-session";
 import { toMemoryState, type ItemMemoryState } from "@/lib/playground/memory";
 import { UUID } from "@/lib/playground/memory-sync-format";
 import { buildRoomMastery, type RoomMastery } from "@/lib/playground/room-mastery";
-import type { Item, Room } from "@/type";
+import type { Item } from "@/type";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store, max-age=0" };
@@ -15,7 +15,6 @@ const response = (body: unknown, status = 200) => NextResponse.json(body, { stat
 
 type RoomRow = {
     id: string;
-    disabled_formats: Room["disabledFormats"];
     items: Item[];
 };
 
@@ -58,7 +57,7 @@ export async function POST(request: Request) {
             // Read current items only for sets with memory, in a single query.
             const admin = await createAdminClient();
             const { data, error } = await admin.from("rooms")
-                .select("id, disabled_formats, items:room_item_data")
+                .select("id, items:room_item_data")
                 .in("id", [...byRoom.keys()])
                 .or(`visibility.in.(public,unlisted),user_id.eq.${userId}`)
                 .returns<RoomRow[]>();
@@ -66,7 +65,7 @@ export async function POST(request: Request) {
             const now = Date.now();
             for (const room of data) {
                 if (!Array.isArray(room.items)) continue;
-                const summary = buildRoomMastery(room.id, room.items, room.disabled_formats, byRoom.get(room.id)!, now);
+                const summary = buildRoomMastery(room.id, room.items, byRoom.get(room.id)!, now);
                 if (summary) mastery[room.id] = summary;
             }
         }

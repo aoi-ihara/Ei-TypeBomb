@@ -3,6 +3,18 @@ import { recognitionMemory, type AnswerModeResult, type ItemMemoryState } from "
 const GRAPH_SAMPLES = 96;
 const STABILITY_REFERENCE_DAYS = 180;
 
+/** Stability of a reviewed track, using the same evidence as the play bar. */
+export function getGraphStability(memory: ItemMemoryState | undefined, mode: AnswerModeResult): number {
+    if (mode === "selection") {
+        const { anchor, stability } = recognitionMemory(memory?.answerModeStats?.recognition);
+        return anchor !== null && Number.isFinite(stability) ? stability : 0;
+    }
+    const stability = memory?.stability;
+    return memory?.lastReviewedAt && typeof stability === "number" && Number.isFinite(stability)
+        ? Math.max(0, stability)
+        : 0;
+}
+
 /**
  * A bounded, single-background visualization: no DOM node per word.
  * Each position represents an equal share of the room's vocabulary, ranked
@@ -14,18 +26,9 @@ export function stabilityGradient(
     defaultMode: AnswerModeResult,
     modes?: Readonly<Record<string, AnswerModeResult>>,
 ) {
-    const sorted = [...new Set(ids)].map(id => {
-        const memory = memories[id];
-        if ((modes?.[id] ?? defaultMode) === "selection") {
-            const track = memory?.answerModeStats?.recognition;
-            const { anchor, stability } = recognitionMemory(track);
-            return anchor !== null && Number.isFinite(stability) ? stability : 0;
-        }
-        const stability = memory?.stability;
-        return memory?.lastReviewedAt && typeof stability === "number" && Number.isFinite(stability)
-            ? Math.max(0, stability)
-            : 0;
-    }).sort((a, b) => b - a);
+    const sorted = [...new Set(ids)].map(id =>
+        getGraphStability(memories[id], modes?.[id] ?? defaultMode)
+    ).sort((a, b) => b - a);
 
     if (!sorted.length) return "var(--color-background-secondary)";
     const samples = Math.min(GRAPH_SAMPLES, sorted.length);

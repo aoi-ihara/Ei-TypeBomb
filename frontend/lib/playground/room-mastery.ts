@@ -1,21 +1,20 @@
-import type { Item, Room } from "@/type";
-import { getAnswerModeOptions, getOfflineItemMode, toLearningAnswerMode } from "../answer-mode";
+import type { Item } from "@/type";
 import { getMasteryGraph } from "./mastery-graph";
-import { type ItemMemoryState, type MasteryProgress } from "./memory";
+import { type AnswerModeResult, type ItemMemoryState, type MasteryProgress } from "./memory";
 import { memoryStorageId } from "./memory-storage-id";
-import { stabilityGradient } from "./stability-gradient";
+import { getGraphStability, stabilityGradient } from "./stability-gradient";
 
 export type RoomMastery = {
     gradient: string;
     progress: MasteryProgress;
 };
 
-/** The list has no selected play mode. Use the first available offline mode,
- * exactly as the play-mode menu orders it, including per-item fallbacks. */
+/** The list is mode-independent: choose the strongest reviewed track per item.
+ * Keep historical learning even if a format is subsequently disabled.
+ * Ties prefer typed recall, the stronger form of evidence. */
 export function buildRoomMastery(
     roomId: string,
     items: Item[],
-    disabledFormats: Room["disabledFormats"],
     stored: ReadonlyMap<string, ItemMemoryState>,
     now: number,
 ): RoomMastery | null {
@@ -27,14 +26,16 @@ export function buildRoomMastery(
     }
     // Old records for removed items are not evidence of current set progress.
     if (Object.keys(memories).length === 0) return null;
-    const requested = getAnswerModeOptions(items, disabledFormats)[0]?.value ?? "card";
-    const mode = toLearningAnswerMode(requested);
-    const modes = Object.fromEntries(items.map(item => [
-        item.id, toLearningAnswerMode(getOfflineItemMode(item, items, requested, disabledFormats)),
-    ]));
+    const modes: Record<string, AnswerModeResult> = Object.create(null);
+    for (const { id } of items) {
+        const memory = memories[id];
+        modes[id] = getGraphStability(memory, "selection") > getGraphStability(memory, "input")
+            ? "selection"
+            : "input";
+    }
     const ids = items.map(item => item.id);
     return {
-        gradient: stabilityGradient(ids, memories, mode, modes),
-        progress: getMasteryGraph(ids, memories, now, mode, modes).totals,
+        gradient: stabilityGradient(ids, memories, "input", modes),
+        progress: getMasteryGraph(ids, memories, now, "input", modes).totals,
     };
 }
