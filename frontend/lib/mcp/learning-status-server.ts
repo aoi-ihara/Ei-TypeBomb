@@ -4,10 +4,17 @@ import { createAdminClient } from "@/lib/db/server";
 import type { Item, View } from "@/type";
 import { toMemoryState, type ItemMemoryState } from "@/lib/playground/memory";
 import { summarizeMcpLearningStatus, type McpLearningStatus } from "./learning-status";
+import { reserveMcpLearningRead } from "./authorization-server/store";
+
+const pendingUsers = new Set<string>();
+const MAX_CONCURRENT_READS = 4;
+export class McpLearningRateLimitError extends Error {
+    constructor() { super("MCP learning status rate limit"); }
+}
 
 const ROOM_BATCH = 24;
 const PAGE_SIZE = 500;
-const MAX_ROWS = 60_000;
+const MAX_ROWS = 12_800;
 type RoomRow = { id: string; items: Item[] };
 
 /** Internal only: userId is the verified MCP principal, never tool input.
@@ -17,6 +24,26 @@ export async function loadMcpLearningStatuses(
     userId: string,
     ids: readonly string[],
     view: View,
+    snapshot?: { roomId: string; items: Item[] },
+): Promise<Map<string, McpLearningStatus>> {
+    if (!ids.length) return new Map();
+    if (pendingUsers.has(userId) || pendingUsers.size >= MAX_CONCURRENT_READS) {
+        throw new McpLearningRateLimitError();
+    }
+    pendingUsers.add(userId);
+    try {
+        if (!await reserveMcpLearningRead(userId)) throw new McpLearningRateLimitError();
+        return await readStatuses(userId, ids, view, snapshot);
+    } finally {
+        pendingUsers.delete(userId);
+    }
+}
+
+async function readStatuses(
+    userId: string,
+    ids: readonly string[],
+    view: View,
+    snapshot?: { roomId: string; items: Item[] },
 ): Promise<Map<string, McpLearningStatus>> {
     const result = new Map<string, McpLearningStatus>();
     if (!ids.length) return result;
@@ -26,7 +53,7 @@ export async function loadMcpLearningStatuses(
     let rowsRead = 0;
     for (let start = 0; start < roomIds.length; start += ROOM_BATCH) {
         const batch = roomIds.slice(start, start + ROOM_BATCH);
-        const query = supabase.from("rooms").select("id, items:room_item_data").in("id", batch);
+        const query = supabase.from("rooms").select(snapshot ? "id" : "id, items:room_item_data").in("id", batch);
         const { data: rooms, error: roomError } = await (view === "mine"
             ? query.eq("user_id", userId)
             : view === "recommended" ? query.eq("visibility", "public")
@@ -55,10 +82,13 @@ export async function loadMcpLearningStatuses(
             if (data.length < PAGE_SIZE) break;
         }
         for (const room of rooms) {
-            if (!Array.isArray(room.items) || room.items.some(item => !item || typeof item.id !== "string")) {
+            // get_set already read its item snapshot; the query above only
+            // rechecks ownership. Never aggregate a newer version of its items.
+            const items = snapshot?.roomId === room.id ? snapshot.items : room.items;
+            if (!Array.isArray(items) || items.some(item => !item || typeof item.id !== "string")) {
                 throw new Error("MCP learning status item lookup failed");
             }
-            result.set(room.id, summarizeMcpLearningStatus(room.id, room.items,
+            result.set(room.id, summarizeMcpLearningStatus(room.id, items,
                 byRoom.get(room.id) ?? new Map(), now));
         }
     }

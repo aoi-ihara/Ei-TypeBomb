@@ -224,6 +224,12 @@ export async function rateLimit(bucket: string, limit: number) {
     return rows[0].count <= limit;
 }
 
+/** Separate from OAuth admission: shared across all MCP instances. */
+export async function reserveMcpLearningRead(userId: string) {
+    if (!await rateLimit("mcp-learning-user-v1:" + userId, 8)) return false;
+    return rateLimit("mcp-learning-global-v1", 32);
+}
+
 export async function closeOAuthDatabase() {
     await pool?.end();
     pool = undefined;

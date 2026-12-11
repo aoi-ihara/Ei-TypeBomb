@@ -40,7 +40,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
     visibility = "private", hasPassword = false,
     collections = { publicRooms: [], myRooms: [], savedRoomIds: [], savedRooms: [] },
     searchResult = { ids: [] }, masterUnavailable = false,
-    learningUnavailable = false, learningHidden = false } = {}) {
+    learningUnavailable = false, learningHidden = false, learningLimited = false } = {}) {
     const calls = [], writes = [], telemetry = [], searches = [], learningReads = [];
     let masterReads = 0, masterFailed = masterUnavailable;
     const snapshots = new Map();
@@ -122,6 +122,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         }) },
         "../auth/validator": validators,
     });
+    class McpLearningRateLimitError extends Error {}
     const route = load("app/(api)/api/mcp/route.ts", {
         "../../../../../backend/shared/room": roomColumns,
         "../../../../../backend/shared/study-formats": studyFormats,
@@ -179,12 +180,16 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
             return ids.flatMap(key => rooms.has(key) ? [rooms.get(key)] : []);
         } },
         "@/lib/mcp/learning-status-server": {
-            loadMcpLearningStatuses: async (id, ids, view) => {
+            McpLearningRateLimitError,
+            loadMcpLearningStatuses: async (id, ids, view, snapshot) => {
                 assert.equal(id, user);
-                learningReads.push({ id, ids: Array.from(ids), view });
+                learningReads.push({ id, ids: Array.from(ids), view,
+                    ...(snapshot ? { snapshot: JSON.parse(JSON.stringify(snapshot)) } : {}) });
+                if (learningLimited) throw new McpLearningRateLimitError();
                 if (learningUnavailable) throw Error("memory unavailable");
                 return new Map(learningHidden ? [] : ids.map(roomId => [roomId, {
-                    total_items: 2, learned_items: 1, average_retention: 0.5,
+                    total_items: snapshot ? snapshot.items.length : 2,
+                    learned_items: snapshot ? 0 : 1, average_retention: snapshot ? null : 0.5,
                 }]));
             },
         },
@@ -756,8 +761,9 @@ test("MCP get_set preserves ownership and distinguishes unavailable memory from 
     assert.equal("learning_status" in plain.structuredContent.set, false);
     assert.equal(h.learningReads.length, 0);
     const result = (await h.mcp(args, "get_set")).result;
-    assert.equal(result.structuredContent.set.learning_status.learned_items, 1);
-    assert.deepEqual(h.learningReads, [{ id: "owner", ids: ["room"], view: "mine" }]);
+    assert.equal(result.structuredContent.set.learning_status.total_items, result.structuredContent.set.items.length);
+    assert.deepEqual(h.learningReads, [{ id: "owner", ids: ["room"], view: "mine",
+        snapshot: { roomId: "room", items: [] } }]);
     const denied = editor({ owner: "another" });
     assert.equal((await denied.mcp(args, "get_set")).result.isError, true);
     assert.equal(denied.learningReads.length, 0);
@@ -770,4 +776,17 @@ test("MCP get_set preserves ownership and distinguishes unavailable memory from 
         assert.equal(response.isError, true);
         assert.equal(response.structuredContent, undefined);
     }
+});
+
+test("MCP learning admission failures are expected errors and list totals match the returned status", async () => {
+    const collections = { publicRooms: [{ id: "one", title: "English", visibility: "public", itemCount: 99 }],
+        myRooms: [], savedRoomIds: [], savedRooms: [] };
+    const args = { view: "recommended", include_learning_status: true };
+    const h = editor({ collections });
+    const result = (await h.mcp(args, "list_sets")).result;
+    assert.equal(result.structuredContent.sets[0].item_count, 2);
+    const limited = editor({ collections, learningLimited: true });
+    assert.equal((await limited.mcp(args, "list_sets")).result.isError, true);
+    assert.equal(limited.telemetry[0].properties.$etb_error_code, "LEARNING_STATUS_RATE_LIMIT");
+    assert.equal(limited.writes.length, 0);
 });

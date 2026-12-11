@@ -47,7 +47,7 @@ import { mcpSearchIdentity, mcpTagProperties, parseMcpTags, validateMcpTagWeight
 import { loadMcpTagMaster, rankMcpPublicTags } from "@/lib/room/mcp-tag-search-server";
 import { readSearchPage, saveSearchPage } from "@/lib/room/mcp-search-pages";
 import { getSavedRoomsForUser } from "@/lib/room/list-queries";
-import { loadMcpLearningStatuses } from "@/lib/mcp/learning-status-server";
+import { loadMcpLearningStatuses, McpLearningRateLimitError } from "@/lib/mcp/learning-status-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -630,7 +630,7 @@ async function callTool(
                 title: room.title ?? null,
                 explanation: room.explanation ?? null,
                 visibility: room.visibility ?? "public",
-                item_count: room.itemCount ?? 0,
+                item_count: learningStatuses?.get(room.id)?.total_items ?? room.itemCount ?? 0,
                 max_players: room.maxPlayers ?? 2,
                 bomb_count: room.bombCount ?? null,
                 game_duration: room.gameDuration ?? 20,
@@ -774,7 +774,9 @@ async function callTool(
             return toolError("セットを取得できませんでした。", "DATABASE_ERROR", true);
         }
         const learningStatuses = args.include_learning_status === true
-            ? await loadMcpLearningStatuses(userId, [room.id as string], "mine")
+            ? await loadMcpLearningStatuses(userId, [room.id as string], "mine", {
+                roomId: room.id as string, items: room.items as Item[],
+            })
             : null;
         if (learningStatuses && !learningStatuses.has(room.id as string)) {
             return toolError("学習状態を取得できませんでした。", "LEARNING_STATUS_UNAVAILABLE");
@@ -1007,8 +1009,12 @@ export async function POST(request: NextRequest) {
     try {
         result = await callTool(params.name, preparedCall?.args ?? args, principal.userId);
     } catch (error) {
-        console.error("MCP tool execution failed", error);
-        result = toolError("処理中にエラーが発生しました。", "INTERNAL_ERROR", true);
+        if (error instanceof McpLearningRateLimitError) {
+            result = toolError("学習状態の取得回数制限に達しました。時間をおいて再試行してください。", "LEARNING_STATUS_RATE_LIMIT");
+        } else {
+            console.error("MCP tool execution failed", error);
+            result = toolError("処理中にエラーが発生しました。", "INTERNAL_ERROR", true);
+        }
     }
     analytics?.captureToolCall({
         ...metadata,
