@@ -139,7 +139,10 @@ test("cross-tab identity change removes old bars and fences a delayed response w
     let viewerId = "viewer-a";
     let releaseOld!: () => void;
     const held = new Promise<void>(resolve => { releaseOld = resolve; });
+    const delayedIds = new Set<string>();
     let oldPending = false;
+    let completedOld = 0;
+    let pendingOld = 0;
     let releaseNew!: () => void;
     const newHeld = new Promise<void>(resolve => { releaseNew = resolve; });
     const oldBatches: string[][] = [];
@@ -155,6 +158,8 @@ test("cross-tab identity change removes old bars and fences a delayed response w
             oldBatches.push(roomIds);
             if (!roomIds.includes("room-0")) {
                 oldPending = true;
+                pendingOld++;
+                for (const roomId of roomIds) delayedIds.add(roomId);
                 await held;
             }
         } else {
@@ -166,6 +171,7 @@ test("cross-tab identity change removes old bars and fences a delayed response w
             : roomIds.includes("room-0") ? { "room-0": { ...summary,
                 progress: { total: 10, masteredNow: 2, masteredAfter3Hours: 1, masteredAfter24Hours: 0 } } } : {},
         } }).catch(() => {});
+        if (id === "viewer-a" && !roomIds.includes("room-0")) completedOld++;
     });
     await page.goto(feed);
     const bar = page.locator('[data-room-list-card="room-0"]').getByRole("progressbar");
@@ -182,10 +188,20 @@ test("cross-tab identity change removes old bars and fences a delayed response w
         await expect.poll(() => newBatches.length).toBeGreaterThan(0);
         await expect(bar).toHaveCount(0);
         releaseOld();
+        await expect.poll(() => completedOld).toBe(pendingOld);
+        await expect(bar).toHaveCount(0);
+        for (const id of delayedIds) {
+            const card = page.locator(`[data-room-list-card="${id}"]`);
+            await expect(card).toHaveCount(1);
+            await expect(card.getByRole("progressbar")).toHaveCount(0);
+        }
         releaseNew();
         await expect(bar).toHaveAttribute("aria-valuenow", "20");
         await expect.poll(() => newBatches.flat().length).toBeGreaterThanOrEqual(before);
         expect(newBatches.flat()).toContain("room-0");
+        for (const id of delayedIds) {
+            await expect(page.locator(`[data-room-list-card="${id}"]`).getByRole("progressbar")).toHaveCount(0);
+        }
         await expect(page.locator('[data-room-list-card="room-1"]').getByRole("progressbar")).toHaveCount(0);
         expect(await cards.count()).toBeGreaterThanOrEqual(before);
     } finally {

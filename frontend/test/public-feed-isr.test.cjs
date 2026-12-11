@@ -300,9 +300,17 @@ function viewerProvider({ fetch, toggleSavedRoom } = {}) {
     } }).outputText;
     const hooks = [];
     let cursor = 0;
+    let effect;
+    let mounted = false;
+    const events = new Map();
+    const window = {
+        addEventListener(name, fn) { events.set(name, fn); },
+        removeEventListener(name) { events.delete(name); },
+    };
+    const document = { cookie: "", addEventListener() {}, removeEventListener() {} };
     const exports = {};
     vm.runInNewContext(compiled, {
-        exports, AbortController, fetch, console,
+        exports, AbortController, fetch, console, window, document, queueMicrotask,
         require(id) {
             if (id === "@/lib/room/save") return { toggleSavedRoom };
             if (id === "@/lib/auth/viewer-change") return { VIEWER_AUTH_CHANGE_KEY: "etb:viewer-auth-change", viewerAuthCookies: () => "" };
@@ -310,7 +318,7 @@ function viewerProvider({ fetch, toggleSavedRoom } = {}) {
             if (id === "react") return {
                 createContext: () => ({ Provider: Symbol() }),
                 useCallback: value => value,
-                useEffect() {},
+                useEffect(fn) { effect = fn; },
                 useMemo: fn => fn(),
                 useRef(value) {
                     const index = cursor++;
@@ -320,16 +328,20 @@ function viewerProvider({ fetch, toggleSavedRoom } = {}) {
                 useState(value) {
                     const index = cursor++;
                     if (!(index in hooks)) hooks[index] = value;
-                    return [hooks[index], next => { hooks[index] = next; }];
+                    return [hooks[index], next => { hooks[index] = typeof next === "function" ? next(hooks[index]) : next; }];
                 },
             };
             throw Error("Unexpected module: " + id);
         },
     });
-    return () => {
+    const viewer = () => {
         cursor = 0;
-        return exports.RoomListViewerProvider({ children: null }).value;
+        const value = exports.RoomListViewerProvider({ children: null }).value;
+        if (!mounted) { mounted = true; effect(); }
+        return value;
     };
+    viewer.externalAuthChange = () => events.get("storage")?.({ key: "etb:viewer-auth-change" });
+    return viewer;
 }
 
 const viewerData = (id, savedRoomIds = []) => ({
@@ -414,6 +426,53 @@ test("sign-out ignores cached personalized props until fresh auth confirms an id
     assert.equal(viewer().snapshot.currentUser.id, "two");
     viewer().reconcile(viewerData("two", ["fresh"]));
     assertSaves(viewer, ["fresh"]);
+});
+
+test("failed external verification on reentry exposes retry instead of remaining idle", async () => {
+    let fail = true;
+    let requests = 0;
+    const viewer = viewerProvider({ fetch: async () => {
+        requests++;
+        return fail ? { ok: false } : { ok: true, json: async () => viewerData("new") };
+    } });
+    const leave = viewer().enterBrowse();
+    viewer().reconcile(viewerData("old"));
+    leave();
+    await nextTick();
+    viewer.externalAuthChange();
+    assert.equal(viewer().snapshot.status, "idle");
+    viewer().reconcile(viewerData("old"));
+    viewer().ensureLoaded();
+    await nextTick();
+    assert.equal(requests, 1);
+    assert.equal(viewer().snapshot.status, "error");
+    assert.equal(viewer().snapshot.currentUser, null);
+    fail = false;
+    viewer().retry();
+    await nextTick();
+    assert.equal(viewer().snapshot.currentUser.id, "new");
+});
+
+test("external auth changes during sign-out are reverified on success or failure", async () => {
+    for (const failed of [true, false]) {
+        let finish;
+        const viewer = viewerProvider({ fetch: () => new Promise(resolve => { finish = resolve; }) });
+        viewer().reconcile(viewerData("old", ["private"]));
+        const previous = viewer().resetToGuest();
+        viewer.externalAuthChange();
+        assert.equal(viewer().snapshot.currentUser, null);
+        if (failed) viewer().restore(previous);
+        viewer().finishSignOut();
+        assert.equal(viewer().snapshot.status, "idle");
+        assert.equal(viewer().snapshot.currentUser, null);
+        assert.equal(viewer().authEpoch, 1);
+        viewer().reconcile(viewerData("old", ["private"]));
+        assert.equal(viewer().snapshot.currentUser, null);
+        finish({ ok: true, json: async () => viewerData("new") });
+        await nextTick();
+        assert.equal(viewer().snapshot.currentUser.id, "new");
+        assertSaves(viewer, []);
+    }
 });
 
 test("room lists and details share the existing directional navigation and Shell width", () => {
@@ -658,4 +717,39 @@ test("mastery keyset pagination keeps later sets when earlier memory rows are de
     assert.equal(result.body.mastery[second].count, 1);
     assert.equal(result.body.mastery[first], undefined);
     assert.deepEqual(calls, ["room_id", "id", "room_id", "id"]);
+});
+
+
+test("guest mastery reads only bounded IDs from currently public sets", async () => {
+    const room = "00000000-0000-4000-8000-000000000002";
+    const calls = [];
+    const { POST } = loadSavedModule("app/(api)/api/room-mastery/route.ts", {
+        "next/server": { NextResponse: { json: (body, options) => ({ body, ...options }) } },
+        "@/lib/auth/memory-session": {},
+        "@/lib/playground/memory-sync-format": { UUID: /^[0-9a-f-]{36}$/ },
+        "@/lib/playground/memory": {},
+        "@/lib/playground/room-mastery": {},
+        "@/lib/db/server": {
+            createClient: () => { throw Error("guest must not read account memory"); },
+            createAdminClient: async () => ({
+                from(table) {
+                    assert.equal(table, "items");
+                    const query = {
+                        select(fields) { assert.equal(fields, "room_id, id, source_item_id, rooms!inner(visibility)"); return query; },
+                        in(column, ids) { assert.equal(column, "room_id"); assert.deepEqual([...ids], [room]); return query; },
+                        eq(column, value) { calls.push([column, value]); return query; },
+                        order() { return query; },
+                        limit(size) { assert.equal(size, 500); return query; },
+                        then(resolve) { resolve({ data: [{ room_id: room, id: "uuid", source_item_id: "legacy" },
+                            { room_id: room, id: "native", source_item_id: null }], error: null }); },
+                    };
+                    return query;
+                },
+            }),
+        },
+    });
+    const result = await POST({ json: async () => ({ roomIds: [room], publicItemsOnly: true }) });
+    assert.equal(result.status, 200);
+    assert.deepEqual([...result.body.itemIdsByRoom[room]], ["legacy", "native"]);
+    assert.deepEqual(calls, [["rooms.visibility", "public"]]);
 });

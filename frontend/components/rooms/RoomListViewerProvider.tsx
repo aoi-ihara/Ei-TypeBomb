@@ -83,6 +83,7 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
     const [snapshot, setSnapshot] = useState<FeedViewerSnapshot>(INITIAL);
     const [authEpoch, setAuthEpoch] = useState(0);
     const externalAuthChanged = useRef(false);
+    const deferredAuthChange = useRef(false);
     const snapshotRef = useRef<FeedViewerSnapshot>(INITIAL);
     const requestRef = useRef<AbortController | null>(null);
     const generationRef = useRef(0);
@@ -158,38 +159,46 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
             } catch (error) {
                 if (controller.signal.aborted || generation !== generationRef.current) return;
                 console.error("Failed to load room viewer state", error);
-                // Keep the signed-out UI if a recheck fails.
-                if (!verifyAfterSignOut) commit({ ...GUEST, status: "error" });
+                // Preserve an already verified/ready viewer during a recheck,
+                // but never strand an invalidated viewer in an idle state.
+                if (!verifyAfterSignOut || snapshotRef.current.status !== "ready")
+                    commit({ ...GUEST, status: "error" });
             } finally {
                 if (requestRef.current === controller) requestRef.current = null;
             }
         })();
     }, [commit]);
 
+    const invalidateViewer = useCallback(() => {
+        // Do not lose a cross-tab change while a local sign-out is pending.
+        externalAuthChanged.current = true;
+        if (signOutRef.current === "pending") {
+            deferredAuthChange.current = true;
+            return;
+        }
+        deferredAuthChange.current = false;
+        // Invalidate even if the verified replacement is the same account.
+        // A new generation also fences any old in-flight mastery response.
+        const shouldReload = snapshotRef.current.status !== "idle" ||
+            Boolean(requestRef.current) || activeBrowsers.current > 0;
+        cancelViewerRequest();
+        setAuthEpoch(epoch => epoch + 1);
+        commit(INITIAL);
+        if (shouldReload) fetchViewer();
+    }, [cancelViewerRequest, commit, fetchViewer]);
+
     useEffect(() => {
         let cookieSnapshot = viewerAuthCookies(document.cookie);
-        const invalidate = () => {
-            if (signOutRef.current === "pending") return;
-            // Invalidate even if the verified replacement is the same account.
-            // A new generation also fences any old in-flight mastery response.
-            externalAuthChanged.current = true;
-            const shouldReload = snapshotRef.current.status !== "idle" ||
-                Boolean(requestRef.current) || activeBrowsers.current > 0;
-            cancelViewerRequest();
-            setAuthEpoch(epoch => epoch + 1);
-            commit(INITIAL);
-            if (shouldReload) fetchViewer();
-        };
         const checkCookies = () => {
             const next = viewerAuthCookies(document.cookie);
             if (next === cookieSnapshot) return;
             cookieSnapshot = next;
-            invalidate();
+            invalidateViewer();
         };
         const onStorage = (event: StorageEvent) => {
             if (event.key !== VIEWER_AUTH_CHANGE_KEY) return;
             cookieSnapshot = viewerAuthCookies(document.cookie);
-            invalidate();
+            invalidateViewer();
         };
         const onVisible = () => {
             if (document.visibilityState === "visible") checkCookies();
@@ -208,7 +217,7 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
             window.removeEventListener("focus", checkCookies);
             document.removeEventListener("visibilitychange", onVisible);
         };
-    }, [cancelViewerRequest, commit, fetchViewer]);
+    }, [invalidateViewer]);
 
     const resetToGuest = useCallback(() => {
         const previous = snapshotRef.current;
@@ -219,14 +228,22 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
     }, [cancelViewerRequest, commit]);
 
     const finishSignOut = useCallback(() => {
-        if (signOutRef.current === "pending") signOutRef.current = "complete";
-    }, []);
+        if (signOutRef.current !== "pending") return;
+        signOutRef.current = "complete";
+        if (deferredAuthChange.current) invalidateViewer();
+    }, [invalidateViewer]);
 
     const restore = useCallback((previous: FeedViewerSnapshot) => {
         signOutRef.current = null;
+        if (deferredAuthChange.current) {
+            // The old snapshot is no longer authoritative. Verify the current
+            // cookie-backed session instead of briefly restoring private data.
+            invalidateViewer();
+            return;
+        }
         cancelViewerRequest();
         commit(previous);
-    }, [cancelViewerRequest, commit]);
+    }, [cancelViewerRequest, commit, invalidateViewer]);
 
     const reconcile = useCallback((viewer: Parameters<FeedViewerContext["reconcile"]>[0]) => {
         if (signOutRef.current === "pending") return;

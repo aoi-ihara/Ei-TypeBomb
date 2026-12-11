@@ -31,16 +31,28 @@ export async function POST(request: Request) {
         // user memory, question text or private/unlisted room metadata.
         if ("publicItemsOnly" in body && body.publicItemsOnly === true) {
             const admin = await createAdminClient();
-            const { data, error } = await admin.from("rooms")
-                .select("id, items:room_item_data")
-                .in("id", roomIds).eq("visibility", "public")
-                .returns<RoomRow[]>();
-            if (error || !data) return response({}, 503);
-            const itemIdsByRoom = Object.fromEntries(data.flatMap(room =>
-                Array.isArray(room.items)
-                    ? [[room.id, room.items.map(item => item.id).filter(id => typeof id === "string")]]
-                    : [],
-            ));
+            const itemIdsByRoom: Record<string, string[]> = Object.create(null);
+            // Read IDs directly from the normalized table; the inner join
+            // checks public visibility on each page without assembling Q/A JSON.
+            let cursor: { room_id: string; id: string } | undefined;
+            let rowCount = 0;
+            for (;;) {
+                const query = admin.from("items")
+                    .select("room_id, id, source_item_id, rooms!inner(visibility)")
+                    .in("room_id", roomIds).eq("rooms.visibility", "public")
+                    .order("room_id").order("id").limit(PAGE_SIZE);
+                const { data, error } = await (cursor
+                    ? query.or(`room_id.gt.${cursor.room_id},and(room_id.eq.${cursor.room_id},id.gt.${cursor.id})`)
+                    : query);
+                if (error || !data) return response({}, 503);
+                rowCount += data.length;
+                if (rowCount > MAX_ROWS) return response({}, 503);
+                for (const row of data) {
+                    (itemIdsByRoom[row.room_id] ??= []).push(row.source_item_id ?? row.id);
+                }
+                if (data.length < PAGE_SIZE) break;
+                cursor = data[data.length - 1];
+            }
             return response({ itemIdsByRoom });
         }
 
