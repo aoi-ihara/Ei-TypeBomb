@@ -87,7 +87,9 @@ function RoomListContent({
     const listVisit = useRef<symbol | null>(null);
     useLayoutEffect(() => {
         listVisit.current = Symbol();
-        return () => { listVisit.current = null; };
+        return () => {
+            listVisit.current = null;
+        };
     }, [pathname]);
     const [creating, setCreating] = useState(false);
     const [createError, setCreateError] = useState("");
@@ -97,8 +99,12 @@ function RoomListContent({
         () => returnSelection?.keyword ?? "",
     );
     const semanticSearch = usesSemanticRoomSearch(view);
-    const [rankedIds, setRankedIds] = useState<string[] | null>(() => returnSelection?.rankedIds ?? null);
-    const [fallbackQuery, setFallbackQuery] = useState(() => returnSelection?.fallbackQuery ?? "");
+    const [rankedIds, setRankedIds] = useState<string[] | null>(
+        () => returnSelection?.rankedIds ?? null,
+    );
+    const [fallbackQuery, setFallbackQuery] = useState(
+        () => returnSelection?.fallbackQuery ?? "",
+    );
     const [searching, setSearching] = useState(false);
     const activeSearch = useRef<AbortController | null>(null);
     useEffect(() => () => activeSearch.current?.abort(), []);
@@ -290,9 +296,17 @@ function RoomListContent({
         if (listReady) navigation?.listReady();
     }, [listReady, navigation]);
 
-    const searchSelectionRef = useRef({ keyword: deferredKeyword, rankedIds, fallbackQuery });
+    const searchSelectionRef = useRef({
+        keyword: deferredKeyword,
+        rankedIds,
+        fallbackQuery,
+    });
     useLayoutEffect(() => {
-        searchSelectionRef.current = { keyword: deferredKeyword, rankedIds, fallbackQuery };
+        searchSelectionRef.current = {
+            keyword: deferredKeyword,
+            rankedIds,
+            fallbackQuery,
+        };
     }, [deferredKeyword, rankedIds, fallbackQuery]);
 
     const onRoomNavigate = (room: Room) => {
@@ -335,7 +349,8 @@ function RoomListContent({
         const visit = listVisit.current;
         const sourcePath = window.location.pathname;
         const isCurrentVisit = () =>
-            visit !== null && listVisit.current === visit &&
+            visit !== null &&
+            listVisit.current === visit &&
             window.location.pathname === sourcePath;
         setCreating(true);
         setCreateError("");
