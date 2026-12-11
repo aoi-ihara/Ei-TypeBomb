@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { AuthDiagnosticError, jwtDiagnostic, reportAuthDiagnostic } from "../../shared/authDiagnostics";
+import { connectionErrorDetails } from "../../../frontend/lib/room/connectionLogger";
+import { canReadPlayableRoom } from "../../shared/roomAccess";
+
+test("JOSE failures use fixed diagnostic codes without leaking claims or messages", () => {
+    for (const [error, expected] of [
+        [{ code: "ERR_JWT_EXPIRED", message: "secret" }, "JWT_EXPIRED"],
+        [{ code: "ERR_JWS_SIGNATURE_VERIFICATION_FAILED", message: "secret" }, "JWT_INVALID_SIGNATURE"],
+        [{ code: "ERR_JWT_CLAIM_VALIDATION_FAILED", claim: "iss" }, "JWT_INVALID_ISSUER"],
+        [{ code: "ERR_JWT_CLAIM_VALIDATION_FAILED", claim: "aud" }, "JWT_INVALID_AUDIENCE"],
+        [new Error("Unexpected JWT key ID"), "JWT_UNKNOWN_KID"],
+        [new Error("Bearer secret"), "JWT_VERIFICATION_FAILED"],
+    ] as const) {
+        const failure = jwtDiagnostic(error, "room_token");
+        assert.equal(failure.diagnosticCode, expected);
+        assert.doesNotMatch(JSON.stringify(failure), /secret/);
+    }
+});
+
+test("diagnostic ID correlates browser and server without exposing detailed cause", () => {
+    const records: Record<string, unknown>[] = [];
+    const packet = reportAuthDiagnostic(
+        new AuthDiagnosticError("room_access", "ROOM_ACCESS_HTTP_ERROR", "private message", 401, "PGRST301"),
+        "node", "route", (record) => records.push(record),
+    );
+    assert.equal(packet.code, "AUTH_FAILED");
+    assert.equal(records[0].diagnosticId, packet.diagnosticId);
+    assert.equal(records[0].upstreamStatus, 401);
+    assert.equal(records[0].upstreamCode, "PGRST301");
+    assert.equal(records[0].diagnosticCode, "ROOM_ACCESS_HTTP_ERROR");
+    assert.deepEqual(connectionErrorDetails(packet), packet);
+    assert.doesNotMatch(JSON.stringify([packet, records]), /private message/);
+    assert.deepEqual(connectionErrorDetails({ diagnosticId: "Bearer secret", phase: "private" }), {});
+});
+
+test("Supabase HTTP rejection and network failure retain distinct safe diagnostics", async () => {
+    const original = globalThis.fetch;
+    const env = { NEXT_PUBLIC_SUPABASE_URL: "https://example.com", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "key" };
+    try {
+        globalThis.fetch = async () => new Response(JSON.stringify({ code: "PGRST301", message: "secret" }), { status: 401 });
+        await assert.rejects(canReadPlayableRoom("room", "token", env), {
+            phase: "room_access", diagnosticCode: "ROOM_ACCESS_HTTP_ERROR", upstreamStatus: 401, upstreamCode: "PGRST301",
+        });
+        globalThis.fetch = async () => { throw new Error("Bearer secret"); };
+        await assert.rejects(canReadPlayableRoom("room", "token", env), {
+            phase: "room_access", diagnosticCode: "ROOM_ACCESS_UNAVAILABLE",
+        });
+    } finally { globalThis.fetch = original; }
+});

@@ -13,6 +13,7 @@ const allowedKeys = new Set([
     "attempt",
     "code",
     "durationMs",
+    "diagnosticId",
     "elapsedMs",
     "epoch",
     "errorType",
@@ -92,8 +93,15 @@ export function connectionErrorDetails(error: unknown): DiagnosticDetails {
         code?: unknown;
         retryable?: unknown;
         status?: unknown;
+        diagnosticId?: unknown;
+        phase?: unknown;
     };
     return {
+        ...(typeof value.diagnosticId === "string" &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.diagnosticId)
+            ? { diagnosticId: value.diagnosticId } : {}),
+        ...(typeof value.phase === "string" && ["room_token", "session_token", "room_access", "room_issue", "session_issue"].includes(value.phase)
+            ? { phase: value.phase } : {}),
         ...(typeof value.name === "string" &&
         /^[A-Za-z]{1,40}$/.test(value.name)
             ? { errorType: value.name }

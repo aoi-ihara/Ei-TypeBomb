@@ -350,7 +350,12 @@ export class RoutedSocket {
         try {
             this.token ??= await this.getToken();
             this.sessionToken ??= await this.getSession?.();
-            if (!this.token) throw new Error("Room authorization missing");
+            if (!this.token) {
+                connectionError("AUTH", "Room authorization missing", { code: "JWT_MISSING", phase: "room_token", attempt });
+                throw new Error("Room authorization missing");
+            }
+            if (!this.sessionToken && this.getSession)
+                connectionError("AUTH", "Client session credentials unavailable", { code: "JWT_MISSING", phase: "session_token", attempt });
             const known = [
                 ...new Set([
                     ...this.seeds,
