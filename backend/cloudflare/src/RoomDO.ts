@@ -1,3 +1,4 @@
+import { AuthDiagnosticError, isRetryableAuthFailure, reportAuthDiagnostic } from "../../shared/authDiagnostics";
 import { reportWorkerIncident } from "./lib/incidents";
 import { recoveryFailure } from "../../shared/distributed/recovery";
 import { DurableObject } from "cloudflare:workers";
@@ -431,6 +432,11 @@ export class RoomDO extends DurableObject<Env> {
         event: string,
         error: unknown,
     ) {
+        if (error instanceof AuthDiagnosticError) {
+            const diagnostic = reportAuthDiagnostic(error, "worker", "socket");
+            this.send(ws, "error", { message: "認証に失敗しました。セットに入り直してください。", retryable: isRetryableAuthFailure(error), ...diagnostic });
+            return;
+        }
         console.error("Worker room event failed", {
             roomId: session.roomId,
             playerId: session.id,
@@ -455,12 +461,14 @@ export class RoomDO extends DurableObject<Env> {
         this.pendingAuth.add(ws);
         const attempt = ++this.authAttempt;
         try {
+            if (!data || typeof data !== "object" || !("jwtToken" in data) || !data.jwtToken)
+                throw new AuthDiagnosticError("room_token", "JWT_MISSING");
             const response = validateAuthPayload(data);
             const roomId = await verifySignedRoomToken(response.jwtToken, this.env);
             if (session.targetRoomId !== roomId)
-                throw new ClientError("認証されたセットが接続先と一致しません。");
+                throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
             if (this.control && !response.sessionToken)
-                throw new ClientError("署名付きセッションが必要です。");
+                throw new AuthDiagnosticError("session_token", "JWT_MISSING");
             const stableId = response.sessionToken
                 ? await verifyClientSessionToken(response.sessionToken, roomId, this.env)
                 : session.id;

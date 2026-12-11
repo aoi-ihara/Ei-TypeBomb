@@ -5,6 +5,7 @@ import { capturePostHogEvent } from "./posthog";
 import { capturePostHogLog } from "./posthogLogs";
 import { logErrorToFile, logToFile } from "./fileLogger";
 import { renderDashboard, type DashboardSnapshot } from "./console/renderer";
+import { appendActivity, authFailureActivity, type ConsoleActivity } from "./console/activity";
 
 type ConsolePlayer = {
     id: string;
@@ -24,16 +25,11 @@ type ServerState = {
 };
 
 type EventContext = "ROOM" | "GAME" | "SERVER" | "ERROR";
-type ConsoleEvent = {
-    context: EventContext;
-    message: string;
-    at: number;
-};
 type LogMetadata = Record<string, unknown>;
 type LatencySample = { at: number; value: number };
 
 const isInteractive = Boolean(process.stdout.isTTY);
-const recentEvents: ConsoleEvent[] = [];
+const recentEvents: ConsoleActivity[] = [];
 const latencySamples: LatencySample[] = [];
 const roomIssues = new Map<string, number>();
 const MAX_ACTIVITY = 12;
@@ -118,8 +114,7 @@ const recordLocalEvent = (
         return;
     }
 
-    recentEvents.push({ context, message, at: Date.now() });
-    if (recentEvents.length > MAX_ACTIVITY) recentEvents.shift();
+    appendActivity(recentEvents, { context, message, at: Date.now() }, MAX_ACTIVITY);
 
     if (isInteractive) scheduleRender();
     else console.log(`> [${context}] ${message}`);
@@ -144,6 +139,16 @@ export const logEvent = (
     capturePostHogLog("INFO", context, message, metadata);
 };
 
+/** Auth rejections are local errors, not automatic operational incidents.
+ * Preserve one JSON record per failure for Better Stack and correlation. */
+export const logLocalAuthFailure = (record: LogMetadata) => {
+    logErrorToFile("authentication_failed", undefined, { ...record, level: "error" });
+    const event = authFailureActivity(record, Date.now());
+    appendActivity(recentEvents, event, MAX_ACTIVITY);
+    if (isInteractive) scheduleRender();
+    else console.error(`[ERROR] ${event.message}${event.diagnosticId ? " · " + event.diagnosticId : ""}`);
+};
+
 export const logError = (
     message: string,
     error?: unknown,
@@ -164,8 +169,7 @@ export const logError = (
         roomIssues.set(roomId, Date.now() + 60_000);
     }
 
-    recentEvents.push({ context: "ERROR", message, at: Date.now() });
-    if (recentEvents.length > MAX_ACTIVITY) recentEvents.shift();
+    appendActivity(recentEvents, { context: "ERROR", message, at: Date.now() }, MAX_ACTIVITY);
 
     if (isInteractive) {
         scheduleRender();

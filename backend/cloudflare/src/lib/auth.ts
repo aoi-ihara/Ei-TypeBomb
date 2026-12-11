@@ -4,25 +4,29 @@ import { readPublicJwtConfig } from "../../../shared/jwtKeys";
 import { canReadPlayableRoom } from "../../../shared/roomAccess";
 import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
+import { AuthDiagnosticError, jwtDiagnostic, type AuthPhase } from "../../../shared/authDiagnostics";
 import type { Env } from "../types";
 
-export async function verifySignedRoomToken(
-    token: string,
-    env: Env,
-): Promise<string> {
-    // Verify the JWT cryptographically *before* trusting its room ID.
-    const { jwk, kid } = readPublicJwtConfig(env.JWT_PUBLIC_KEY, env.JWT_KEY_ID);
-    const key = await importJWK(jwk, "ES256");
-    const { payload, protectedHeader } = await jwtVerify(
-        token,
-        key,
-        ROOM_JWT_POLICY,
-    );
-    return getAuthenticatedRoomId(payload, protectedHeader.kid, kid);
+async function getVerificationKey(env: Env, phase: AuthPhase) {
+    try {
+        const { jwk, kid } = readPublicJwtConfig(env.JWT_PUBLIC_KEY, env.JWT_KEY_ID);
+        return { key: await importJWK(jwk, "ES256"), kid };
+    } catch { throw new AuthDiagnosticError(phase, "JWT_CONFIG_INVALID"); }
+}
+
+export async function verifySignedRoomToken(token: string, env: Env): Promise<string> {
+    if (typeof token !== "string" || !token)
+        throw new AuthDiagnosticError("room_token", "JWT_MISSING");
+    try {
+        const { key, kid } = await getVerificationKey(env, "room_token");
+        const { payload, protectedHeader } = await jwtVerify(token, key, ROOM_JWT_POLICY);
+        return getAuthenticatedRoomId(payload, protectedHeader.kid, kid);
+    } catch (error) { throw jwtDiagnostic(error, "room_token"); }
 }
 
 export async function requireRoomAccess(roomId: string, token: string, env: Env): Promise<void> {
-    if (!(await canReadPlayableRoom(roomId, token, env))) throw new Error("Room access denied");
+    if (!(await canReadPlayableRoom(roomId, token, env)))
+        throw new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED");
 }
 
 export async function verifyRoomToken(token: string, env: Env): Promise<string> {
@@ -32,21 +36,13 @@ export async function verifyRoomToken(token: string, env: Env): Promise<string> 
 }
 
 export async function verifyClientSessionToken(
-    token: string,
-    roomId: string,
-    env: Env,
+    token: string, roomId: string, env: Env,
 ): Promise<string> {
-    const { jwk, kid } = readPublicJwtConfig(env.JWT_PUBLIC_KEY, env.JWT_KEY_ID);
-    const key = await importJWK(jwk, "ES256");
-    const { payload, protectedHeader } = await jwtVerify(
-        token,
-        key,
-        SESSION_JWT_POLICY,
-    );
-    return getVerifiedSessionId(
-        payload,
-        protectedHeader.kid,
-        kid,
-        roomId,
-    );
+    if (typeof token !== "string" || !token)
+        throw new AuthDiagnosticError("session_token", "JWT_MISSING");
+    try {
+        const { key, kid } = await getVerificationKey(env, "session_token");
+        const { payload, protectedHeader } = await jwtVerify(token, key, SESSION_JWT_POLICY);
+        return getVerifiedSessionId(payload, protectedHeader.kid, kid, roomId);
+    } catch (error) { throw jwtDiagnostic(error, "session_token"); }
 }
