@@ -139,7 +139,7 @@ export default function Button({
                     }}
                     {...ariaProps}
                     type={type}
-                    className={`${baseStyles} ${currentVariantStyle} ${paddingStyle} ${fontStyle} ${disabled && "opacity-50 pointer-events-none"} ${alignment === "left" ? "justify-start" : "justify-center"} no-underline`}
+                    className={`${baseStyles} ${currentVariantStyle} ${paddingStyle} ${fontStyle} ${disabled && "pointer-events-none"} ${disabled && !loading && "opacity-50"} ${alignment === "left" ? "justify-start" : "justify-center"}`}
                 >
                     {iconName && (!loading || !children) && (
                         <Icon
@@ -185,7 +185,7 @@ export default function Button({
                 disabled={disabled}
                 value={value}
                 name={name}
-                className={`${baseStyles} ${currentVariantStyle} ${paddingStyle} ${fontStyle} ${disabled && "opacity-50 pointer-events-none"} ${alignment === "left" ? "justify-start" : "justify-center"}`}
+                className={`${baseStyles} ${currentVariantStyle} ${paddingStyle} ${fontStyle} ${disabled && "pointer-events-none"} ${disabled && !loading && "opacity-50"} ${alignment === "left" ? "justify-start" : "justify-center"}`}
             >
                 {iconName && (!loading || !children) && (
                     <Icon
