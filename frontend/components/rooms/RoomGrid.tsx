@@ -7,8 +7,19 @@ import type { Room } from "@/type";
 import RoomCard from "@/components/rooms/RoomCard";
 import Button from "@/components/ui/Button";
 import { roomListRenderCount } from "@/lib/room/list-return";
+import { useRoomListViewer } from "./RoomListViewerProvider";
+import { useRoomMastery } from "./useRoomMastery";
 
 const PAGE_SIZE = 24;
+
+type RoomGridProps = {
+    rooms: Room[];
+    savedIds: string[];
+    editableRoomIds: ReadonlySet<string>;
+    onToggleSaved?: (roomId: string) => void;
+    restoreRoomId?: string;
+    onRoomNavigate?: (room: Room) => void;
+};
 
 export default function RoomGrid({
     rooms,
@@ -17,15 +28,10 @@ export default function RoomGrid({
     onToggleSaved,
     restoreRoomId: suppliedRestoreRoomId,
     onRoomNavigate,
-}: {
-    rooms: Room[];
-    savedIds: string[];
-    editableRoomIds: ReadonlySet<string>;
-    onToggleSaved?: (roomId: string) => void;
-    restoreRoomId?: string;
-    onRoomNavigate?: (room: Room) => void;
-}) {
+}: RoomGridProps) {
     const pathname = usePathname();
+    const { snapshot, authEpoch } = useRoomListViewer();
+    const userId = snapshot.currentUser?.id ?? null;
     const navigation = useRoomNavigation();
     // Plain grids (such as public profiles) use the same history as the feed.
     // Filtered feeds can supply their own selection and restoration state.
@@ -64,6 +70,8 @@ export default function RoomGrid({
     );
     const sentinelRef = useRef<HTMLDivElement>(null);
     const hasMore = renderCount < rooms.length;
+    const visibleRooms = rooms.slice(0, renderCount);
+    const mastery = useRoomMastery(userId, pathname, visibleRooms.map(room => room.id), snapshot.status === "ready", authEpoch);
 
     useEffect(() => {
         const sentinel = sentinelRef.current;
@@ -94,10 +102,11 @@ export default function RoomGrid({
     return (
         <div className="w-full">
             <div className="grid grid-cols-1 md:grid-cols-2 w-full gap-4">
-                {rooms.slice(0, renderCount).map((room, index) => (
+                {visibleRooms.map((room, index) => (
                     <RoomCard
                         key={room.id}
                         room={room}
+                        mastery={mastery[room.id]}
                         isSaved={savedIds.includes(room.id)}
                         isOwner={editableRoomIds.has(room.id)}
                         eagerPrefetch={index < 2}

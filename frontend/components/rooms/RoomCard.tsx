@@ -12,6 +12,7 @@ import posthog from "posthog-js";
 import Link from "next/link";
 import { useNavigation } from "@/components/layout/Navigation";
 import { scheduleRoomPrefetch } from "@/lib/room/prefetch-queue";
+import type { RoomMastery } from "@/lib/playground/room-mastery";
 
 export default function RoomCard({
     room,
@@ -20,6 +21,7 @@ export default function RoomCard({
     onToggleSaved,
     eagerPrefetch = false,
     onRoomNavigate,
+    mastery,
 }: {
     room: Room;
     isSaved?: boolean;
@@ -27,6 +29,7 @@ export default function RoomCard({
     onToggleSaved?: () => void;
     eagerPrefetch?: boolean;
     onRoomNavigate?: () => void;
+    mastery?: RoomMastery;
 }) {
     const router = useRouter();
     const navigate = useNavigation();
@@ -137,6 +140,28 @@ export default function RoomCard({
                 data-navigation-morph-target={room.id}
                 className="room-card-surface pointer-events-none relative z-10 flex h-full flex-col rounded-lg bg-(--color-background-secondary) shadow-[8px_8px_0px_0px_var(--color-border)] transition-transform duration-(--duration-etb) ease-etb"
             >
+                {mastery && (
+                    <div className="absolute inset-0 rounded-lg overflow-hidden pointer-events-none">
+                        <div
+                            className="room-mastery-enter absolute inset-x-0 top-0 h-1"
+                            style={{ background: mastery.gradient }}
+                            role="progressbar"
+                            aria-label="単語の記憶安定度の分布"
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={
+                                mastery.progress.total
+                                    ? Math.round(
+                                          (mastery.progress.masteredNow /
+                                              mastery.progress.total) *
+                                              100,
+                                      )
+                                    : 0
+                            }
+                            aria-valuetext={`${mastery.progress.masteredNow} / ${mastery.progress.total} 語を現在習得。3時間後も ${mastery.progress.masteredAfter3Hours} 語、24時間後も ${mastery.progress.masteredAfter24Hours} 語は維持する予測`}
+                        />
+                    </div>
+                )}
                 <div className="flex h-full flex-col items-start gap-4">
                     <div className="flex min-w-0 px-4 pt-4 items-center gap-2">
                         <Icon

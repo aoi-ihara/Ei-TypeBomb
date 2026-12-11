@@ -172,7 +172,7 @@ function RoomListContent({
     };
     // Keep typing responsive even when many rooms match the search.
     const deferredKeyword = useDeferredValue(keyword);
-    const { snapshot, ensureLoaded, reconcile, toggleSaved } =
+    const { snapshot, authEpoch, ensureLoaded, reconcile, toggleSaved } =
         useRoomListViewer();
 
     useEffect(() => {
@@ -194,7 +194,9 @@ function RoomListContent({
         initialSavedRoomIds,
     ]);
 
-    const useServerViewer = !deferViewer && snapshot.status === "idle";
+    // Server props are safe for the initial hydration only. After a local or
+    // external auth change they may belong to the previous account.
+    const useServerViewer = !deferViewer && authEpoch === 0 && snapshot.status === "idle";
     const currentUser = useServerViewer
         ? initialCurrentUser
         : snapshot.currentUser;
@@ -235,8 +237,8 @@ function RoomListContent({
     const savedRoomIds = useServerViewer
         ? (initialSavedRoomIds ?? EMPTY_SAVED_ROOM_IDS)
         : snapshot.savedRoomIds;
-    const viewerLoading = deferViewer && snapshot.status === "idle";
-    const viewerError = deferViewer && snapshot.status === "error";
+    const viewerLoading = snapshot.status === "idle" && !useServerViewer;
+    const viewerError = snapshot.status === "error";
 
     const roomsInView = useMemo(() => {
         if (profile) {

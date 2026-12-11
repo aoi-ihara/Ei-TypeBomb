@@ -366,3 +366,29 @@ body {
         animation: none;
     }
 }
+
+/* Reveal asynchronous mastery data without delaying page navigation. */
+@keyframes roomMasteryFadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.room-mastery-enter {
+    animation: roomMasteryFadeIn calc(var(--duration-etb, 400ms) * 0.5)
+        var(--ease-etb, ease-out) both;
+}
+
+/* Outgoing Morph/slide copies must not replay the entrance animation. */
+[data-room-navigation-overlay] .room-mastery-enter {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .room-mastery-enter {
+        animation: none;
+    }
+}

@@ -6,6 +6,7 @@ import Input from "@/components/ui/Input";
 import { Turnstile } from "@marsidev/react-turnstile";
 import { submitAccountForm } from "@/lib/auth/account";
 import { getSignInReturnPath } from "@/lib/auth/return-path";
+import { notifyViewerAuthChanged } from "@/lib/auth/viewer-change";
 import Shell from "@/components/layout/Shell";
 import { useNavigation } from "@/components/layout/Navigation";
 
@@ -67,9 +68,10 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                             acceptedTerms,
                         );
                         if (result) setError(result);
-                        else if (mode === "sign-in")
+                        else if (mode === "sign-in") {
+                            notifyViewerAuthChanged();
                             window.location.assign(returnTo);
-                        else if (mode === "sign-up") {
+                        } else if (mode === "sign-up") {
                             setPassword("");
                             setConfirmation("");
                             let handled = false;

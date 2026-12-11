@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getUserDetails } from "@/lib/auth/session";
+import { createClient } from "@/lib/db/server";
 import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
 import {
     getOwnedRoomIdsForUser,
@@ -16,13 +16,35 @@ const headers = {
 
 export async function GET() {
     try {
-        const currentUser = await getUserDetails();
-        if (!currentUser) {
+        const supabase = await createClient();
+        const { data, error } = await supabase.auth.getUser();
+        // Only an explicitly absent session is a verified guest. Auth service
+        // failures must not silently select the guest learning namespace.
+        if (error && error.name !== "AuthSessionMissingError") {
+            return NextResponse.json(
+                { error: "Viewer information is temporarily unavailable" },
+                { status: 503, headers },
+            );
+        }
+        if (error?.name === "AuthSessionMissingError") {
             return NextResponse.json(
                 { currentUser: null, ownedRoomIds: [], savedRoomIds: [] },
                 { headers },
             );
         }
+        if (!data?.user) {
+            return NextResponse.json(
+                { error: "Viewer information is temporarily unavailable" },
+                { status: 503, headers },
+            );
+        }
+        const user = data.user;
+        const currentUser = {
+            id: user.id,
+            email: user.email ?? null,
+            displayName: user.user_metadata?.display_name ??
+                user.user_metadata?.full_name ?? user.user_metadata?.name ?? null,
+        };
 
         const [ownedRooms, savedRoomIds, profile] = await Promise.all([
             getOwnedRoomIdsForUser(currentUser.id),
