@@ -10,6 +10,7 @@ import { createOAuthHandler } from "../lib/mcp/authorization-server/http";
 import {
   closeOAuthDatabase,
   OAuthStore,
+  reserveMcpLearningRead,
 } from "../lib/mcp/authorization-server/store";
 import { getAuthorizationServerMetadata } from "../lib/mcp/authorization-server/config";
 import { verifyMcpToken } from "../lib/mcp/authorization-server/verify";
@@ -910,6 +911,40 @@ test("MCP authorization server with real PostgreSQL and HTTP", async (t) => {
         assert.fail("Quota test could not finish within one database minute");
       },
     );
+    await t.test("learning admission rejects saturated and future windows without rewriting counters", async () => {
+      const bucket = (id: string) => createHash("sha256").update(id).digest("hex");
+      const seed = (key: string, offset: string, count: number) => db.query(
+        `insert into etb_mcp_oauth.rate_limits (issuer,bucket,window_start,count)
+         values ($1,$2,date_trunc('minute',clock_timestamp())+$3::interval,$4)
+         on conflict (issuer,bucket) do update set window_start=excluded.window_start,count=excluded.count
+         returning window_start::text,count`,
+        [issuer, bucket(key), offset, count],
+      );
+      const read = async (key: string) => (await db.query(
+        "select window_start::text,count from etb_mcp_oauth.rate_limits where issuer=$1 and bucket=$2",
+        [issuer, bucket(key)],
+      )).rows[0];
+      const staleUser = "33333333-3333-4333-8333-333333333333";
+      const userKey = "mcp-learning-user-v1:" + staleUser;
+      const globalKey = "mcp-learning-global-v1";
+      try {
+        const future = (await seed(userKey, "2 minutes", 4)).rows[0];
+        assert.equal(await reserveMcpLearningRead(staleUser), false);
+        assert.deepEqual(await read(userKey), future);
+        assert.equal(await read(globalKey), undefined, "rejected users must not spend the global budget");
+
+        const available = "44444444-4444-4444-8444-444444444444";
+        const availableKey = "mcp-learning-user-v1:" + available;
+        const futureGlobal = (await seed(globalKey, "2 minutes", 32)).rows[0];
+        assert.equal(await reserveMcpLearningRead(available), false);
+        assert.deepEqual(await read(globalKey), futureGlobal);
+        assert.equal(Number((await read(availableKey)).count), 1);
+        assert.equal(await reserveMcpLearningRead(available), false);
+        assert.equal(Number((await read(availableKey)).count), 1, "local denial skips repeated writes");
+      } finally {
+        await db.query("delete from etb_mcp_oauth.rate_limits where issuer=$1", [issuer]);
+      }
+    });
     await t.test(
       "host spoofing, cross-origin forms and registration abuse fail closed",
       async () => {

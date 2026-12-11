@@ -47,6 +47,7 @@ import { mcpSearchIdentity, mcpTagProperties, parseMcpTags, validateMcpTagWeight
 import { loadMcpTagMaster, rankMcpPublicTags } from "@/lib/room/mcp-tag-search-server";
 import { readSearchPage, saveSearchPage } from "@/lib/room/mcp-search-pages";
 import { getSavedRoomsForUser } from "@/lib/room/list-queries";
+import { loadMcpLearningStatuses, McpLearningRateLimitError, McpLearningRowLimitError } from "@/lib/mcp/learning-status-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -240,6 +241,12 @@ const roomProperties = {
     },
 };
 
+const learningStatusProperty = {
+    type: "boolean",
+    default: false,
+    description: "trueの場合のみ、認証ユーザー本人の学習状態（予測保持率・現在/3時間後/24時間後の定着数）を返します。",
+};
+
 const listSetsTool = {
     name: "list_sets",
     description:
@@ -247,6 +254,7 @@ const listSetsTool = {
     inputSchema: {
         type: "object",
         properties: {
+            include_learning_status: learningStatusProperty,
             view: {
                 type: "string",
                 enum: ["recommended", "mine", "saved"],
@@ -302,6 +310,7 @@ const tools = [
         inputSchema: {
             type: "object",
             properties: {
+                include_learning_status: learningStatusProperty,
                 set_identifier: {
                     type: "string",
                     description: "セットIDまたは共有リンク",
@@ -485,6 +494,11 @@ async function callTool(
     args: JsonRecord,
     userId: string,
 ): Promise<ToolResult> {
+    if ((name === "list_sets" || name === "get_set") &&
+        args.include_learning_status !== undefined &&
+        typeof args.include_learning_status !== "boolean") {
+        return toolError("include_learning_statusはbooleanを指定してください。");
+    }
     if (name === "list_sets") {
         const view = args.view ?? "mine";
         if (view !== "recommended" && view !== "mine" && view !== "saved") {
@@ -597,6 +611,12 @@ async function callTool(
                 .map(room => [room.id, room]));
             page = pageIds.flatMap(id => visible.get(id) ?? []);
         }
+        const learningStatuses = args.include_learning_status === true
+            ? await loadMcpLearningStatuses(userId, page.map(room => room.id), view)
+            : null;
+        if (learningStatuses && page.some(room => !learningStatuses.has(room.id))) {
+            return toolError("学習状態を取得できませんでした。セットのアクセス権限を確認してください。", "LEARNING_STATUS_UNAVAILABLE");
+        }
         return toolResult({
             view,
             total: ids.length,
@@ -610,7 +630,7 @@ async function callTool(
                 title: room.title ?? null,
                 explanation: room.explanation ?? null,
                 visibility: room.visibility ?? "public",
-                item_count: room.itemCount ?? 0,
+                item_count: learningStatuses?.get(room.id)?.total_items ?? room.itemCount ?? 0,
                 max_players: room.maxPlayers ?? 2,
                 bomb_count: room.bombCount ?? null,
                 game_duration: room.gameDuration ?? 20,
@@ -619,6 +639,7 @@ async function callTool(
                 is_owner: ownIds.has(room.id),
                 is_saved: savedIds.has(room.id),
                 url: getEtbUrl(getRoomPath(room)),
+                ...(learningStatuses ? { learning_status: learningStatuses.get(room.id) } : {}),
             })),
         });
     }
@@ -752,8 +773,17 @@ async function callTool(
             console.error("MCP room password status lookup failed", passwordError.code);
             return toolError("セットを取得できませんでした。", "DATABASE_ERROR", true);
         }
+        const learningStatuses = args.include_learning_status === true
+            ? await loadMcpLearningStatuses(userId, [room.id as string], "mine", {
+                roomId: room.id as string, items: room.items as Item[],
+            })
+            : null;
+        if (learningStatuses && !learningStatuses.has(room.id as string)) {
+            return toolError("学習状態を取得できませんでした。", "LEARNING_STATUS_UNAVAILABLE");
+        }
         return toolResult({
-            set: { ...room, has_password: hasPassword === true },
+            set: { ...room, has_password: hasPassword === true,
+                ...(learningStatuses ? { learning_status: learningStatuses.get(room.id as string) } : {}) },
             url: getOwnedRoomUrl(room, profile?.username),
         });
     }
@@ -935,11 +965,18 @@ export async function POST(request: NextRequest) {
                 ...tool.inputSchema,
                 properties: {
                     ...tool.inputSchema.properties,
+                    include_learning_status: learningStatusProperty,
                     query: listProperties.query,
                     search_token: listProperties.search_token,
                     tags: { ...listProperties.tags, properties: master ? mcpTagProperties(master) : {},
                         ...(!master ? { description: "タグ一覧を取得できません。タグ検索を使うにはtools/listを再取得してください。" } : {}) },
                 },
+            },
+        } : tool.name === "get_set" ? {
+            ...tool,
+            inputSchema: {
+                ...tool.inputSchema,
+                properties: { ...tool.inputSchema.properties, include_learning_status: learningStatusProperty },
             },
         } : tool);
         analytics?.captureToolsList({
@@ -972,8 +1009,17 @@ export async function POST(request: NextRequest) {
     try {
         result = await callTool(params.name, preparedCall?.args ?? args, principal.userId);
     } catch (error) {
-        console.error("MCP tool execution failed", error);
-        result = toolError("処理中にエラーが発生しました。", "INTERNAL_ERROR", true);
+        if (error instanceof McpLearningRowLimitError) {
+            result = toolError(params.name === "list_sets"
+                ? "学習状態の取得行数上限に達しました。limitを減らして再取得してください。"
+                : "このセットの学習状態が取得行数上限を超えています。include_learning_statusをfalseにするとセットのみ取得できます。",
+                "LEARNING_STATUS_ROW_LIMIT");
+        } else if (error instanceof McpLearningRateLimitError) {
+            result = toolError("学習状態の取得回数制限に達しました。時間をおいて再試行してください。", "LEARNING_STATUS_RATE_LIMIT");
+        } else {
+            console.error("MCP tool execution failed", error);
+            result = toolError("処理中にエラーが発生しました。", "INTERNAL_ERROR", true);
+        }
     }
     analytics?.captureToolCall({
         ...metadata,
