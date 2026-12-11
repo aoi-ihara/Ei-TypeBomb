@@ -9,7 +9,7 @@ import { updateProfile } from "@/lib/profile/update";
 
 type Profile = { username: string; displayName: string; bio: string };
 
-const displayNameClass = "min-w-0 truncate text-2xl font-bold";
+const displayNameClass = "min-w-0 truncate text-2xl font-bold font-mono";
 const usernameClass = "mb-4 min-w-0 font-mono text-xl";
 const bioClass = "min-h-[1lh] min-w-0 whitespace-pre-wrap break-words";
 
