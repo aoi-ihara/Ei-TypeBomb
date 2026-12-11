@@ -140,6 +140,8 @@ test("cross-tab identity change removes old bars and fences a delayed response w
     let releaseOld!: () => void;
     const held = new Promise<void>(resolve => { releaseOld = resolve; });
     let oldPending = false;
+    let releaseNew!: () => void;
+    const newHeld = new Promise<void>(resolve => { releaseNew = resolve; });
     const oldBatches: string[][] = [];
     const newBatches: string[][] = [];
     await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
@@ -155,7 +157,10 @@ test("cross-tab identity change removes old bars and fences a delayed response w
                 oldPending = true;
                 await held;
             }
-        } else newBatches.push(roomIds);
+        } else {
+            newBatches.push(roomIds);
+            await newHeld;
+        }
         await route.fulfill({ json: { userId: id, mastery: id === "viewer-a"
             ? Object.fromEntries(roomIds.map(roomId => [roomId, summary]))
             : roomIds.includes("room-0") ? { "room-0": { ...summary,
@@ -174,14 +179,18 @@ test("cross-tab identity change removes old bars and fences a delayed response w
         await other.goto(feed);
         viewerId = "viewer-b";
         await other.evaluate(() => localStorage.setItem("etb:viewer-auth-change", crypto.randomUUID()));
-        await expect(bar).toHaveAttribute("aria-valuenow", "20");
+        await expect.poll(() => newBatches.length).toBeGreaterThan(0);
+        await expect(bar).toHaveCount(0);
         releaseOld();
+        releaseNew();
+        await expect(bar).toHaveAttribute("aria-valuenow", "20");
         await expect.poll(() => newBatches.flat().length).toBeGreaterThanOrEqual(before);
         expect(newBatches.flat()).toContain("room-0");
         await expect(page.locator('[data-room-list-card="room-1"]').getByRole("progressbar")).toHaveCount(0);
         expect(await cards.count()).toBeGreaterThanOrEqual(before);
     } finally {
         releaseOld();
+        releaseNew();
         await other.close();
     }
 });

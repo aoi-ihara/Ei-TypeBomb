@@ -600,3 +600,62 @@ test("pending set creation only navigates from the original list visit", async (
             : [], scenario);
     }
 });
+
+
+test("mastery keyset pagination keeps later sets when earlier memory rows are deleted", async () => {
+    const user = "00000000-0000-4000-8000-000000000001";
+    const first = "00000000-0000-4000-8000-000000000002";
+    const second = "00000000-0000-4000-8000-000000000003";
+    const item = n => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
+    let rows = [
+        ...Array.from({ length: 500 }, (_, i) => ({ room_id: first, id: item(i) })),
+        { room_id: second, id: item(0) },
+    ];
+    const calls = [];
+    const { POST } = loadSavedModule("app/(api)/api/room-mastery/route.ts", {
+        "next/server": { NextResponse: { json: (body, options) => ({ body, ...options }) } },
+        "@/lib/auth/memory-session": { getMemoryAuthStatus: async () => ({ userId: user, error: null }) },
+        "@/lib/playground/memory-sync-format": { UUID: /^[0-9a-f-]{36}$/ },
+        "@/lib/playground/memory": { toMemoryState: row => row },
+        "@/lib/playground/room-mastery": { buildRoomMastery: (id, items, memories) => ({ count: memories.size }) },
+        "@/lib/db/server": {
+            createClient: async () => ({
+                from(table) {
+                    assert.equal(table, "item_memory");
+                    let cursor;
+                    const query = {
+                        select() { return query; },
+                        eq(column, value) { assert.equal(column, "user_id"); assert.equal(value, user); return query; },
+                        in(column, ids) { assert.equal(column, "room_id"); assert.deepEqual([...ids], [first, second]); return query; },
+                        order(column) { calls.push(column); return query; },
+                        limit(size) { assert.equal(size, 500); return query; },
+                        or(filter) { cursor = filter; return query; },
+                        then(resolve) {
+                            if (cursor) assert.equal(cursor, `room_id.gt.${first},and(room_id.eq.${first},id.gt.${item(499)})`);
+                            const data = rows.slice(0, 500);
+                            if (!cursor) rows = rows.filter(row => row.room_id !== first);
+                            resolve({ data, error: null });
+                        },
+                    };
+                    return query;
+                },
+            }),
+            createAdminClient: async () => ({
+                from() {
+                    const query = {
+                        select() { return query; },
+                        in() { return query; },
+                        or() { return query; },
+                        async returns() { return { data: [{ id: second, items: [{ id: item(0) }] }], error: null }; },
+                    };
+                    return query;
+                },
+            }),
+        },
+    });
+    const result = await POST({ json: async () => ({ roomIds: [first, second] }) });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.mastery[second].count, 1);
+    assert.equal(result.body.mastery[first], undefined);
+    assert.deepEqual(calls, ["room_id", "id", "room_id", "id"]);
+});
