@@ -7,6 +7,15 @@ export default function Page() {
             <div className="flex w-full flex-col gap-4">
                 <Button
                     className="w-full"
+                    iconName="workflow"
+                    alignment="left"
+                    href="/docs/guides/mcp"
+                    prefetch={false}
+                >
+                    MCPの接続方法
+                </Button>
+                <Button
+                    className="w-full"
                     iconName="fileCode"
                     alignment="left"
                     href="https://github.com/aoi-ihara/Ei-TypeBomb"
