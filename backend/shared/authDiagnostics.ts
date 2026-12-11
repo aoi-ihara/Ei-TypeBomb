@@ -1,12 +1,14 @@
 /** Authentication diagnostics shared by Node, Workers and the web server.
  * Never retain raw JOSE errors, claims, credentials or upstream messages.
  */
+import { JwtConfigError, type JwtConfigCode } from "./jwtKeys";
+
 export type AuthPhase = "room_token" | "session_token" | "room_access" | "room_issue" | "session_issue";
 export type AuthCode =
     | "JWT_MISSING" | "JWT_EXPIRED" | "JWT_INVALID_SIGNATURE"
     | "JWT_UNKNOWN_KID" | "JWT_INVALID_ISSUER" | "JWT_INVALID_AUDIENCE"
     | "JWT_INVALID_CLAIMS" | "JWT_INVALID_FORMAT" | "JWT_VERIFICATION_FAILED"
-    | "JWT_CONFIG_INVALID" | "JWT_ISSUE_FAILED"
+    | "JWT_CONFIG_INVALID" | JwtConfigCode | "JWT_ISSUE_FAILED"
     | "ROOM_ACCESS_DENIED" | "ROOM_ACCESS_HTTP_ERROR"
     | "ROOM_ACCESS_UNAVAILABLE" | "ROOM_ACCESS_CONFIG_INVALID";
 
@@ -23,6 +25,13 @@ export class AuthDiagnosticError extends Error {
     }
 }
 
+/** Preserve typed configuration failures, but never raw parser or crypto messages. */
+export function jwtConfigDiagnostic(
+    error: unknown, phase: AuthPhase, fallback: JwtConfigCode = "JWT_CONFIG_PUBLIC_IMPORT_FAILED",
+): AuthDiagnosticError {
+    return new AuthDiagnosticError(phase, error instanceof JwtConfigError ? error.diagnosticCode : fallback);
+}
+
 /** Temporary upstream access failures must not terminate socket recovery. */
 export function isRetryableAuthFailure(error: AuthDiagnosticError): boolean {
     return error.phase === "room_access" && (
@@ -37,6 +46,7 @@ export function isRetryableAuthFailure(error: AuthDiagnosticError): boolean {
  * are used; the original error object is deliberately discarded. */
 export function jwtDiagnostic(error: unknown, phase: AuthPhase): AuthDiagnosticError {
     if (error instanceof AuthDiagnosticError) return error;
+    if (error instanceof JwtConfigError) return jwtConfigDiagnostic(error, phase);
     const value = error as { code?: unknown; claim?: unknown } | null;
     let code: AuthCode = "JWT_VERIFICATION_FAILED";
     switch (value?.code) {

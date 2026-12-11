@@ -98,3 +98,9 @@ test("authentication errors display red with distinct causes and latest correlat
         upstreamCode: "private-secret", diagnosticId: "private-secret",
     }, 1), { context: "ERROR", at: 1, diagnosticId: undefined, message: "AUTH_FAILED" });
 });
+
+test("JWT configuration mismatch is visible in the terminal without key material", () => {
+    const activity = authFailureActivity({ diagnosticCode: "JWT_CONFIG_KID_MISMATCH", phase: "room_token", operation: "route", key: "secret" }, 1);
+    assert.equal(activity.context, "ERROR");
+    assert.equal(activity.message, "JWT_CONFIG_KID_MISMATCH · room_token · route");
+});

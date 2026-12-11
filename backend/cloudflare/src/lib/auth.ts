@@ -4,14 +4,14 @@ import { readPublicJwtConfig } from "../../../shared/jwtKeys";
 import { canReadPlayableRoom } from "../../../shared/roomAccess";
 import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
-import { AuthDiagnosticError, jwtDiagnostic, type AuthPhase } from "../../../shared/authDiagnostics";
+import { AuthDiagnosticError, jwtDiagnostic, jwtConfigDiagnostic, type AuthPhase } from "../../../shared/authDiagnostics";
 import type { Env } from "../types";
 
 async function getVerificationKey(env: Env, phase: AuthPhase) {
     try {
         const { jwk, kid } = readPublicJwtConfig(env.JWT_PUBLIC_KEY, env.JWT_KEY_ID);
         return { key: await importJWK(jwk, "ES256"), kid };
-    } catch { throw new AuthDiagnosticError(phase, "JWT_CONFIG_INVALID"); }
+    } catch (error) { throw jwtConfigDiagnostic(error, phase); }
 }
 
 export async function verifySignedRoomToken(token: string, env: Env): Promise<string> {
