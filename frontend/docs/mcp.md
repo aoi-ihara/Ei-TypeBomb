@@ -299,7 +299,7 @@ Supabase-backed login for user authentication.
 
 ## Tools
 
-- `list_sets`: lists recommended public sets, owned sets, or the authenticated user's saved sets. Optional `query` is keyword-only in every view. For public tag search use `view: "recommended"` and `tags: {"subject/math": 1.0}` (example; see the current `tools/list` schema for exact keys and descriptions). Weights are 0–1 in steps of 0.1; zero and omitted tags have no effect, and weights need not sum to one. Tags may be combined with keywords. MCP never calls Jev. Positive-tag searches share the existing Web search quota and return a retry error on exhaustion; keyword-only searches remain available. For any search, start at offset 0 and pass the returned `search_token` with the same query, active tags, view and `next_offset`. Rankings are retained for five minutes without another quota reservation, and each page rechecks visibility. Expired snapshots require restarting at offset 0. Deleted or newly inaccessible sets leave holes rather than shifting offsets. Saved lists include public and unlisted sets and the user's own private sets; saving does not grant access to another user's private set.
+- `list_sets`: lists recommended public sets, owned sets, or the authenticated user's saved sets. Optional `query` is keyword-only in every view. For public tag search use `view: "recommended"` and `tags: {"subject/math": 1.0}` (example; see the current `tools/list` schema for exact keys and descriptions; percent and slash within a segment are escaped as %25 and %2F). Weights are 0–1 in steps of 0.1; zero and omitted tags have no effect, and weights need not sum to one. Tags may be combined with keywords. MCP never calls Jev. Positive-tag searches share the existing Web search quota and return a retry error on exhaustion; keyword-only searches remain available. For any search, start at offset 0 and pass the returned `search_token` with the same query, active tags, view and `next_offset`. Rankings are retained for five minutes without another quota reservation or current tag-master lookup, and each page rechecks visibility. The non-personal tag master is cached for up to 30 seconds per server instance. Expired snapshots require restarting at offset 0. Deleted or newly inaccessible sets leave holes rather than shifting offsets. Saved lists include public and unlisted sets and the user's own private sets; saving does not grant access to another user's private set.
 - `create_set`: creates a normal Ei-TypeBomb set owned by the authenticated user.
 - `get_set`: reads an owned set by its ID or share link.
 - `update_set`: updates the supplied settings of an owned set.
@@ -310,8 +310,14 @@ All personalized reads and writes are scoped to the OAuth token's `sub` claim. T
 service-role client is only used after JWT validation. Owned-set operations
 require the authenticated user's `user_id`; saved lists are scoped to that user's
 bookmarks and current set visibility. Password hashes are never returned.
-Public and unlisted sets have their password cleared, matching the existing
-set update behavior.
+Private sets may be created without a password (omit `password` or pass `null`),
+or with an 8–64 character password. Without a password, only the owner can access
+the private set; the owner never needs its password. On `update_set`, omit
+`password` to preserve it, pass `null` to remove it, or pass an 8–64 character
+string to set or replace it. An empty string is not a deletion request. Public
+and unlisted sets cannot have a password; changing to either visibility clears it
+even when `password` is omitted. `get_set` and the write results expose only
+`has_password`, never the password or hash.
 
 ## Protocol
 

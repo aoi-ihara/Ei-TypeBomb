@@ -1,5 +1,8 @@
 export type TagScores = Record<string, Record<string, number>>;
 
+const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
+    record && Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+
 const clean = (value: number) => Math.max(0, value - 15) / 84;
 const minimumCategoryMass = 0.3;
 export const MATCH_SCORE_EPSILON = 0.01;
@@ -19,7 +22,7 @@ function logOverlapScore(
         if (sum < minimumCategoryMass) continue;
         let overlap = 0;
         for (const [tag, value] of entries) {
-            overlap += (clean(value) / sum) * clean(room[category]?.[tag] ?? 0);
+            overlap += (clean(value) / sum) * clean(own(own(room, category), tag) ?? 0);
         }
         score += scoreOverlap(overlap, category);
     }
@@ -29,7 +32,7 @@ function logOverlapScore(
 // The same directional, weighted log-overlap used by room search.
 export function matchScore(query: TagScores, room: TagScores, weights: Record<string, number> = {}) {
     return logOverlapScore(query, room, (overlap, category) =>
-        (weights[category] ?? 1) * Math.log(overlap + MATCH_SCORE_EPSILON),
+        (own(weights, category) ?? 1) * Math.log(overlap + MATCH_SCORE_EPSILON),
     );
 }
 
@@ -57,9 +60,9 @@ export function explicitTagMatchScore(query: TagScores, room: TagScores, weights
         if (mass <= 0) continue;
         let overlap = 0;
         for (const [tag, value] of Object.entries(tags)) {
-            overlap += value / mass * clean(room[category]?.[tag] ?? 0);
+            overlap += value / mass * clean(own(own(room, category), tag) ?? 0);
         }
-        score += mass * (weights[category] ?? 1) * Math.log1p(overlap / MATCH_SCORE_EPSILON);
+        score += mass * (own(weights, category) ?? 1) * Math.log1p(overlap / MATCH_SCORE_EPSILON);
     }
     return score;
 }

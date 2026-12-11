@@ -175,9 +175,11 @@ test("MCP weights preserve low positive values and cross-category importance", (
 test("MCP page identity binds weights and keywords, but not object order or zero weights", () => {
     const a = parseMcpTags({ "subject/math": 0.1, "topic/calculus": 1 }, mcpMaster).active;
     const b = parseMcpTags({ "topic/calculus": 1, "subject/english": 0, "subject/math": 0.1 }, mcpMaster).active;
-    assert.equal(mcpSearchIdentity("test", a), mcpSearchIdentity("test", b));
-    assert.notEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("test", { ...b, "subject/math": 0.2 }));
-    assert.notEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("other", a));
+    assert.deepEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("test", b));
+    assert.equal(mcpSearchIdentity("test", {}), "test");
+    assert.notDeepEqual(mcpSearchIdentity("test", a), mcpSearchIdentity(JSON.stringify(mcpSearchIdentity("test", a)), {}));
+    assert.notDeepEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("test", { ...b, "subject/math": 0.2 }));
+    assert.notDeepEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("other", a));
 });
 
 test("MCP tags rank matching rooms without keyword input", () => {
@@ -190,4 +192,22 @@ test("MCP tags rank matching rooms without keyword input", () => {
     const matches = rooms.map(room => ({ id: room.id, semantic: explicitTagMatchScore(tags, room.scores), keyword: 0 }))
         .filter(room => room.semantic > 0);
     assert.deepEqual(rankRoomMatches(matches), ["english", "math"]);
+});
+
+test("MCP tag segments cannot collide through slash or percent characters", () => {
+    const master = [
+        { category: "a/b", tags: ["c"], question_template: "Is it {{tag}}?", weight: 1 },
+        { category: "a", tags: ["b/c", "b%2Fc"], question_template: "Is it {{tag}}?", weight: 1 },
+    ];
+    assert.deepEqual(Object.keys(mcpTagProperties(master)), ["a%2Fb/c", "a/b%2Fc", "a/b%252Fc"]);
+    assert.deepEqual(parseMcpTags({ "a%2Fb/c": 0.1 }, master).nested, { "a/b": { c: 0.1 }, a: {} });
+    assert.throws(() => parseMcpTags({ "a/b/c": 0.1 }, master));
+});
+
+test("tag similarity ignores inherited categories, tags and weights", () => {
+    const query = { constructor: { name: 99 }, topic: { toString: 99 } };
+    assert.ok(Number.isFinite(matchScore(query, {}, {})));
+    assert.equal(explicitTagMatchScore(query, {}, {}), 0);
+    assert.equal(explicitTagMatchScore(query, { topic: {} }, {}), 0);
+    assert.ok(explicitTagMatchScore(query, { constructor: { name: 99 } }, {}) > 0);
 });

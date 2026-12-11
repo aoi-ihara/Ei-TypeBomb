@@ -6,13 +6,30 @@ import type { RoomTagMaster, RoomTagScores } from "./search";
 import { beginRoomSearch } from "./search-limits";
 import { iteratePublicRoomSearchRows } from "./public-search-rows";
 
-export async function loadMcpTagMaster() {
+async function fetchMcpTagMaster() {
     const supabase = await createAdminClient();
     const result = await supabase.from("tags").select("category,tags,question_template,weight").order("category");
     if (result.error) throw result.error;
     const master = roomTagMasterSchema.parse(result.data);
     if (!master.some(category => category.tags.length)) throw new Error("Empty tag master");
     return master;
+}
+
+// Public, non-personal master only. Bound reads per instance, coalesce
+// concurrent requests and briefly back off on failures without serving stale data.
+const MASTER_TTL_MS = 30_000;
+const MASTER_FAILURE_TTL_MS = 5_000;
+let cachedMaster: Promise<RoomTagMaster> | undefined;
+let masterExpiresAt = 0;
+let masterPending = false;
+export function loadMcpTagMaster(): Promise<RoomTagMaster> {
+    if (cachedMaster && (masterPending || Date.now() < masterExpiresAt)) return cachedMaster;
+    masterPending = true;
+    cachedMaster = fetchMcpTagMaster().then(
+        master => { masterExpiresAt = Date.now() + MASTER_TTL_MS; return master; },
+        error => { masterExpiresAt = Date.now() + MASTER_FAILURE_TTL_MS; throw error; },
+    ).finally(() => { masterPending = false; });
+    return cachedMaster;
 }
 
 export async function rankMcpPublicTags(userId: string, query: string, tags: RoomTagScores, master: RoomTagMaster) {

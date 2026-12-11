@@ -43,7 +43,7 @@ import { getRoomCollectionsForUser } from "@/lib/room/list-data";
 import { selectRoomsForView } from "@/lib/room/list-view";
 import { applyRoomSearch } from "@/lib/room/list-search";
 import { MAX_ROOM_SEARCH_BODY_BYTES } from "@/lib/room/search-limits";
-import { mcpSearchIdentity, mcpTagProperties, parseMcpTags } from "@/lib/room/mcp-tag-search";
+import { mcpSearchIdentity, mcpTagProperties, parseMcpTags, validateMcpTagWeights } from "@/lib/room/mcp-tag-search";
 import { loadMcpTagMaster, rankMcpPublicTags } from "@/lib/room/mcp-tag-search-server";
 import { readSearchPage, saveSearchPage } from "@/lib/room/mcp-search-pages";
 import { getSavedRoomsForUser } from "@/lib/room/list-queries";
@@ -208,7 +208,7 @@ const roomProperties = {
     visibility: {
         type: "string",
         enum: ["public", "unlisted", "private"],
-        description: "公開範囲",
+        description: "公開範囲。privateはパスワードなしでも設定可能。publicとunlistedではパスワードを削除します。",
     },
     max_players: { type: "integer", minimum: 2, maximum: 16 },
     bomb_count: { type: "integer", minimum: 1, maximum: 4 },
@@ -219,7 +219,12 @@ const roomProperties = {
         description: "無効にする学習形式。カードは常に有効。空配列ですべて有効。",
     },
     game_duration: { type: "integer", minimum: 1, maximum: 2147473 },
-    password: { type: "string", minLength: 8, maxLength: 64 },
+    password: {
+        type: ["string", "null"],
+        minLength: 8,
+        maxLength: 64,
+        description: "非公開セットの任意のパスワード（8〜64文字）。省略またはnullでパスワードなし。公開・限定公開では使用しません。",
+    },
     link: {
         type: "string",
         minLength: MIN_LINK_LENGTH,
@@ -256,7 +261,7 @@ const listSetsTool = {
                 type: "object",
                 properties: {},
                 additionalProperties: false,
-                description: "公開セット（recommended）用のタグ重み。0.0〜1.0の0.1刻み。0と未指定は無視。合計は1でなくてよい。",
+                description: "公開セット（recommended）用のタグ重み。0.0〜1.0の0.1刻み。0と未指定は無視。合計は1でなくてよい。キーはスキーマに掲載された表記をそのまま指定。",
             },
             search_token: {
                 type: "string",
@@ -283,7 +288,7 @@ const tools = [
     {
         name: "create_set",
         description:
-            "認証中のユーザーのEi-TypeBombセットを作成します。作成後はEi-TypeBombで通常どおり利用できます。",
+            "認証中のユーザーのEi-TypeBombセットを作成します。非公開はパスワードなし（所有者のみ）またはパスワード付きにできます。作成後はEi-TypeBombで通常どおり利用できます。",
         inputSchema: {
             type: "object",
             properties: roomProperties,
@@ -309,13 +314,17 @@ const tools = [
     {
         name: "update_set",
         description:
-            "認証中のユーザーが所有するセットの設定を更新します。指定した項目だけを変更します。",
+            "認証中のユーザーが所有するセットの設定を更新します。指定した項目だけを変更します。非公開はパスワードなしでも設定可能です。",
         inputSchema: {
             type: "object",
             properties: {
                 set_id: { type: "string", description: "変更するセットのID" },
                 expected_edit_version: { type: "integer", minimum: 0 },
                 ...roomProperties,
+                password: {
+                    ...roomProperties.password,
+                    description: "非公開セットのパスワード。省略で維持、nullで削除、8〜64文字の文字列で設定・変更。公開・限定公開への変更時は自動的に削除します。",
+                },
             },
             required: ["set_id"],
             additionalProperties: false,
@@ -429,9 +438,6 @@ function validateRoomPatch(input: JsonRecord): {
         }
         patch.visibility = input.visibility;
         patch.is_public = input.visibility === "public";
-        if (input.visibility === "public" || input.visibility === "unlisted") {
-            patch.password = null;
-        }
     }
 
     if (input.items !== undefined) {
@@ -442,21 +448,20 @@ function validateRoomPatch(input: JsonRecord): {
         patch.items = input.items;
     }
 
-    if (input.password !== undefined) {
-        if (input.password !== null && typeof input.password !== "string") {
-            return { patch, error: "パスワードが不正です。" };
-        }
-        if (typeof input.password === "string" && input.password.length > 0) {
+    // Match the web editor: an explicit non-private visibility always clears
+    // the password. Otherwise omission preserves it and only null removes it.
+    if (input.visibility === "public" || input.visibility === "unlisted") {
+        patch.password = null;
+    } else if (input.password !== undefined) {
+        if (input.password === null) {
+            patch.password = null;
+        } else if (typeof input.password === "string") {
             const error = validatePassword(input.password);
             if (error) return { patch, error };
             patch.password = input.password;
         } else {
-            patch.password = null;
+            return { patch, error: "パスワードが不正です。" };
         }
-    }
-
-    if (input.visibility === "public" || input.visibility === "unlisted") {
-        patch.password = null;
     }
 
     return { patch, error: null };
@@ -512,19 +517,19 @@ async function callTool(
             return toolError("offsetは0以上の整数を指定してください。");
         }
 
-        const master = args.tags === undefined ? [] : await loadMcpTagMaster();
-        let parsedTags: ReturnType<typeof parseMcpTags>;
+        const suppliedTags = args.tags === undefined ? {} : args.tags;
+        let activeTags: ReturnType<typeof validateMcpTagWeights>;
         try {
-            parsedTags = parseMcpTags(args.tags === undefined ? {} : args.tags, master);
+            activeTags = validateMcpTagWeights(suppliedTags);
         } catch (error) {
             return toolError(error instanceof Error ? error.message : "Invalid tags.");
         }
-        const hasTags = Object.keys(parsedTags.active).length > 0;
+        const hasTags = Object.keys(activeTags).length > 0;
         if (hasTags && view !== "recommended") {
             return toolError("tagsはview: recommendedでのみ指定できます。");
         }
         const searching = Boolean(query) || hasTags;
-        const searchIdentity = mcpSearchIdentity(query, parsedTags.active);
+        const searchIdentity = mcpSearchIdentity(query, activeTags);
         const token = args.search_token;
         if (token !== undefined && (typeof token !== "string" || !searching)) {
             return toolError("search_tokenには同じ検索条件と有効なトークンを指定してください。");
@@ -535,6 +540,19 @@ async function callTool(
         const previousIds = typeof token === "string" ? await readSearchPage(userId, view, searchIdentity, token) : null;
         if (typeof token === "string" && previousIds === null) {
             return toolError("検索結果の有効期限が切れたか無効です。offsetを0にして検索し直してください。", "SEARCH_EXPIRED");
+        }
+
+        // Only new searches need the current master. A matching snapshot
+        // already authenticated and validated the effective search criteria.
+        const master = previousIds === null && Object.keys(suppliedTags as object).length
+            ? await loadMcpTagMaster() : [];
+        let parsedTags: ReturnType<typeof parseMcpTags> | undefined;
+        if (previousIds === null) {
+            try {
+                parsedTags = parseMcpTags(suppliedTags, master);
+            } catch (error) {
+                return toolError(error instanceof Error ? error.message : "Invalid tags.");
+            }
         }
 
         const { publicRooms, myRooms, savedRoomIds, savedRooms } =
@@ -548,7 +566,7 @@ async function callTool(
             currentUserId: userId,
         });
         let rankedIds: readonly string[] | null = null;
-        if (previousIds === null && hasTags) {
+        if (parsedTags && hasTags) {
             const ranked = await rankMcpPublicTags(userId, query, parsedTags.nested, master);
             if ("retryAfter" in ranked && ranked.retryAfter !== undefined) {
                 return toolError("検索回数制限に達しました。再試行まで " + ranked.retryAfter + " 秒お待ちください。", "SEARCH_RATE_LIMIT");
@@ -772,7 +790,10 @@ async function callTool(
         if (prepared.status === "conflict") return toolError(conflict, "EDIT_CONFLICT");
         if (prepared.status === "error")
             return toolError("セットを取得できませんでした。", "DATABASE_ERROR", true);
-        if (typeof patch.password === "string") {
+        const effectiveVisibility = patch.visibility ?? prepared.previousVisibility;
+        if (typeof patch.password === "string" && (effectiveVisibility === "public" || effectiveVisibility === "unlisted")) {
+            patch.password = null;
+        } else if (typeof patch.password === "string") {
             const hashed = await hashPassword(patch.password, userId);
             if (hashed === null)
                 return toolError(
