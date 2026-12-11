@@ -235,49 +235,51 @@ const roomProperties = {
     },
 };
 
-const tools = [
-    {
-        name: "list_sets",
-        description:
-            "おすすめ・自分のセット・保存済みセットを一覧取得・検索します。view省略時は自分のセット。おすすめは公開セットのみ、保存済みは公開・限定公開および自分の非公開セットのみ返します。",
-        inputSchema: {
-            type: "object",
-            properties: {
-                view: {
-                    type: "string",
-                    enum: ["recommended", "mine", "saved"],
-                    description:
-                        "recommended=おすすめ、mine=自分のセット、saved=保存済み。省略時はmine。",
-                },
-                query: {
-                    type: "string",
-                    description: "純粋なキーワード検索。公開教材を探す場合はviewをrecommendedに指定。tagsとの併用も可能。空欄かつ有効なtagsなしは一覧取得。",
-                },
-                tags: {
-                    type: "object",
-                    properties: {},
-                    additionalProperties: false,
-                    description: "公開セット（recommended）用のタグ重み。0.0〜1.0の0.1刻み。0と未指定は無視。合計は1でなくてよい。",
-                },
-                search_token: {
-                    type: "string",
-                    description: "検索の続きでは同じquery・tags・viewとnext_offset、および前回のsearch_tokenを指定。5分間有効。",
-                },
-                limit: {
-                    type: "integer",
-                    minimum: 1,
-                    maximum: 100,
-                    description: "1回に返す件数（省略時50、最大100）",
-                },
-                offset: {
-                    type: "integer",
-                    minimum: 0,
-                    description: "先頭からスキップする件数（省略時0）",
-                },
+const listSetsTool = {
+    name: "list_sets",
+    description:
+        "おすすめ・自分のセット・保存済みセットを一覧取得・検索します。view省略時は自分のセット。おすすめは公開セットのみ、保存済みは公開・限定公開および自分の非公開セットのみ返します。",
+    inputSchema: {
+        type: "object",
+        properties: {
+            view: {
+                type: "string",
+                enum: ["recommended", "mine", "saved"],
+                description:
+                    "recommended=おすすめ、mine=自分のセット、saved=保存済み。省略時はmine。",
             },
-            additionalProperties: false,
+            query: {
+                type: "string",
+                description: "純粋なキーワード検索。公開教材を探す場合はviewをrecommendedに指定。tagsとの併用も可能。空欄かつ有効なtagsなしは一覧取得。",
+            },
+            tags: {
+                type: "object",
+                properties: {},
+                additionalProperties: false,
+                description: "公開セット（recommended）用のタグ重み。0.0〜1.0の0.1刻み。0と未指定は無視。合計は1でなくてよい。",
+            },
+            search_token: {
+                type: "string",
+                description: "検索の続きでは同じquery・tags・viewとnext_offset、および前回のsearch_tokenを指定。5分間有効。",
+            },
+            limit: {
+                type: "integer",
+                minimum: 1,
+                maximum: 100,
+                description: "1回に返す件数（省略時50、最大100）",
+            },
+            offset: {
+                type: "integer",
+                minimum: 0,
+                description: "先頭からスキップする件数（省略時0）",
+            },
         },
+        additionalProperties: false,
     },
+};
+
+const tools = [
+    listSetsTool,
     {
         name: "create_set",
         description:
@@ -904,10 +906,10 @@ export async function POST(request: NextRequest) {
         // must not reintroduce obsolete AI-search instructions.
         const master = await loadMcpTagMaster().catch(() => null);
         const presentation = await getMcpPresentation(tools, fallbackInstructions);
-        const listProperties = tools[0].inputSchema.properties;
+        const listProperties = listSetsTool.inputSchema.properties;
         const presentedTools = presentation.tools.map(tool => tool.name === "list_sets" ? {
             ...tool,
-            description: tools[0].description + " 公開セットの意味検索はtagsの重みで指定し、queryはキーワード検索のみです。",
+            description: listSetsTool.description + " 公開セットの意味検索はtagsの重みで指定し、queryはキーワード検索のみです。",
             inputSchema: {
                 ...tool.inputSchema,
                 properties: {
