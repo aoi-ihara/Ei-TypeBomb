@@ -4,6 +4,7 @@ import { createRoomKeywordScorer } from "./exam-search";
 import { explicitTagMatchScore, rankRoomMatches, roomTagMasterSchema, roomTagScoresSchema } from "./search";
 import type { RoomTagMaster, RoomTagScores } from "./search";
 import { beginRoomSearch } from "./search-limits";
+import { assertUniqueMcpTagCategories } from "./mcp-tag-search";
 import { iteratePublicRoomSearchRows } from "./public-search-rows";
 
 async function fetchMcpTagMaster() {
@@ -11,6 +12,7 @@ async function fetchMcpTagMaster() {
     const result = await supabase.from("tags").select("category,tags,question_template,weight").order("category");
     if (result.error) throw result.error;
     const master = roomTagMasterSchema.parse(result.data);
+    assertUniqueMcpTagCategories(master);
     if (!master.some(category => category.tags.length)) throw new Error("Empty tag master");
     return master;
 }

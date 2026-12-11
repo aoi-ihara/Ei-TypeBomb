@@ -6,7 +6,18 @@ const weights = Array.from({ length: 11 }, (_, index) => index / 10);
 const escapeSegment = (value: string) => value.replaceAll("%", "%25").replaceAll("/", "%2F");
 const tagKey = (category: string, tag: string) => escapeSegment(category) + "/" + escapeSegment(tag);
 
+// The database may contain distinct raw category names that normalize to
+// the same category. Reject ambiguity before building either schema or scores.
+export function assertUniqueMcpTagCategories(master: RoomTagMaster): void {
+    const seen = new Set<string>();
+    for (const { category } of master) {
+        if (seen.has(category)) throw new Error("Duplicate normalized tag category: " + category);
+        seen.add(category);
+    }
+}
+
 export function mcpTagProperties(master: RoomTagMaster) {
+    assertUniqueMcpTagCategories(master);
     return Object.fromEntries(master.flatMap(({ category, tags, question_template }) =>
         tags.map(tag => [tagKey(category, tag), {
             type: "number" as const,

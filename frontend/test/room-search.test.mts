@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mcpTagProperties, parseMcpTags, mcpSearchIdentity } from "../lib/room/mcp-tag-search";
-import { createKeywordScorer, createSearchRequest, rankRoomMatches, matchScore, parseRoomTagScores, explicitTagMatchScore } from "../lib/room/search";
+import { mcpTagProperties, parseMcpTags, mcpSearchIdentity, assertUniqueMcpTagCategories } from "../lib/room/mcp-tag-search";
+import { createKeywordScorer, createSearchRequest, rankRoomMatches, matchScore, parseRoomTagScores, explicitTagMatchScore, roomTagMasterSchema } from "../lib/room/search";
 import { createExamSearchScorer, createRoomKeywordScorer, rankKeywordRooms } from "../lib/room/exam-search";
 import { splitSearchKeywords } from "../lib/room/keyword-search";
 
@@ -210,4 +210,15 @@ test("tag similarity ignores inherited categories, tags and weights", () => {
     assert.equal(explicitTagMatchScore(query, {}, {}), 0);
     assert.equal(explicitTagMatchScore(query, { topic: {} }, {}), 0);
     assert.ok(explicitTagMatchScore(query, { constructor: { name: 99 } }, {}) > 0);
+});
+
+test("MCP rejects duplicate categories after trimming the database master", () => {
+    const master = roomTagMasterSchema.parse([
+        { category: " a", tags: ["x"], question_template: "Is it {{tag}}?", weight: 1 },
+        { category: "a", tags: ["y"], question_template: "Is it {{tag}}?", weight: 1 },
+    ]);
+    assert.throws(() => assertUniqueMcpTagCategories(master), /Duplicate normalized tag category/);
+    assert.throws(() => mcpTagProperties(master), /Duplicate normalized tag category/);
+    assert.throws(() => parseMcpTags({ "a/x": 0.1, "a/y": 1 }, master), /Duplicate normalized tag category/);
+    assert.doesNotThrow(() => assertUniqueMcpTagCategories(mcpMaster));
 });
