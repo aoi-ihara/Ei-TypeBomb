@@ -10,9 +10,9 @@ import { usePathname } from "next/navigation";
 
 export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
     const pathname = usePathname();
-    const { snapshot, ensureLoaded, toggleSaved } = useRoomListViewer();
+    const { snapshot, authEpoch, ensureLoaded, toggleSaved } = useRoomListViewer();
     const { currentUser, ownedRoomIds, savedRoomIds } = snapshot;
-    const mastery = useRoomMastery(currentUser?.id ?? null, pathname, rooms.map(room => room.id), snapshot.status === "ready");
+    const mastery = useRoomMastery(currentUser?.id ?? null, pathname, rooms.map(room => room.id), snapshot.status === "ready", authEpoch);
 
     const [saveError, setSaveError] = useState("");
 

@@ -4,12 +4,14 @@ import {
     createContext,
     useCallback,
     useContext,
+    useEffect,
     useMemo,
     useRef,
     useState,
     type ReactNode,
 } from "react";
 import { toggleSavedRoom } from "@/lib/room/save";
+import { VIEWER_AUTH_CHANGE_KEY, viewerAuthCookies } from "@/lib/auth/viewer-change";
 
 /**
  * Only viewer-specific data lives here; public room summaries remain in the
@@ -45,6 +47,7 @@ type FeedViewerContext = {
         savedRoomIds: string[] | null;
     }) => void;
     snapshot: FeedViewerSnapshot;
+    authEpoch: number;
     ensureLoaded: () => void;
     retry: () => void;
     resetToGuest: () => FeedViewerSnapshot;
@@ -78,6 +81,8 @@ const isViewerPayload = (value: unknown): value is Omit<FeedViewerSnapshot, "sta
 
 export function RoomListViewerProvider({ children }: { children: ReactNode }) {
     const [snapshot, setSnapshot] = useState<FeedViewerSnapshot>(INITIAL);
+    const [authEpoch, setAuthEpoch] = useState(0);
+    const externalAuthChanged = useRef(false);
     const snapshotRef = useRef<FeedViewerSnapshot>(INITIAL);
     const requestRef = useRef<AbortController | null>(null);
     const generationRef = useRef(0);
@@ -161,6 +166,50 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
         })();
     }, [commit]);
 
+    useEffect(() => {
+        let cookieSnapshot = viewerAuthCookies(document.cookie);
+        const invalidate = () => {
+            if (signOutRef.current === "pending") return;
+            // Invalidate even if the verified replacement is the same account.
+            // A new generation also fences any old in-flight mastery response.
+            externalAuthChanged.current = true;
+            const shouldReload = snapshotRef.current.status !== "idle" ||
+                Boolean(requestRef.current) || activeBrowsers.current > 0;
+            cancelViewerRequest();
+            setAuthEpoch(epoch => epoch + 1);
+            commit(INITIAL);
+            if (shouldReload) fetchViewer();
+        };
+        const checkCookies = () => {
+            const next = viewerAuthCookies(document.cookie);
+            if (next === cookieSnapshot) return;
+            cookieSnapshot = next;
+            invalidate();
+        };
+        const onStorage = (event: StorageEvent) => {
+            if (event.key !== VIEWER_AUTH_CHANGE_KEY) return;
+            cookieSnapshot = viewerAuthCookies(document.cookie);
+            invalidate();
+        };
+        const onVisible = () => {
+            if (document.visibilityState === "visible") checkCookies();
+        };
+        // Server actions update cookies, not necessarily Supabase's client
+        // broadcast channel. Cookie Store plus an opaque cross-tab signal cover
+        // those writes; focus/visibility handles browsers without Cookie Store.
+        const cookieStore = (window as Window & { cookieStore?: EventTarget }).cookieStore;
+        cookieStore?.addEventListener("change", checkCookies);
+        window.addEventListener("storage", onStorage);
+        window.addEventListener("focus", checkCookies);
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            cookieStore?.removeEventListener("change", checkCookies);
+            window.removeEventListener("storage", onStorage);
+            window.removeEventListener("focus", checkCookies);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
+    }, [cancelViewerRequest, commit, fetchViewer]);
+
     const resetToGuest = useCallback(() => {
         const previous = snapshotRef.current;
         signOutRef.current = "pending";
@@ -183,7 +232,8 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
         if (signOutRef.current === "pending") return;
         const previous = snapshotRef.current;
         const sameUser = viewer.currentUser?.id === previous.currentUser?.id;
-        if (signOutRef.current === "complete" && viewer.currentUser && !sameUser) {
+        if ((externalAuthChanged.current && (previous.status !== "ready" || !sameUser)) ||
+            (signOutRef.current === "complete" && viewer.currentUser && !sameUser)) {
             // Cached personalized pages can carry an older identity after
             // sign-out. Only a fresh private lookup can restore that identity.
             fetchViewer(true);
@@ -236,6 +286,7 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
         () => ({
             enterBrowse,
             snapshot,
+            authEpoch,
             reconcile,
             ensureLoaded: fetchViewer,
             retry,
@@ -244,7 +295,7 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
             restore,
             toggleSaved,
         }),
-        [enterBrowse, snapshot, reconcile, fetchViewer, retry, resetToGuest, finishSignOut, restore, toggleSaved],
+        [enterBrowse, snapshot, authEpoch, reconcile, fetchViewer, retry, resetToGuest, finishSignOut, restore, toggleSaved],
     );
 
     return <Context.Provider value={contextValue}>{children}</Context.Provider>;

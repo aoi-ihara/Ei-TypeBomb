@@ -12,8 +12,8 @@ type Scope = {
 
 /** Scope personal data to the current viewer and route without remounting
  * cards or resetting list pagination. No shared cache, persistence or polling. */
-export function useRoomMastery(userId: string | null, pathname: string | null, roomIds: readonly string[], viewerReady: boolean) {
-    const scopeKey = JSON.stringify([pathname, userId, viewerReady]);
+export function useRoomMastery(userId: string | null, pathname: string | null, roomIds: readonly string[], viewerReady: boolean, authEpoch: number) {
+    const scopeKey = JSON.stringify([pathname, userId, viewerReady, authEpoch]);
     const [state, setState] = useState<{ key: string; mastery: Record<string, RoomMastery> }>(
         () => ({ key: scopeKey, mastery: {} }),
     );
@@ -45,7 +45,8 @@ export function useRoomMastery(userId: string | null, pathname: string | null, r
                 try {
                     // Read only the guest namespace. Never inspect account queues.
                     const local = userId ? null : new Map(batch.map(id => [id, loadGuestMemory(id)]));
-                    if (local && ![...local.values()].some(memory => Object.keys(memory).length)) continue;
+                    // Fetch the same public metadata regardless of local history.
+                    // Otherwise request presence itself reveals guest learning activity.
                     const res = await fetch("/api/room-mastery", {
                         method: "POST", credentials: userId ? "same-origin" : "omit", cache: "no-store", signal,
                         headers: { "Content-Type": "application/json" },

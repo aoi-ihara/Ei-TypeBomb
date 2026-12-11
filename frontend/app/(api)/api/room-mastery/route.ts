@@ -52,19 +52,27 @@ export async function POST(request: Request) {
         // Only the latest per-item state, using the authenticated RLS client.
         // The existing (user_id, room_id, id) primary key serves this lookup.
         const byRoom = new Map<string, Map<string, ItemMemoryState>>();
-        for (let offset = 0; ; offset += PAGE_SIZE) {
-            const { data, error } = await supabase.from("item_memory")
+        let cursor: { room_id: string; id: string } | undefined;
+        let rowCount = 0;
+        for (;;) {
+            const query = supabase.from("item_memory")
                 .select("user_id, room_id, id, stability, difficulty, review_count, last_reviewed_at, answer_mode_stats")
                 .eq("user_id", userId).in("room_id", roomIds)
-                .order("room_id").order("id").range(offset, offset + PAGE_SIZE - 1);
+                .order("room_id").order("id").limit(PAGE_SIZE);
+            // Keyset pagination: deletions before the cursor cannot shift later rows.
+            const { data, error } = await (cursor
+                ? query.or(`room_id.gt.${cursor.room_id},and(room_id.eq.${cursor.room_id},id.gt.${cursor.id})`)
+                : query);
             if (error || !data) return response({}, 503);
-            if (offset + data.length > MAX_ROWS) return response({}, 503);
+            rowCount += data.length;
+            if (rowCount > MAX_ROWS) return response({}, 503);
             for (const row of data) {
                 const memories = byRoom.get(row.room_id) ?? new Map<string, ItemMemoryState>();
                 memories.set(row.id, toMemoryState(row));
                 byRoom.set(row.room_id, memories);
             }
             if (data.length < PAGE_SIZE) break;
+            cursor = data[data.length - 1];
         }
         const mastery: Record<string, RoomMastery> = {};
         if (byRoom.size) {

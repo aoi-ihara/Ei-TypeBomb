@@ -305,10 +305,12 @@ function viewerProvider({ fetch, toggleSavedRoom } = {}) {
         exports, AbortController, fetch, console,
         require(id) {
             if (id === "@/lib/room/save") return { toggleSavedRoom };
+            if (id === "@/lib/auth/viewer-change") return { VIEWER_AUTH_CHANGE_KEY: "etb:viewer-auth-change", viewerAuthCookies: () => "" };
             if (id === "react/jsx-runtime") return { jsx: (_, props) => props };
             if (id === "react") return {
                 createContext: () => ({ Provider: Symbol() }),
                 useCallback: value => value,
+                useEffect() {},
                 useMemo: fn => fn(),
                 useRef(value) {
                     const index = cursor++;

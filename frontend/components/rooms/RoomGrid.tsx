@@ -30,7 +30,7 @@ export default function RoomGrid({
     onRoomNavigate,
 }: RoomGridProps) {
     const pathname = usePathname();
-    const { snapshot } = useRoomListViewer();
+    const { snapshot, authEpoch } = useRoomListViewer();
     const userId = snapshot.currentUser?.id ?? null;
     const navigation = useRoomNavigation();
     // Plain grids (such as public profiles) use the same history as the feed.
@@ -71,7 +71,7 @@ export default function RoomGrid({
     const sentinelRef = useRef<HTMLDivElement>(null);
     const hasMore = renderCount < rooms.length;
     const visibleRooms = rooms.slice(0, renderCount);
-    const mastery = useRoomMastery(userId, pathname, visibleRooms.map(room => room.id), snapshot.status === "ready");
+    const mastery = useRoomMastery(userId, pathname, visibleRooms.map(room => room.id), snapshot.status === "ready", authEpoch);
 
     useEffect(() => {
         const sentinel = sentinelRef.current;

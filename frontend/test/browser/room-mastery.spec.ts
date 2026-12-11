@@ -15,7 +15,8 @@ test("loads mastery only for signed-in viewers, in non-overlapping batches, and 
         ownedRoomIds: [], savedRoomIds: [],
     } }));
     await page.route("**/api/room-mastery", route => {
-        const { roomIds } = route.request().postDataJSON() as { roomIds: string[] };
+        const { roomIds, publicItemsOnly } = route.request().postDataJSON() as { roomIds: string[]; publicItemsOnly?: boolean };
+        if (publicItemsOnly) return route.fulfill({ json: { itemIdsByRoom: {} } });
         batches.push(roomIds);
         expect(roomIds.length).toBeLessThanOrEqual(24);
         expect(route.request().method()).toBe("POST");
@@ -75,7 +76,7 @@ test("guest mastery is local, excludes removed items and never shows account sto
         if (body.publicItemsOnly) {
             expect(Object.keys(body).sort()).toEqual(["publicItemsOnly", "roomIds"]);
             expect(body.roomIds.length).toBeLessThanOrEqual(24);
-            expect(body.roomIds).toContain("room-0");
+            // All visible batches are requested even when no local memory exists.
             return route.fulfill({ json: { itemIdsByRoom: {
                 "room-0": ["known", "new"], "room-1": ["known"],
             } } });
@@ -132,3 +133,55 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         await expect(page.locator('[data-room-list-card="room-1"]').getByRole("progressbar")).toHaveCount(0);
     });
 }
+
+
+test("cross-tab identity change removes old bars and fences a delayed response without reload", async ({ page, context }) => {
+    let viewerId = "viewer-a";
+    let releaseOld!: () => void;
+    const held = new Promise<void>(resolve => { releaseOld = resolve; });
+    let oldPending = false;
+    const oldBatches: string[][] = [];
+    const newBatches: string[][] = [];
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: { id: viewerId, email: null, displayName: null },
+        ownedRoomIds: [], savedRoomIds: [],
+    } }));
+    await page.route("**/api/room-mastery", async route => {
+        const id = viewerId;
+        const { roomIds } = route.request().postDataJSON() as { roomIds: string[] };
+        if (id === "viewer-a") {
+            oldBatches.push(roomIds);
+            if (!roomIds.includes("room-0")) {
+                oldPending = true;
+                await held;
+            }
+        } else newBatches.push(roomIds);
+        await route.fulfill({ json: { userId: id, mastery: id === "viewer-a"
+            ? Object.fromEntries(roomIds.map(roomId => [roomId, summary]))
+            : roomIds.includes("room-0") ? { "room-0": { ...summary,
+                progress: { total: 10, masteredNow: 2, masteredAfter3Hours: 1, masteredAfter24Hours: 0 } } } : {},
+        } }).catch(() => {});
+    });
+    await page.goto(feed);
+    const bar = page.locator('[data-room-list-card="room-0"]').getByRole("progressbar");
+    const cards = page.locator("[data-room-list-card]");
+    await expect(bar).toHaveAttribute("aria-valuenow", "50");
+    await page.getByRole("button", { name: "さらに表示", exact: true }).first().scrollIntoViewIfNeeded();
+    await expect.poll(() => oldPending).toBe(true);
+    const before = await cards.count();
+    const other = await context.newPage();
+    try {
+        await other.goto(feed);
+        viewerId = "viewer-b";
+        await other.evaluate(() => localStorage.setItem("etb:viewer-auth-change", crypto.randomUUID()));
+        await expect(bar).toHaveAttribute("aria-valuenow", "20");
+        releaseOld();
+        await expect.poll(() => newBatches.flat().length).toBeGreaterThanOrEqual(before);
+        expect(newBatches.flat()).toContain("room-0");
+        await expect(page.locator('[data-room-list-card="room-1"]').getByRole("progressbar")).toHaveCount(0);
+        expect(await cards.count()).toBeGreaterThanOrEqual(before);
+    } finally {
+        releaseOld();
+        await other.close();
+    }
+});

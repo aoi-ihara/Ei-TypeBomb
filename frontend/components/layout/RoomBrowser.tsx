@@ -19,6 +19,7 @@ import Menu from "@/components/ui/Menu";
 import { identifyPostHogUser } from "@/lib/analytics/posthog-identity";
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
 import { signOut } from "@/lib/auth/sign-out";
+import { notifyViewerAuthChanged } from "@/lib/auth/viewer-change";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 import { getProfilePath, isUsername } from "@/lib/room/urls";
@@ -64,6 +65,7 @@ function ViewerActions() {
             console.error("Failed to sign out", error);
         } finally {
             viewer.finishSignOut();
+            notifyViewerAuthChanged();
         }
     };
 
