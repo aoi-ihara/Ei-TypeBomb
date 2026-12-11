@@ -11,7 +11,7 @@ const source = readFileSync(
     "utf8",
 );
 
-function fixture({ user = null, owned = [], saved = [], failure = false } = {}) {
+function fixture({ user = null, owned = [], saved = [], failure = false, authError = user ? null : { name: "AuthSessionMissingError" } } = {}) {
     const calls = [];
     const compiled = ts.transpileModule(source, {
         compilerOptions: {
@@ -38,12 +38,14 @@ function fixture({ user = null, owned = [], saved = [], failure = false } = {}) 
                     },
                 };
             }
-            if (id === "@/lib/auth/session")
+            if (id === "@/lib/db/server")
                 return {
-                    getUserDetails: async () => {
-                        calls.push("auth");
-                        return user;
-                    },
+                    createClient: async () => ({
+                        auth: { getUser: async () => {
+                            calls.push("auth");
+                            return { data: { user }, error: authError };
+                        } },
+                    }),
                 };
             if (id === "@/lib/profile/public-profiles") {
                 return { getRoomOwnerProfile: async () => ({ username: "viewer.profile" }) };
@@ -94,6 +96,21 @@ test("authenticated user receives only their owned IDs and saved IDs", async () 
     assert.deepEqual([...response.body.savedRoomIds], ["some-public-room"]);
     assert.equal(JSON.stringify(response.body).includes("Not sent"), false);
     assert.deepEqual(calls.sort(), ["auth", "owned:viewer", "saved:viewer"].sort());
+});
+
+test("auth failures never masquerade as a verified guest", async () => {
+    for (const authError of [
+        { name: "AuthRetryableFetchError", status: 503 },
+        { name: "AuthApiError", status: 429 },
+        null, // malformed successful response without a user
+    ]) {
+        const { route, calls } = fixture({ authError });
+        const response = await route.GET();
+        assert.equal(response.status, 503);
+        assert.equal(response.headers["Cache-Control"], "private, no-store, max-age=0");
+        assert.equal(response.body.currentUser, undefined);
+        assert.deepEqual(calls, ["auth"]);
+    }
 });
 
 test("failed private DB lookups fail closed and are never CDN cached", async () => {
@@ -465,7 +482,7 @@ test("external auth changes during sign-out are reverified on success or failure
         viewer().finishSignOut();
         assert.equal(viewer().snapshot.status, "idle");
         assert.equal(viewer().snapshot.currentUser, null);
-        assert.equal(viewer().authEpoch, 1);
+        assert.equal(viewer().authEpoch, 2);
         viewer().reconcile(viewerData("old", ["private"]));
         assert.equal(viewer().snapshot.currentUser, null);
         finish({ ok: true, json: async () => viewerData("new") });
@@ -752,4 +769,32 @@ test("guest mastery reads only bounded IDs from currently public sets", async ()
     assert.equal(result.status, 200);
     assert.deepEqual([...result.body.itemIdsByRoom[room]], ["legacy", "native"]);
     assert.deepEqual(calls, [["rooms.visibility", "public"]]);
+});
+
+
+test("personalized server props are never used in an invalidated idle viewer", () => {
+    const source = readFileSync(path.join(__dirname, "../components/rooms/RoomList.tsx"), "utf8");
+    const ast = ts.createSourceFile("RoomList.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const expressions = new Map();
+    function visit(node) {
+        if (ts.isVariableDeclaration(node) && node.initializer) {
+            const name = node.name.getText(ast);
+            if (["useServerViewer", "viewerLoading", "viewerError"].includes(name))
+                expressions.set(name, node.initializer.getText(ast));
+        }
+        ts.forEachChild(node, visit);
+    }
+    visit(ast);
+    for (const deferViewer of [false, true]) {
+        for (const authEpoch of [0, 1, 2]) {
+            for (const status of ["idle", "ready", "error"]) {
+                const context = { deferViewer, authEpoch, snapshot: { status } };
+                context.useServerViewer = vm.runInNewContext(expressions.get("useServerViewer"), context);
+                assert.equal(context.useServerViewer, !deferViewer && authEpoch === 0 && status === "idle");
+                assert.equal(vm.runInNewContext(expressions.get("viewerLoading"), context),
+                    status === "idle" && !context.useServerViewer);
+                assert.equal(vm.runInNewContext(expressions.get("viewerError"), context), status === "error");
+            }
+        }
+    }
 });

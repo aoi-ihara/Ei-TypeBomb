@@ -210,3 +210,43 @@ test("cross-tab identity change removes old bars and fences a delayed response w
         await other.close();
     }
 });
+
+
+test("personalized list hides old cards while external auth is reverified and retries on error", async ({ page }) => {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let invalidated = false;
+    let verified = false;
+    await page.route("**/api/room-list-viewer", async route => {
+        if (!invalidated) return route.fulfill({ json: {
+            currentUser: { id: "fixture", email: null, displayName: null },
+            ownedRoomIds: ["room-0"], savedRoomIds: [],
+        } });
+        if (!verified) {
+            await held;
+            return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+        }
+        return route.fulfill({ json: { currentUser: null, ownedRoomIds: [], savedRoomIds: [] } });
+    });
+    await page.route("**/api/room-mastery", route => route.fulfill({ json: {
+        userId: "fixture", mastery: { "room-0": summary },
+    } }));
+    await page.goto("http://127.0.0.1:3102/mine");
+    const card = page.locator('[data-room-list-card="room-0"]');
+    await expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+    invalidated = true;
+    try {
+        await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "etb:viewer-auth-change" })));
+        await expect(card).toHaveCount(0);
+        release();
+        const retry = page.getByRole("button", { name: "再読み込み", exact: true });
+        await expect(retry).toBeVisible();
+        await expect(card).toHaveCount(0);
+        verified = true;
+        await retry.click();
+        await expect(page.getByRole("button", { name: "サインイン", exact: true })).toBeVisible();
+        await expect(card).toHaveCount(0);
+    } finally {
+        release();
+    }
+});

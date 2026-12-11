@@ -223,6 +223,9 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
         const previous = snapshotRef.current;
         signOutRef.current = "pending";
         cancelViewerRequest();
+        // Disable initial personalized prop fallbacks even if browsing is
+        // re-entered before a cookie notification is delivered.
+        setAuthEpoch(epoch => epoch + 1);
         commit(GUEST);
         return previous;
     }, [cancelViewerRequest, commit]);
