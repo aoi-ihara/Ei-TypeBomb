@@ -1,5 +1,6 @@
 import { ROOM_JWT_POLICY, SESSION_JWT_POLICY } from "../../../shared/jwtPolicy";
-import { importJWK, jwtVerify, type JWK } from "jose";
+import { importJWK, jwtVerify } from "jose";
+import { readPublicJwtConfig } from "../../../shared/jwtKeys";
 import { canReadPlayableRoom } from "../../../shared/roomAccess";
 import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
@@ -8,8 +9,8 @@ import type { Env } from "../types";
 
 async function getVerificationKey(env: Env, phase: AuthPhase) {
     try {
-        if (!env.JWT_KEY_ID || !env.JWT_PUBLIC_KEY) throw new Error();
-        return await importJWK(JSON.parse(env.JWT_PUBLIC_KEY) as JWK, "ES256");
+        const { jwk, kid } = readPublicJwtConfig(env.JWT_PUBLIC_KEY, env.JWT_KEY_ID);
+        return { key: await importJWK(jwk, "ES256"), kid };
     } catch { throw new AuthDiagnosticError(phase, "JWT_CONFIG_INVALID"); }
 }
 
@@ -17,10 +18,9 @@ export async function verifySignedRoomToken(token: string, env: Env): Promise<st
     if (typeof token !== "string" || !token)
         throw new AuthDiagnosticError("room_token", "JWT_MISSING");
     try {
-        const { payload, protectedHeader } = await jwtVerify(
-            token, await getVerificationKey(env, "room_token"), ROOM_JWT_POLICY,
-        );
-        return getAuthenticatedRoomId(payload, protectedHeader.kid, env.JWT_KEY_ID);
+        const { key, kid } = await getVerificationKey(env, "room_token");
+        const { payload, protectedHeader } = await jwtVerify(token, key, ROOM_JWT_POLICY);
+        return getAuthenticatedRoomId(payload, protectedHeader.kid, kid);
     } catch (error) { throw jwtDiagnostic(error, "room_token"); }
 }
 
@@ -41,9 +41,8 @@ export async function verifyClientSessionToken(
     if (typeof token !== "string" || !token)
         throw new AuthDiagnosticError("session_token", "JWT_MISSING");
     try {
-        const { payload, protectedHeader } = await jwtVerify(
-            token, await getVerificationKey(env, "session_token"), SESSION_JWT_POLICY,
-        );
-        return getVerifiedSessionId(payload, protectedHeader.kid, env.JWT_KEY_ID, roomId);
+        const { key, kid } = await getVerificationKey(env, "session_token");
+        const { payload, protectedHeader } = await jwtVerify(token, key, SESSION_JWT_POLICY);
+        return getVerifiedSessionId(payload, protectedHeader.kid, kid, roomId);
     } catch (error) { throw jwtDiagnostic(error, "session_token"); }
 }

@@ -46,3 +46,23 @@ See [Node](server/README.md) and [shared](shared/README.md).
 
 分散サーバーの構成、所有権・復元保証、必要なSQLとsecret、テスト手順は
 [分散ルーム運用ガイド](DISTRIBUTED.md)を参照してください。
+
+## JWT signing keys
+
+Use a separate ES256 (EC P-256) signing key pair for each Supabase project and
+its matching Vercel, Node and Worker deployments. The room JWT is forwarded
+unchanged to that project's PostgREST API, so Supabase must trust the signing
+key and its kid. A valid local signature alone is not sufficient.
+
+- Vercel: JWT_PRIVATE_KEY is the private JWK JSON (including d and kid).
+  JWT_PUBLIC_KEY is the corresponding public JWK JSON (without d).
+- Node (Primary/Render) and Worker: JWT_PUBLIC_KEY only; never distribute d.
+- JWT_KEY_ID is optional when the public JWK contains kid; if both are set they
+  must match. Legacy JWKs without kid still require JWT_KEY_ID.
+- Existing PEM private keys remain supported during migration. No PEM conversion
+  is required when configuring a private JWK. Do not commit real key material.
+
+To migrate, deploy the compatible code first, configure the matching public
+and private JWKs in the intended environment and verify room access against
+that Supabase project before removing the old JWT_KEY_ID or retiring old keys.
+Production and Beta must not share signing credentials.

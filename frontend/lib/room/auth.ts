@@ -13,12 +13,12 @@ import {
     importPKCS8,
     jwtVerify,
     SignJWT,
-    type JWK,
     type JWTPayload,
 } from "jose";
 import { cookies } from "next/headers";
 import { createPrivateKey, randomUUID } from "node:crypto";
 import { readRoomAccess, readRoomAccessResult } from "./room-access";
+import { assertMatchingJwtKeys, parseEtbJwk, readPublicJwtConfig } from "../../../backend/shared/jwtKeys";
 import { AuthDiagnosticError, jwtDiagnostic, reportAuthDiagnostic, type AuthPhase } from "../../../backend/shared/authDiagnostics";
 
 async function readRoomToken(diagnose = false) {
@@ -29,19 +29,14 @@ async function readRoomToken(diagnose = false) {
     }
 
     try {
-        let publicKey;
-        try {
-            if (!process.env.JWT_KEY_ID || !process.env.JWT_PUBLIC_KEY) throw new Error();
-            const jwk = JSON.parse(process.env.JWT_PUBLIC_KEY) as JWK;
-            publicKey = await importJWK(jwk, "ES256");
-        } catch { throw new AuthDiagnosticError("room_token", "JWT_CONFIG_INVALID"); }
+        const { publicKey, kid } = await getRoomVerificationKey();
         const { payload, protectedHeader } = await jwtVerify(token, publicKey, {
             algorithms: ["ES256"],
             issuer: "ei-typebomb",
             audience: "authenticated",
             requiredClaims: ["exp", "iat"],
         });
-        if (protectedHeader.kid !== process.env.JWT_KEY_ID)
+        if (protectedHeader.kid !== kid)
             throw new AuthDiagnosticError("room_token", "JWT_UNKNOWN_KID");
         if (
             payload.role !== "authenticated" ||
@@ -53,6 +48,13 @@ async function readRoomToken(diagnose = false) {
         if (diagnose) reportAuthDiagnostic(jwtDiagnostic(error, "room_token"), "web", "credentials");
         return null;
     }
+}
+
+async function getRoomVerificationKey() {
+    try {
+        const { jwk, kid } = readPublicJwtConfig(process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID);
+        return { publicKey: await importJWK(jwk, "ES256"), kid };
+    } catch { throw new AuthDiagnosticError("room_token", "JWT_CONFIG_INVALID"); }
 }
 
 async function roomTokenIsCurrent(
@@ -208,9 +210,7 @@ async function setOwnerAuthCookie(roomId: string, authVersion: number, userId: s
 }
 
 const setAuthCookie = async (id: string, accessClaims?: JWTPayload) => {
-    const privateKey = await getSigningKey("room_issue");
-
-    const kid = process.env.JWT_KEY_ID!;
+    const { privateKey, kid } = await getSigningKey("room_issue");
 
     const token = await new SignJWT({
         ...accessClaims,
@@ -247,7 +247,7 @@ const setAuthCookie = async (id: string, accessClaims?: JWTPayload) => {
 export const getClientSessionToken = async (): Promise<string> => {
     const auth = await readRoomToken(true);
     if (!auth) throw new Error("Room authorization is required");
-    const kid = process.env.JWT_KEY_ID!;
+    const { privateKey, kid } = await getSigningKey("session_issue");
     return new SignJWT({
         role: "client_session",
         roomId: auth.roomId,
@@ -258,7 +258,7 @@ export const getClientSessionToken = async (): Promise<string> => {
         .setAudience("ei-typebomb:client-session")
         .setIssuedAt()
         .setExpirationTime("4h")
-        .sign(await getSigningKey("session_issue"))
+        .sign(privateKey)
         .catch(() => { throw reportIssueFailure("session_issue", "JWT_ISSUE_FAILED"); });
 };
 
@@ -269,11 +269,26 @@ function reportIssueFailure(phase: AuthPhase, code: "JWT_CONFIG_INVALID" | "JWT_
 
 async function getSigningKey(phase: AuthPhase) {
     try {
-        const pem = process.env.JWT_PRIVATE_KEY;
-        if (!pem || !process.env.JWT_KEY_ID) throw new Error();
-        const normalizedPem = pem.replace(/\\n/g, "\n");
-        const pkcs8 = createPrivateKey(normalizedPem)
-            .export({ type: "pkcs8", format: "pem" }).toString();
-        return await importPKCS8(pkcs8, "ES256");
+        const { jwk: publicJwk, kid } = readPublicJwtConfig(
+            process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID,
+        );
+        const raw = process.env.JWT_PRIVATE_KEY;
+        if (!raw?.trim()) throw new Error("JWT_PRIVATE_KEY is not configured");
+
+        if (raw.trimStart().startsWith("{")) {
+            const jwk = parseEtbJwk(raw, "private");
+            assertMatchingJwtKeys(jwk, publicJwk, kid);
+            return { privateKey: await importJWK(jwk, "ES256"), kid };
+        }
+
+        // Existing deployments may still use a PEM private key.
+        if (!raw.trimStart().startsWith("-----BEGIN "))
+            throw new Error("JWT_PRIVATE_KEY must be an ES256 JWK or PEM");
+        const normalizedPem = raw.replace(/\\n/g, "\n");
+        const key = createPrivateKey(normalizedPem);
+        const jwk = parseEtbJwk(JSON.stringify(key.export({ format: "jwk" })), "private");
+        assertMatchingJwtKeys(jwk, publicJwk, kid);
+        const pkcs8 = key.export({ type: "pkcs8", format: "pem" }).toString();
+        return { privateKey: await importPKCS8(pkcs8, "ES256"), kid };
     } catch { throw reportIssueFailure(phase, "JWT_CONFIG_INVALID"); }
 }

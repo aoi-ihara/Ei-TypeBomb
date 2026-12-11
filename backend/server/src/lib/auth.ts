@@ -1,20 +1,15 @@
 import "dotenv/config";
 import { logLocalAuthFailure } from "./console";
 import { ROOM_JWT_POLICY, SESSION_JWT_POLICY } from "../../../shared/jwtPolicy";
-import { importJWK, jwtVerify, type JWK } from "jose";
+import { importJWK, jwtVerify } from "jose";
+import { readPublicJwtConfig } from "../../../shared/jwtKeys";
 import { canReadPlayableRoom } from "../../../shared/roomAccess";
 import { getAuthenticatedRoomId } from "../../../shared/roomJwt";
 import { getVerifiedSessionId } from "../../../shared/sessionJwt";
 import { AuthDiagnosticError, jwtDiagnostic, reportAuthDiagnostic, type AuthPhase } from "../../../shared/authDiagnostics";
 
-const KEY_ID = process.env.JWT_KEY_ID;
-const PUBLIC_KEY_JSON = process.env.JWT_PUBLIC_KEY;
-
-if (!KEY_ID || !PUBLIC_KEY_JSON) {
-    throw new Error("JWT public key configuration is missing");
-}
-
-const publicKeyPromise = importJWK(JSON.parse(PUBLIC_KEY_JSON) as JWK, "ES256");
+const { jwk, kid: KEY_ID } = readPublicJwtConfig(process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID);
+const publicKeyPromise = importJWK(jwk, "ES256");
 // Observe a rejected import at startup even before the first request.
 void publicKeyPromise.catch(() => undefined);
 
@@ -30,7 +25,7 @@ async function requireSignedRoomToken(token: string): Promise<string> {
         const { payload, protectedHeader } = await jwtVerify(
             token, await getVerificationKey("room_token"), ROOM_JWT_POLICY,
         );
-        return getAuthenticatedRoomId(payload, protectedHeader.kid, KEY_ID!);
+        return getAuthenticatedRoomId(payload, protectedHeader.kid, KEY_ID);
     } catch (error) {
         throw jwtDiagnostic(error, "room_token");
     }
@@ -76,7 +71,7 @@ export const verifyClientSessionToken = async (
         const { payload, protectedHeader } = await jwtVerify(
             token, await getVerificationKey("session_token"), SESSION_JWT_POLICY,
         );
-        return getVerifiedSessionId(payload, protectedHeader.kid, KEY_ID!, roomId);
+        return getVerifiedSessionId(payload, protectedHeader.kid, KEY_ID, roomId);
     } catch (error) {
         throw jwtDiagnostic(error, "session_token");
     }
