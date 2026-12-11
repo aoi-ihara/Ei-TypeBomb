@@ -15,6 +15,7 @@ import {
     recordLatencySample,
     setServerState,
     startConsole,
+    setConsoleSnapshotProvider,
 } from "./lib/console";
 
 import {
@@ -1108,8 +1109,42 @@ const port = Number(process.env.PORT ?? 3001);
 void clusterReady
     .then(() =>
         httpServer.listen(port, () => {
+            const configuredServers = clusterEnv.ETB_CLUSTER_CONFIG === undefined
+                ? [] : parseETBClusterConfig(clusterEnv.ETB_CLUSTER_CONFIG);
+            setConsoleSnapshotProvider(() => {
+                const playing = new Set<string>();
+                const waiting = new Set<string>();
+                for (const room of rooms) {
+                    for (const player of room.users ?? []) {
+                        const id = liveSessions.get(sessionKey(room.id, player.id));
+                        if (id && io.sockets.sockets.has(id))
+                            (room.isStart ? playing : waiting).add(id);
+                    }
+                }
+                const authenticated = new Set([...liveSessions.values()]
+                    .filter((id) => io.sockets.sockets.has(id)));
+                const spectators = [...authenticated]
+                    .filter((id) => !playing.has(id) && !waiting.has(id)).length;
+                const connections = io.sockets.sockets.size;
+                return {
+                    role: topology.role,
+                    draining: cluster?.draining ?? false,
+                    connections,
+                    playing: playing.size,
+                    waiting: waiting.size,
+                    spectators,
+                    other: Math.max(0, connections - playing.size - waiting.size - spectators),
+                    peers: configuredServers.map((server, index) => ({
+                        url: server.endpoint,
+                        role: index === 0 ? "Primary" : index === 1 ? "Secondary" :
+                            index === 2 ? "Fallback" : `Replica ${index}`,
+                        local: server.origin === topology.publicUrl,
+                        ...(cluster?.observePeer(server.origin) ?? { connected: false }),
+                    })),
+                };
+            });
             startConsole(port);
-            console.info(`Server topology: ${topology.role}`);
+            if (!process.stdout.isTTY) console.info(`Server topology: ${topology.role}`);
         }),
     )
     .catch(async (error) => {
