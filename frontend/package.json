@@ -24,7 +24,7 @@
         "test:room-cache": "tsx --test test/public-room-cache.test.cjs test/room-data-cache.test.cjs test/room-delete-security.test.cjs test/room-play-tracking.test.cjs",
         "test:editor": "tsx --test test/room-update-security.test.cjs test/editor-rebase.test.mts test/partial-update.test.mts test/room-readings.test.mts",
         "check:mcp-oauth": "node scripts/check-mcp-oauth.mjs",
-        "test:mcp-server": "tsx --test test/mcp-authorization-server.test.mts test/mcp-database-tls.test.mts",
+        "test:mcp-server": "tsx --test test/mcp-authorization-server.test.mts test/mcp-database-tls.test.mts test/mcp-learning-status.test.mts",
         "generate:mcp-keys": "node scripts/generate-mcp-keys.mjs",
         "test:mcp-tls": "tsx --test test/mcp-database-tls.test.mts",
         "test:fsrs": "tsx --test test/fsrs7-engine.test.mts",

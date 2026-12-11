@@ -126,7 +126,7 @@ export default function OAuthConsent({ uid }: { uid: string }) {
             <section className="w-full rounded-2xl bg-(--color-background-secondary) p-4 flex flex-col gap-4">
                 {requestedScopes.length > 0 ? (
                     requestedScopes.map((scope) => (
-                        <Row key={scope} body={scope} />
+                        <Row key={scope} body={scope === "etb:rooms" ? "etb:rooms — セットの管理・閲覧と本人の学習状況の取得" : scope} />
                     ))
                 ) : (
                     <p className="opacity-50 italic">要求されたデータなし</p>

@@ -365,3 +365,22 @@ Omitted, empty, or whitespace-only context uses a deterministic per-tool fallbac
 (`$mcp_intent_source = "inferred"`), including calls arriving before `tools/list`.
 Fallback text never includes raw arguments or set content.
 See [PostHog intent documentation](https://posthog.com/docs/mcp-analytics/intent).
+
+## Optional personal learning status
+
+Set `include_learning_status: true` in `list_sets` or `get_set` to include
+`learning_status` on each returned set. Omission or false adds no memory query.
+Existing visibility rules still apply (in particular, get_set remains owner-only).
+The status uses the current authenticated account's server-synced memory only;
+guest-local or unsynced browser progress is not available to MCP.
+
+The average is the predicted probability of recall/recognition across all current
+unique items (unlearned items contribute zero; empty sets return null).
+The distribution partitions items by whether their predicted retention is at
+least 0.8 now, after three hours, or after 24 hours. The four disjoint keys are
+`after_24_hours`, `after_3_hours_only`, `now_only`, `below_threshold_now`.
+The strongest reviewed track by stability is chosen per item, with ties favoring
+recall, matching the set-list progress calculation. Learned and unlearned counts
+are reported separately. Results are evaluated at `calculated_at`, never shared
+cached, and do not modify memory. Read failures return an MCP error instead of
+a zero-filled status. Existing `etb:rooms` connections can request this field.
