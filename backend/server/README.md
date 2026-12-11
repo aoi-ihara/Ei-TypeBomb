@@ -69,3 +69,18 @@ path to recover after a restart. A different topology gets a separate
 `v2-<sha256>` subdirectory; old SQLite is never read or auto-migrated.
 Only log files may be written under the server source tree at runtime.
 Do not change the topology while rooms are active.
+
+## Better Stack heartbeat (Primary Server)
+
+Set `BETTER_STACK_HEARTBEAT_URL` to the private heartbeat URL in the Primary
+Server process environment only. Do not commit it, use a public environment
+variable, or set the same URL on replicas. The Node server sends a GET after
+HTTP startup and every 30 seconds while running, with a five-second timeout
+and no concurrent requests. Missing configuration disables the feature;
+invalid URLs and delivery errors are logged without the secret URL.
+
+After deploying and confirming regular deliveries, configure the Better Stack
+heartbeat Period to 60 seconds and Grace to 30 seconds (90 seconds since last
+successful receipt). Keep existing HTTP/Socket.IO health monitors: the heartbeat
+measures process liveness and outbound connectivity, not database availability,
+authentication, or end-to-end public reachability.

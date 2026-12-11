@@ -1,4 +1,5 @@
 import { reportNodeIncident } from "./lib/incidents";
+import { startPrimaryHeartbeat } from "./lib/betterStackHeartbeat";
 import express from "express";
 import { createServer } from "http";
 import { randomUUID } from "crypto";
@@ -1156,6 +1157,11 @@ void clusterReady
                 };
             });
             startConsole(port);
+            const stopHeartbeat = startPrimaryHeartbeat(
+                topology.role,
+                process.env.BETTER_STACK_HEARTBEAT_URL,
+            );
+            httpServer.once("close", stopHeartbeat);
             if (!process.stdout.isTTY) console.info(`Server topology: ${topology.role}`);
         }),
     )
