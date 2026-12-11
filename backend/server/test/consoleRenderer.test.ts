@@ -41,3 +41,12 @@ test("viewport is bounded and terminal controls in activity are sanitized", () =
     assert.ok(small.split("\n").length <= 7);
     assert.ok(small.split("\n").every((line) => line.length <= 19));
 });
+
+test("recent error stays visible even when activity panel is truncated", () => {
+    const events = [{ context: "ERROR", message: "Route failed", at: 10000 }];
+    const output = frame({ width: 60, height: 8, events });
+    assert.match(output.split("\n")[0], /Recent error/);
+    assert.doesNotMatch(output, /RECENT ACTIVITY/);
+    assert.match(frame({ width: 60, height: 2, events }), /Recent error/);
+    assert.doesNotMatch(frame(), /Recent error/);
+});

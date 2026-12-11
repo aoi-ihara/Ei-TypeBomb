@@ -1144,7 +1144,7 @@ void clusterReady
                 };
             });
             startConsole(port);
-            // Read existing state only; the display never initiates peer requests.
+            if (!process.stdout.isTTY) console.info(`Server topology: ${topology.role}`);
         }),
     )
     .catch(async (error) => {

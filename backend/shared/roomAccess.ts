@@ -1,3 +1,10 @@
+// Explicit diagnostic codes only; never reflect arbitrary upstream values.
+const SAFE_ROOM_ACCESS_CODES = new Set([
+    "PGRST000", "PGRST001", "PGRST002", "PGRST003",
+    "PGRST204", "PGRST205", "PGRST301", "PGRST302", "PGRST303",
+    "42501", "42P01", "57014", "53300",
+]);
+
 /**
  * Check the current room policy before using cached game state. The game JWT
  * is still verified locally first, and the database checks its current access
@@ -27,12 +34,14 @@ export async function canReadPlayableRoom(
         signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
-        const error = await response.json().catch(() => null);
-
+        const error: unknown = await response.json().catch(() => null);
+        const code = error !== null && typeof error === "object" &&
+            "code" in error && typeof error.code === "string" &&
+            SAFE_ROOM_ACCESS_CODES.has(error.code)
+            ? error.code : "unknown";
+        // Upstream free-form messages may contain internal data. Never log them.
         throw new Error(
-            `Room access lookup failed: HTTP ${response.status}, ` +
-                `code=${error?.code ?? "unknown"}, ` +
-                `message=${error?.message ?? "unknown"}`,
+            `Room access lookup failed: HTTP ${response.status}, code=${code}`,
         );
     }
     const rows: unknown = await response.json();

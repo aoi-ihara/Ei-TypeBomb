@@ -78,6 +78,9 @@ export function renderDashboard(input: DashboardInput): string {
         line(part(name + " ", "bold"), part("─".repeat(Math.max(0, width - name.length - 1)), "muted"));
     };
     const s = input.snapshot;
+    const hasRecentError = input.events.some((event) => event.context === "ERROR");
+    // Keep the warning at the top even when the activity panel is clipped.
+    if (hasRecentError) line(part("! Recent error", "bad"), part(" · see logs", "muted"));
     line(part("Ei-TypeBomb", "bold"), part("  /  " + (s?.role ?? "server").toUpperCase(), "muted"));
     line(part("Port " + input.port + "  ·  Uptime " + elapsed(input.uptime), "muted"),
         ...(s?.draining ? [part("  DRAINING", "warn")] : []));
@@ -173,6 +176,7 @@ export function renderDashboard(input: DashboardInput): string {
     }
     if (lines.length > height) {
         // At low heights preserve connection/cluster details first, but explicitly mark truncation.
+        if (height === 1 && hasRecentError) return lines[0];
         lines.length = height - 1;
         line(part("… resize terminal for more", "muted"));
     }
