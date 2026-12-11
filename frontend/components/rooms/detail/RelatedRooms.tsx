@@ -9,15 +9,10 @@ import { useRoomMastery } from "@/components/rooms/useRoomMastery";
 import { usePathname } from "next/navigation";
 
 export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
-    const { snapshot } = useRoomListViewer();
     const pathname = usePathname();
-    return <RelatedRoomsContent key={JSON.stringify([pathname, snapshot.currentUser?.id])} rooms={rooms} />;
-}
-
-function RelatedRoomsContent({ rooms }: { rooms: Room[] }) {
     const { snapshot, ensureLoaded, toggleSaved } = useRoomListViewer();
     const { currentUser, ownedRoomIds, savedRoomIds } = snapshot;
-    const mastery = useRoomMastery(currentUser?.id ?? null, rooms.map(room => room.id));
+    const mastery = useRoomMastery(currentUser?.id ?? null, pathname, rooms.map(room => room.id));
 
     const [saveError, setSaveError] = useState("");
 

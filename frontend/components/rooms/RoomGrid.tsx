@@ -21,23 +21,17 @@ type RoomGridProps = {
     onRoomNavigate?: (room: Room) => void;
 };
 
-export default function RoomGrid(props: RoomGridProps) {
-    const pathname = usePathname();
-    const { snapshot } = useRoomListViewer();
-    const userId = snapshot.currentUser?.id ?? null;
-    return <RoomGridContent key={JSON.stringify([pathname, userId])} {...props} userId={userId} />;
-}
-
-function RoomGridContent({
+export default function RoomGrid({
     rooms,
     savedIds,
     editableRoomIds,
     onToggleSaved,
     restoreRoomId: suppliedRestoreRoomId,
     onRoomNavigate,
-    userId,
-}: RoomGridProps & { userId: string | null }) {
+}: RoomGridProps) {
     const pathname = usePathname();
+    const { snapshot } = useRoomListViewer();
+    const userId = snapshot.currentUser?.id ?? null;
     const navigation = useRoomNavigation();
     // Plain grids (such as public profiles) use the same history as the feed.
     // Filtered feeds can supply their own selection and restoration state.
@@ -77,7 +71,7 @@ function RoomGridContent({
     const sentinelRef = useRef<HTMLDivElement>(null);
     const hasMore = renderCount < rooms.length;
     const visibleRooms = rooms.slice(0, renderCount);
-    const mastery = useRoomMastery(userId, visibleRooms.map(room => room.id));
+    const mastery = useRoomMastery(userId, pathname, visibleRooms.map(room => room.id));
 
     useEffect(() => {
         const sentinel = sentinelRef.current;

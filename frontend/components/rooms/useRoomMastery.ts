@@ -9,10 +9,16 @@ type Scope = {
     requested: Set<string>;
 };
 
-/** The caller keys its list content by route and viewer identity. No shared
- * cache, persistence, polling or focus-triggered refresh. */
-export function useRoomMastery(userId: string | null, roomIds: readonly string[]) {
-    const [mastery, setMastery] = useState<Record<string, RoomMastery>>({});
+/** Scope personal data to the current viewer and route without remounting
+ * cards or resetting list pagination. No shared cache, persistence or polling. */
+export function useRoomMastery(userId: string | null, pathname: string | null, roomIds: readonly string[]) {
+    const scopeKey = JSON.stringify([pathname, userId]);
+    const [state, setState] = useState<{ key: string; mastery: Record<string, RoomMastery> }>(
+        () => ({ key: scopeKey, mastery: {} }),
+    );
+    // Reset before rendering on identity changes; an effect-only reset would
+    // leave the previous account's bars visible for one commit.
+    if (state.key !== scopeKey) setState({ key: scopeKey, mastery: {} });
     const scope = useRef<Scope | null>(null);
     const idsKey = JSON.stringify(roomIds);
 
@@ -23,12 +29,12 @@ export function useRoomMastery(userId: string | null, roomIds: readonly string[]
             active.controller.abort();
             if (scope.current === active) scope.current = null;
         };
-    }, []);
+    }, [scopeKey]);
 
     useEffect(() => {
         const active = scope.current;
         if (!userId || !active) return;
-        const ids = (JSON.parse(idsKey) as string[]).filter(id => !active.requested.has(id));
+        const ids = [...new Set(JSON.parse(idsKey) as string[])].filter(id => !active.requested.has(id));
         for (const id of ids) active.requested.add(id);
         const { signal } = active.controller;
         void (async () => {
@@ -47,13 +53,15 @@ export function useRoomMastery(userId: string | null, roomIds: readonly string[]
                     const entries = Object.fromEntries(batch.flatMap(id =>
                         payload.mastery?.[id] ? [[id, payload.mastery[id]]] : [],
                     ));
-                    setMastery(previous => ({ ...previous, ...entries }));
+                    setState(previous => previous.key === scopeKey
+                        ? { key: scopeKey, mastery: { ...previous.mastery, ...entries } }
+                        : previous);
                 } catch {
                     // Personal progress is optional: never block the list.
                 }
             }
         })();
-    }, [idsKey, userId]);
+    }, [idsKey, userId, scopeKey]);
 
-    return userId ? mastery : {};
+    return userId && state.key === scopeKey ? state.mastery : {};
 }
