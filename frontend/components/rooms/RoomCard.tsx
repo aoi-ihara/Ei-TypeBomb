@@ -143,7 +143,7 @@ export default function RoomCard({
                 {mastery && (
                     <div className="absolute inset-0 rounded-lg overflow-hidden pointer-events-none">
                         <div
-                            className="absolute inset-x-0 top-0 h-2"
+                            className="absolute inset-x-0 top-0 h-1"
                             style={{ background: mastery.gradient }}
                             role="progressbar"
                             aria-label="単語の記憶安定度の分布"
