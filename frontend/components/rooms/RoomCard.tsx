@@ -143,13 +143,21 @@ export default function RoomCard({
                 {mastery && (
                     <div className="absolute inset-0 rounded-lg overflow-hidden pointer-events-none">
                         <div
-                            className="absolute inset-x-0 top-0 h-1"
+                            className="absolute inset-x-0 top-0 h-2"
                             style={{ background: mastery.gradient }}
                             role="progressbar"
                             aria-label="単語の記憶安定度の分布"
                             aria-valuemin={0}
                             aria-valuemax={100}
-                            aria-valuenow={mastery.progress.total ? Math.round(mastery.progress.masteredNow / mastery.progress.total * 100) : 0}
+                            aria-valuenow={
+                                mastery.progress.total
+                                    ? Math.round(
+                                          (mastery.progress.masteredNow /
+                                              mastery.progress.total) *
+                                              100,
+                                      )
+                                    : 0
+                            }
                             aria-valuetext={`${mastery.progress.masteredNow} / ${mastery.progress.total} 語を現在習得。3時間後も ${mastery.progress.masteredAfter3Hours} 語、24時間後も ${mastery.progress.masteredAfter24Hours} 語は維持する予測`}
                         />
                     </div>
