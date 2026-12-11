@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { RoomMastery } from "@/lib/playground/room-mastery";
+import { summarizeRoomMastery, type RoomMastery } from "@/lib/playground/mastery-summary";
+import { loadGuestMemory } from "@/lib/playground/guest-memory";
 
 const BATCH_SIZE = 24;
 type Scope = {
@@ -11,8 +12,8 @@ type Scope = {
 
 /** Scope personal data to the current viewer and route without remounting
  * cards or resetting list pagination. No shared cache, persistence or polling. */
-export function useRoomMastery(userId: string | null, pathname: string | null, roomIds: readonly string[]) {
-    const scopeKey = JSON.stringify([pathname, userId]);
+export function useRoomMastery(userId: string | null, pathname: string | null, roomIds: readonly string[], viewerReady: boolean) {
+    const scopeKey = JSON.stringify([pathname, userId, viewerReady]);
     const [state, setState] = useState<{ key: string; mastery: Record<string, RoomMastery> }>(
         () => ({ key: scopeKey, mastery: {} }),
     );
@@ -33,7 +34,7 @@ export function useRoomMastery(userId: string | null, pathname: string | null, r
 
     useEffect(() => {
         const active = scope.current;
-        if (!userId || !active) return;
+        if (!viewerReady || !active) return;
         const ids = [...new Set(JSON.parse(idsKey) as string[])].filter(id => !active.requested.has(id));
         for (const id of ids) active.requested.add(id);
         const { signal } = active.controller;
@@ -42,17 +43,36 @@ export function useRoomMastery(userId: string | null, pathname: string | null, r
                 if (signal.aborted) return;
                 const batch = ids.slice(i, i + BATCH_SIZE);
                 try {
+                    // Read only the guest namespace. Never inspect account queues.
+                    const local = userId ? null : new Map(batch.map(id => [id, loadGuestMemory(id)]));
+                    if (local && ![...local.values()].some(memory => Object.keys(memory).length)) continue;
                     const res = await fetch("/api/room-mastery", {
-                        method: "POST", credentials: "same-origin", cache: "no-store", signal,
+                        method: "POST", credentials: userId ? "same-origin" : "omit", cache: "no-store", signal,
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ roomIds: batch }),
+                        // Request all visible IDs in this batch, not a list of learned items.
+                        body: JSON.stringify(userId ? { roomIds: batch } : { roomIds: batch, publicItemsOnly: true }),
                     });
                     if (!res.ok) continue;
-                    const payload = await res.json() as { userId: string; mastery: Record<string, RoomMastery> };
-                    if (signal.aborted || scope.current !== active || payload.userId !== userId) continue;
-                    const entries = Object.fromEntries(batch.flatMap(id =>
-                        payload.mastery?.[id] ? [[id, payload.mastery[id]]] : [],
-                    ));
+                    const payload = await res.json() as {
+                        userId?: string; mastery?: Record<string, RoomMastery>;
+                        itemIdsByRoom?: Record<string, string[]>;
+                    };
+                    if (signal.aborted || scope.current !== active) continue;
+                    let entries: Record<string, RoomMastery>;
+                    if (local) {
+                        const now = Date.now();
+                        entries = Object.fromEntries(batch.flatMap(id => {
+                            const ids = payload.itemIdsByRoom?.[id];
+                            if (!Array.isArray(ids) || !ids.every(item => typeof item === "string")) return [];
+                            const summary = summarizeRoomMastery(ids, local.get(id) ?? {}, now);
+                            return summary ? [[id, summary]] : [];
+                        }));
+                    } else {
+                        if (payload.userId !== userId) continue;
+                        entries = Object.fromEntries(batch.flatMap(id =>
+                            payload.mastery?.[id] ? [[id, payload.mastery[id]]] : [],
+                        ));
+                    }
                     setState(previous => previous.key === scopeKey
                         ? { key: scopeKey, mastery: { ...previous.mastery, ...entries } }
                         : previous);
@@ -61,7 +81,7 @@ export function useRoomMastery(userId: string | null, pathname: string | null, r
                 }
             }
         })();
-    }, [idsKey, userId, scopeKey]);
+    }, [idsKey, userId, viewerReady, scopeKey]);
 
-    return userId && state.key === scopeKey ? state.mastery : {};
+    return viewerReady && state.key === scopeKey ? state.mastery : {};
 }

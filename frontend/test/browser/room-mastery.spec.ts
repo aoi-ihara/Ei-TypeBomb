@@ -52,3 +52,45 @@ test("loads mastery only for signed-in viewers, in non-overlapping batches, and 
     await page.reload();
     await expect(bar).toHaveAttribute("aria-valuenow", "50");
 });
+
+test("guest mastery is local, excludes removed items and never shows account storage", async ({ page }) => {
+    let viewerId: string | null = null;
+    await page.addInitScript(() => {
+        const now = new Date().toISOString();
+        const memory = { roomId: "room-0", userId: "playground-guest",
+            itemId: "known", stability: 8, difficulty: 5, reviewCount: 1, lastReviewedAt: now };
+        localStorage.setItem("playground-memory:guest:room-0", JSON.stringify({
+            known: memory, removed: { ...memory, itemId: "removed" },
+        }));
+        localStorage.setItem("playground-memory:guest:room-1", JSON.stringify({
+            known: { ...memory, roomId: "room-1", userId: "viewer-a" },
+        }));
+    });
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: viewerId ? { id: viewerId, email: null, displayName: null } : null,
+        ownedRoomIds: [], savedRoomIds: [],
+    } }));
+    await page.route("**/api/room-mastery", route => {
+        const body = route.request().postDataJSON();
+        if (body.publicItemsOnly) {
+            expect(Object.keys(body).sort()).toEqual(["publicItemsOnly", "roomIds"]);
+            expect(body.roomIds.length).toBeLessThanOrEqual(24);
+            expect(body.roomIds).toContain("room-0");
+            return route.fulfill({ json: { itemIdsByRoom: {
+                "room-0": ["known", "new"], "room-1": ["known"],
+            } } });
+        }
+        return route.fulfill({ json: { userId: viewerId, mastery: {} } });
+    });
+    const bar = page.locator('[data-room-list-card="room-0"]').getByRole("progressbar");
+    await page.goto(feed);
+    await expect(bar).toHaveAttribute("aria-valuenow", "50");
+    await expect(page.locator('[data-room-list-card="room-1"]').getByRole("progressbar")).toHaveCount(0);
+    viewerId = "viewer-a";
+    await page.reload();
+    await expect(page.getByRole("button", { name: "ユーザー", exact: true })).toBeVisible();
+    await expect(bar).toHaveCount(0);
+    viewerId = null;
+    await page.reload();
+    await expect(bar).toHaveAttribute("aria-valuenow", "50");
+});

@@ -6,6 +6,8 @@ import { createInitialMemory } from "../lib/playground/memory";
 import { stabilityGradient } from "../lib/playground/stability-gradient";
 import { getMasteryGraph } from "../lib/playground/mastery-graph";
 import type { Item } from "../type";
+import { GUEST_MEMORY_USER_ID, loadGuestMemory } from "../lib/playground/guest-memory";
+import { summarizeRoomMastery } from "../lib/playground/mastery-summary";
 
 const room = "4c129b25-e177-4ecf-a44d-5c431d44f024";
 const user = "8fa9dc73-1d15-4241-afdf-aed32e624f64";
@@ -95,4 +97,29 @@ test("legacy recognition history with a clean streak remains visible", () => {
             lastAttemptAt: new Date(now).toISOString() }, recall: emptyTrack } };
     const stored = new Map([[memoryStorageId(room, items[0].id), mem]]);
     assert.equal(buildRoomMastery(room, items, stored, now)?.progress.masteredNow, 1);
+});
+
+test("guest history uses original item IDs, rejects account memory and excludes removed items", () => {
+    const guest = { ...memory, userId: GUEST_MEMORY_USER_ID };
+    const storage = { getItem: (key: string) => {
+        assert.equal(key, "playground-memory:guest:" + room);
+        return JSON.stringify({
+            [items[0].id]: guest,
+            [items[1].id]: { ...memory, itemId: items[1].id },
+            removed: { ...guest, itemId: "removed" },
+        });
+    } };
+    const stored = loadGuestMemory(room, undefined, storage);
+    assert.deepEqual(Object.keys(stored), [items[0].id, "removed"]);
+    const summary = summarizeRoomMastery(items.map(item => item.id), stored, now);
+    assert.deepEqual(summary, buildRoomMastery(room, items,
+        new Map([[memoryStorageId(room, items[0].id), memory]]), now));
+    assert.equal(summary?.progress.total, 2);
+    assert.equal(summary?.progress.masteredNow, 1);
+    assert.equal(summarizeRoomMastery([items[1].id], stored, now), null);
+});
+
+test("guest storage failures leave the optional bar hidden", () => {
+    assert.deepEqual(loadGuestMemory(room, undefined, { getItem: () => "invalid JSON" }), {});
+    assert.deepEqual(loadGuestMemory(room, undefined, { getItem: () => { throw new Error("blocked"); } }), {});
 });

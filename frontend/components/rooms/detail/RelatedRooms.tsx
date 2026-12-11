@@ -12,7 +12,7 @@ export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
     const pathname = usePathname();
     const { snapshot, ensureLoaded, toggleSaved } = useRoomListViewer();
     const { currentUser, ownedRoomIds, savedRoomIds } = snapshot;
-    const mastery = useRoomMastery(currentUser?.id ?? null, pathname, rooms.map(room => room.id));
+    const mastery = useRoomMastery(currentUser?.id ?? null, pathname, rooms.map(room => room.id), snapshot.status === "ready");
 
     const [saveError, setSaveError] = useState("");
 

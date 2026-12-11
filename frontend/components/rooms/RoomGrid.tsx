@@ -71,7 +71,7 @@ export default function RoomGrid({
     const sentinelRef = useRef<HTMLDivElement>(null);
     const hasMore = renderCount < rooms.length;
     const visibleRooms = rooms.slice(0, renderCount);
-    const mastery = useRoomMastery(userId, pathname, visibleRooms.map(room => room.id));
+    const mastery = useRoomMastery(userId, pathname, visibleRooms.map(room => room.id), snapshot.status === "ready");
 
     useEffect(() => {
         const sentinel = sentinelRef.current;

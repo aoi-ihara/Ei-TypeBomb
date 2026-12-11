@@ -27,6 +27,23 @@ export async function POST(request: Request) {
             !ids.every(id => typeof id === "string" && UUID.test(id))) return response({}, 400);
         const roomIds: string[] = [...new Set(ids.map((id: string) => id.toLowerCase()))];
 
+        // Guest learning is browser-local. Return public item IDs only, never
+        // user memory, question text or private/unlisted room metadata.
+        if ("publicItemsOnly" in body && body.publicItemsOnly === true) {
+            const admin = await createAdminClient();
+            const { data, error } = await admin.from("rooms")
+                .select("id, items:room_item_data")
+                .in("id", roomIds).eq("visibility", "public")
+                .returns<RoomRow[]>();
+            if (error || !data) return response({}, 503);
+            const itemIdsByRoom = Object.fromEntries(data.flatMap(room =>
+                Array.isArray(room.items)
+                    ? [[room.id, room.items.map(item => item.id).filter(id => typeof id === "string")]]
+                    : [],
+            ));
+            return response({ itemIdsByRoom });
+        }
+
         const supabase = await createClient();
         const { userId, error: authError } = await getMemoryAuthStatus(supabase);
         if (authError) return response({}, authError.retryable ? 503 : 401);
