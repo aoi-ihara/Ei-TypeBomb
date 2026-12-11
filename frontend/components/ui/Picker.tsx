@@ -40,8 +40,6 @@ export default function Picker({
 
         const syncLayout = () => {
             const rect = element.getBoundingClientRect();
-            if (triggerRef.current)
-                triggerRef.current.style.width = `${rect.width}px`;
             const menu = menuRef.current;
             const dock = dockRef.current;
             if (!menu || !dock) return;
@@ -202,7 +200,7 @@ export default function Picker({
             />
             <div
                 ref={dockRef}
-                className="pointer-events-none absolute left-1/2 top-1/2 flex h-0 w-0 items-center justify-center motion-reduce:transition-none!"
+                className="pointer-events-none absolute left-0 top-1/2 flex h-0 w-full items-center justify-center [container-type:inline-size] motion-reduce:transition-none!"
                 style={{
                     zIndex: 4,
                     transition:
@@ -215,7 +213,7 @@ export default function Picker({
                         if (!open) setRaised(false);
                     }}
                     first={
-                        <div ref={triggerRef} className="w-full">
+                        <div ref={triggerRef} className="w-[100cqw]">
                             <Button
                                 iconName="chevronsUpDown"
                                 className="w-full"
