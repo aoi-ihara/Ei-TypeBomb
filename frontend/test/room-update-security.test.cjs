@@ -31,6 +31,9 @@ const keywordSearch = load("lib/room/keyword-search.ts", {}, { Intl });
 const examSearch = load("lib/room/exam-search.ts", { "./keyword-search": keywordSearch });
 const listSearch = load("lib/room/list-search.ts", { "./exam-search": examSearch });
 const listView = load("lib/room/list-view.ts", {});
+const mcpTagSearch = load("lib/room/mcp-tag-search.ts", {});
+const searchLimits = load("lib/room/search-limits.ts", {});
+const tagMaster = [{ category: "subject", tags: ["english", "math"], question_template: "Is it {{tag}}?", weight: 1 }];
 
 function editor({ user = "owner", owner = "owner", version = 3, busy = false,
     race = false, lookupError = false, profile = { username: "owner.profile" },
@@ -171,11 +174,13 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
                 .map(room => [room.id, room]));
             return ids.flatMap(key => rooms.has(key) ? [rooms.get(key)] : []);
         } },
-        "@/lib/room/search-server": {
-            MAX_ROOM_SEARCH_BODY_BYTES: 1024,
-            searchPublicRooms: async (query, identity) => {
-                searches.push({ query, userId: identity.userId, ipHash: identity.ipHash });
-                return { ok: true, json: async () => searchResult };
+        "@/lib/room/search-limits": searchLimits,
+        "@/lib/room/mcp-tag-search": mcpTagSearch,
+        "@/lib/room/mcp-tag-search-server": {
+            loadMcpTagMaster: async () => tagMaster,
+            rankMcpPublicTags: async (userId, query, tags) => {
+                searches.push({ query, userId, tags: JSON.parse(JSON.stringify(tags)) });
+                return searchResult;
             },
         },
     }, { TextEncoder, Buffer, performance, URL, process: { env: { NEXT_PUBLIC_POSTHOG_KEY: "test" } }, crypto: require("node:crypto") });
@@ -496,7 +501,7 @@ test("MCP refuses to create a room without a profile before hashing or writing",
 });
 
 
-test("MCP list search forwards only the authenticated identity to the shared AI search", async () => {
+test("MCP tag search forwards only the authenticated identity and binds pagination to weights", async () => {
     const publicRooms = [
         { id: "one", title: "English vocabulary", visibility: "public" },
         { id: "two", title: "English grammar", visibility: "public" },
@@ -504,22 +509,23 @@ test("MCP list search forwards only the authenticated identity to the shared AI 
     ];
     const collections = { publicRooms, myRooms: [], savedRoomIds: [], savedRooms: [] };
     const h = editor({ collections, searchResult: { ids: ["hidden", "two", "one"] } });
-    const result = (await h.mcp({ view: "recommended", query: " English ", limit: 1,
+    const result = (await h.mcp({ view: "recommended", query: " English ", tags: { "subject/english": 0.1 }, limit: 1,
         userId: "forged" }, "list_sets")).result;
     assert.equal(result.isError, undefined);
-    assert.deepEqual(h.searches, [{ query: "English", userId: "owner", ipHash: null }]);
+    assert.deepEqual(h.searches, [{ query: "English", userId: "owner", tags: { subject: { english: 0.1 } } }]);
     assert.equal(result.structuredContent.total, 2);
     assert.equal(result.structuredContent.next_offset, 1);
     assert.equal(result.structuredContent.sets[0].id, "two");
     const token = result.structuredContent.search_token;
     assert.ok(token);
-    const second = (await h.mcp({ view: "recommended", query: "English", limit: 1, offset: 1, search_token: token }, "list_sets")).result;
+    const second = (await h.mcp({ view: "recommended", query: "English", tags: { "subject/english": 0.1 }, limit: 1, offset: 1, search_token: token }, "list_sets")).result;
     assert.equal(second.structuredContent.sets[0].id, "one");
     assert.equal(h.searches.length, 1);
-    assert.equal((await h.mcp({ view: "recommended", query: "other", offset: 1, search_token: token }, "list_sets")).result.isError, true);
-    assert.equal((await h.mcp({ view: "recommended", query: "English", offset: 1 }, "list_sets")).result.isError, true);
+    assert.equal((await h.mcp({ view: "recommended", query: "other", tags: { "subject/english": 0.1 }, offset: 1, search_token: token }, "list_sets")).result.isError, true);
+    assert.equal((await h.mcp({ view: "recommended", query: "English", tags: { "subject/english": 0.1 }, offset: 1 }, "list_sets")).result.isError, true);
+    assert.equal((await h.mcp({ view: "recommended", query: "English", tags: { "subject/english": 0.2 }, offset: 1, search_token: token }, "list_sets")).result.isError, true);
     publicRooms[0].visibility = "private";
-    const removed = (await h.mcp({ view: "recommended", query: "English", limit: 1, offset: 1, search_token: token }, "list_sets")).result;
+    const removed = (await h.mcp({ view: "recommended", query: "English", tags: { "subject/english": 0.1 }, limit: 1, offset: 1, search_token: token }, "list_sets")).result;
     assert.equal(removed.structuredContent.sets.length, 0);
     assert.equal(h.searches.length, 1);
 
@@ -528,12 +534,18 @@ test("MCP list search forwards only the authenticated identity to the shared AI 
     assert.equal(guest.searches.length, 0);
 });
 
-test("MCP list search validates queries and skips AI for blank and keyword-only views", async () => {
+test("MCP list search validates tags and queries and skips tag ranking for keyword-only views", async () => {
     const room = { id: "mine", title: "English vocabulary", visibility: "private", userId: "owner" };
     const h = editor({ collections: { publicRooms: [], myRooms: [room], savedRoomIds: [], savedRooms: [] } });
     const schema = (await h.listTools()).result.tools.find(tool => tool.name === "list_sets").inputSchema;
     assert.equal(schema.properties.query.type, "string");
     assert.ok(!schema.required?.includes("query"));
+    assert.equal(schema.properties.tags.additionalProperties, false);
+    assert.equal(schema.properties.tags.properties["subject/english"].description, "Is it english?");
+    for (const tags of [null, [], { "subject/unknown": 0 }, { "subject/english": 0.15 }, { "subject/english": 2 }]) {
+        assert.equal((await h.mcp({ view: "recommended", tags }, "list_sets")).result.isError, true);
+    }
+    assert.equal((await h.mcp({ view: "mine", tags: { "subject/english": 1 } }, "list_sets")).result.isError, true);
     for (const query of [123, "x".repeat(1024)]) {
         assert.equal((await h.mcp({ view: "recommended", query }, "list_sets")).result.isError, true);
     }
@@ -543,4 +555,30 @@ test("MCP list search validates queries and skips AI for blank and keyword-only 
         assert.equal(result.structuredContent.sets[0].id, "mine");
     }
     assert.equal(h.searches.length, 0);
+});
+
+test("MCP public keyword and all-zero tag searches never invoke tag ranking", async () => {
+    const publicRooms = [
+        { id: "one", title: "English vocabulary", visibility: "public" },
+        { id: "two", title: "Mathematics", visibility: "public" },
+    ];
+    const h = editor({ collections: { publicRooms, myRooms: [], savedRoomIds: [], savedRooms: [] } });
+    const result = (await h.mcp({ view: "recommended", query: "English" }, "list_sets")).result;
+    assert.equal(result.structuredContent.total, 1);
+    assert.equal(result.structuredContent.sets[0].id, "one");
+    const zero = (await h.mcp({ view: "recommended", tags: { "subject/english": 0 } }, "list_sets")).result;
+    assert.equal(zero.structuredContent.total, 2);
+    assert.equal(h.searches.length, 0);
+});
+
+test("MCP tag-only searches preserve ranking and report quota errors", async () => {
+    const publicRooms = [{ id: "one", title: "English", visibility: "public" }];
+    const collections = { publicRooms, myRooms: [], savedRoomIds: [], savedRooms: [] };
+    const args = { view: "recommended", tags: { "subject/english": 1 } };
+    const h = editor({ collections, searchResult: { ids: ["one"] } });
+    const result = (await h.mcp(args, "list_sets")).result;
+    assert.equal(result.structuredContent.sets[0].id, "one");
+    const limited = editor({ collections, searchResult: { retryAfter: 5 } });
+    assert.equal((await limited.mcp(args, "list_sets")).result.isError, true);
+    assert.equal(limited.telemetry[0].properties.$etb_error_code, "SEARCH_RATE_LIMIT");
 });
