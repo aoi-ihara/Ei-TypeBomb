@@ -12,6 +12,10 @@ export class McpLearningRateLimitError extends Error {
     constructor() { super("MCP learning status rate limit"); }
 }
 
+export class McpLearningRowLimitError extends Error {
+    constructor() { super("MCP learning status row limit"); }
+}
+
 const ROOM_BATCH = 24;
 const PAGE_SIZE = 500;
 const MAX_ROWS = 12_800;
@@ -70,7 +74,7 @@ async function readStatuses(
                 .order("room_id").order("id").range(offset, offset + PAGE_SIZE - 1);
             if (error || !data) throw new Error("MCP learning status memory lookup failed");
             rowsRead += data.length;
-            if (rowsRead > MAX_ROWS) throw new Error("MCP learning status row limit exceeded");
+            if (rowsRead > MAX_ROWS) throw new McpLearningRowLimitError();
             for (const row of data) {
                 if (row.user_id !== userId || !visibleIds.includes(row.room_id)) {
                     throw new Error("MCP learning status memory ownership mismatch");

@@ -47,7 +47,7 @@ import { mcpSearchIdentity, mcpTagProperties, parseMcpTags, validateMcpTagWeight
 import { loadMcpTagMaster, rankMcpPublicTags } from "@/lib/room/mcp-tag-search-server";
 import { readSearchPage, saveSearchPage } from "@/lib/room/mcp-search-pages";
 import { getSavedRoomsForUser } from "@/lib/room/list-queries";
-import { loadMcpLearningStatuses, McpLearningRateLimitError } from "@/lib/mcp/learning-status-server";
+import { loadMcpLearningStatuses, McpLearningRateLimitError, McpLearningRowLimitError } from "@/lib/mcp/learning-status-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -1009,7 +1009,12 @@ export async function POST(request: NextRequest) {
     try {
         result = await callTool(params.name, preparedCall?.args ?? args, principal.userId);
     } catch (error) {
-        if (error instanceof McpLearningRateLimitError) {
+        if (error instanceof McpLearningRowLimitError) {
+            result = toolError(params.name === "list_sets"
+                ? "学習状態の取得行数上限に達しました。limitを減らして再取得してください。"
+                : "このセットの学習状態が取得行数上限を超えています。include_learning_statusをfalseにするとセットのみ取得できます。",
+                "LEARNING_STATUS_ROW_LIMIT");
+        } else if (error instanceof McpLearningRateLimitError) {
             result = toolError("学習状態の取得回数制限に達しました。時間をおいて再試行してください。", "LEARNING_STATUS_RATE_LIMIT");
         } else {
             console.error("MCP tool execution failed", error);

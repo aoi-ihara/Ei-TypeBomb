@@ -389,7 +389,12 @@ Learning-status reads have separate shared per-minute admission budgets:
 8 requests per authenticated user and 32 per deployment issuer, using the
 existing OAuth database rate-limit table (no schema change). Each process
 allows at most four concurrent reads and one per user. The memory row cap
-is 12,800 per request. Limit failures return an expected MCP tool error;
-ordinary set reads without the flag do not use these budgets. The detail
+is 12,800 per request. Row-limit errors advise reducing the list limit or
+omitting learning status for an oversized detail request; rate-limit errors
+advise retrying later. Neither is reported as an internal incident. Actual DB
+failures still report internal errors. Learning admission uses a dedicated
+one-connection pool with short timeouts, monotonic minute windows and a bounded
+two-second negative admission cache. The underlying database remains shared.
+Ordinary set reads without the flag do not use these budgets. The detail
 response aggregates its original item snapshot after rechecking ownership;
 list item counts reflect the actual aggregated item count.

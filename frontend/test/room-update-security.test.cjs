@@ -40,7 +40,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
     visibility = "private", hasPassword = false,
     collections = { publicRooms: [], myRooms: [], savedRoomIds: [], savedRooms: [] },
     searchResult = { ids: [] }, masterUnavailable = false,
-    learningUnavailable = false, learningHidden = false, learningLimited = false } = {}) {
+    learningUnavailable = false, learningHidden = false, learningLimited = false, learningRowLimited = false } = {}) {
     const calls = [], writes = [], telemetry = [], searches = [], learningReads = [];
     let masterReads = 0, masterFailed = masterUnavailable;
     const snapshots = new Map();
@@ -123,6 +123,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         "../auth/validator": validators,
     });
     class McpLearningRateLimitError extends Error {}
+    class McpLearningRowLimitError extends Error {}
     const route = load("app/(api)/api/mcp/route.ts", {
         "../../../../../backend/shared/room": roomColumns,
         "../../../../../backend/shared/study-formats": studyFormats,
@@ -180,12 +181,13 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
             return ids.flatMap(key => rooms.has(key) ? [rooms.get(key)] : []);
         } },
         "@/lib/mcp/learning-status-server": {
-            McpLearningRateLimitError,
+            McpLearningRateLimitError, McpLearningRowLimitError,
             loadMcpLearningStatuses: async (id, ids, view, snapshot) => {
                 assert.equal(id, user);
                 learningReads.push({ id, ids: Array.from(ids), view,
                     ...(snapshot ? { snapshot: JSON.parse(JSON.stringify(snapshot)) } : {}) });
                 if (learningLimited) throw new McpLearningRateLimitError();
+                if (learningRowLimited) throw new McpLearningRowLimitError();
                 if (learningUnavailable) throw Error("memory unavailable");
                 return new Map(learningHidden ? [] : ids.map(roomId => [roomId, {
                     total_items: snapshot ? snapshot.items.length : 2,
@@ -789,4 +791,26 @@ test("MCP learning admission failures are expected errors and list totals match 
     assert.equal((await limited.mcp(args, "list_sets")).result.isError, true);
     assert.equal(limited.telemetry[0].properties.$etb_error_code, "LEARNING_STATUS_RATE_LIMIT");
     assert.equal(limited.writes.length, 0);
+});
+
+test("MCP row limits are expected errors with actionable guidance; DB failures remain server errors", async () => {
+    const collections = { publicRooms: [{ id: "one", title: "English", visibility: "public" }],
+        myRooms: [], savedRoomIds: [], savedRooms: [] };
+    for (const [name, args, guidance] of [
+        ["list_sets", { view: "recommended", include_learning_status: true }, /limitを減らして/],
+        ["get_set", { set_identifier: "custom-room", include_learning_status: true }, /include_learning_statusをfalse/],
+    ]) {
+        const limited = editor({ collections, learningRowLimited: true });
+        const response = (await limited.mcp(args, name)).result;
+        assert.equal(response.isError, true);
+        assert.match(response.content[0].text, guidance);
+        assert.equal(limited.telemetry[0].properties.$etb_error_code, "LEARNING_STATUS_ROW_LIMIT");
+        assert.equal(limited.telemetry[0].properties.$etb_tool_outcome, "expected_error");
+        assert.equal(limited.telemetry[0].isError, false);
+        const failed = editor({ collections, learningUnavailable: true });
+        assert.equal((await failed.mcp(args, name)).result.isError, true);
+        assert.equal(failed.telemetry[0].properties.$etb_error_code, "INTERNAL_ERROR");
+        assert.equal(failed.telemetry[0].properties.$etb_tool_outcome, "server_error");
+        assert.equal(failed.telemetry[0].isError, true);
+    }
 });
