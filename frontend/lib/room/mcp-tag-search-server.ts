@@ -9,7 +9,9 @@ import { iteratePublicRoomSearchRows } from "./public-search-rows";
 
 async function fetchMcpTagMaster() {
     const supabase = await createAdminClient();
-    const result = await supabase.from("tags").select("category,tags,question_template,weight").order("category");
+    // A shared in-flight lookup must settle even when the database is unresponsive.
+    const result = await supabase.from("tags").select("category,tags,question_template,weight")
+        .order("category").abortSignal(AbortSignal.timeout(3_000));
     if (result.error) throw result.error;
     const master = roomTagMasterSchema.parse(result.data);
     assertUniqueMcpTagCategories(master);

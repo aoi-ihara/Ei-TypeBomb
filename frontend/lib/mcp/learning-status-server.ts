@@ -8,6 +8,7 @@ import { reserveMcpLearningRead } from "./authorization-server/store";
 
 const pendingUsers = new Set<string>();
 const MAX_CONCURRENT_READS = 4;
+const LEARNING_READ_TIMEOUT_MS = 15_000;
 export class McpLearningRateLimitError extends Error {
     constructor() { super("MCP learning status rate limit"); }
 }
@@ -29,15 +30,20 @@ export async function loadMcpLearningStatuses(
     ids: readonly string[],
     view: View,
     snapshot?: { roomId: string; items: Item[] },
+    requestSignal?: AbortSignal,
 ): Promise<Map<string, McpLearningStatus>> {
     if (!ids.length) return new Map();
     if (pendingUsers.has(userId) || pendingUsers.size >= MAX_CONCURRENT_READS) {
         throw new McpLearningRateLimitError();
     }
+    const deadline = AbortSignal.timeout(LEARNING_READ_TIMEOUT_MS);
+    const signal = requestSignal ? AbortSignal.any([requestSignal, deadline]) : deadline;
+    signal.throwIfAborted();
     pendingUsers.add(userId);
     try {
         if (!await reserveMcpLearningRead(userId)) throw new McpLearningRateLimitError();
-        return await readStatuses(userId, ids, view, snapshot);
+        signal.throwIfAborted();
+        return await readStatuses(userId, ids, view, signal, snapshot);
     } finally {
         pendingUsers.delete(userId);
     }
@@ -47,6 +53,7 @@ async function readStatuses(
     userId: string,
     ids: readonly string[],
     view: View,
+    signal: AbortSignal,
     snapshot?: { roomId: string; items: Item[] },
 ): Promise<Map<string, McpLearningStatus>> {
     const result = new Map<string, McpLearningStatus>();
@@ -56,22 +63,29 @@ async function readStatuses(
     const now = Date.now();
     let rowsRead = 0;
     for (let start = 0; start < roomIds.length; start += ROOM_BATCH) {
+        signal.throwIfAborted();
         const batch = roomIds.slice(start, start + ROOM_BATCH);
         const query = supabase.from("rooms").select(snapshot ? "id" : "id, items:room_item_data").in("id", batch);
         const { data: rooms, error: roomError } = await (view === "mine"
             ? query.eq("user_id", userId)
             : view === "recommended" ? query.eq("visibility", "public")
             : query.or(`visibility.in.(public,unlisted),user_id.eq.${userId}`))
-            .returns<RoomRow[]>();
+            .abortSignal(signal).returns<RoomRow[]>();
         if (roomError || !rooms) throw new Error("MCP learning status room lookup failed");
         const visibleIds = rooms.map(room => room.id);
         if (!visibleIds.length) continue;
         const byRoom = new Map<string, Map<string, ItemMemoryState>>();
-        for (let offset = 0; ; offset += PAGE_SIZE) {
-            const { data, error } = await supabase.from("item_memory")
+        let cursor: { room_id: string; id: string } | undefined;
+        for (;;) {
+            signal.throwIfAborted();
+            const query = supabase.from("item_memory")
                 .select("user_id, room_id, id, stability, difficulty, review_count, last_reviewed_at, answer_mode_stats")
                 .eq("user_id", userId).in("room_id", visibleIds)
-                .order("room_id").order("id").range(offset, offset + PAGE_SIZE - 1);
+                .order("room_id").order("id").limit(PAGE_SIZE).abortSignal(signal);
+            // Deletions before the last observed key cannot skip unread rows.
+            const { data, error } = await (cursor
+                ? query.or(`room_id.gt.${cursor.room_id},and(room_id.eq.${cursor.room_id},id.gt.${cursor.id})`)
+                : query);
             if (error || !data) throw new Error("MCP learning status memory lookup failed");
             rowsRead += data.length;
             if (rowsRead > MAX_ROWS) throw new McpLearningRowLimitError();
@@ -84,6 +98,7 @@ async function readStatuses(
                 byRoom.set(row.room_id, memories);
             }
             if (data.length < PAGE_SIZE) break;
+            cursor = data[data.length - 1];
         }
         for (const room of rooms) {
             // get_set already read its item snapshot; the query above only
@@ -96,5 +111,6 @@ async function readStatuses(
                 byRoom.get(room.id) ?? new Map(), now));
         }
     }
+    signal.throwIfAborted();
     return result;
 }

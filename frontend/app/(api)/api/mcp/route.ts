@@ -493,6 +493,7 @@ async function callTool(
     name: string,
     args: JsonRecord,
     userId: string,
+    signal?: AbortSignal,
 ): Promise<ToolResult> {
     if ((name === "list_sets" || name === "get_set") &&
         args.include_learning_status !== undefined &&
@@ -612,7 +613,7 @@ async function callTool(
             page = pageIds.flatMap(id => visible.get(id) ?? []);
         }
         const learningStatuses = args.include_learning_status === true
-            ? await loadMcpLearningStatuses(userId, page.map(room => room.id), view)
+            ? await loadMcpLearningStatuses(userId, page.map(room => room.id), view, undefined, signal)
             : null;
         if (learningStatuses && page.some(room => !learningStatuses.has(room.id))) {
             return toolError("学習状態を取得できませんでした。セットのアクセス権限を確認してください。", "LEARNING_STATUS_UNAVAILABLE");
@@ -776,7 +777,7 @@ async function callTool(
         const learningStatuses = args.include_learning_status === true
             ? await loadMcpLearningStatuses(userId, [room.id as string], "mine", {
                 roomId: room.id as string, items: room.items as Item[],
-            })
+            }, signal)
             : null;
         if (learningStatuses && !learningStatuses.has(room.id as string)) {
             return toolError("学習状態を取得できませんでした。", "LEARNING_STATUS_UNAVAILABLE");
@@ -1007,7 +1008,7 @@ export async function POST(request: NextRequest) {
     const started = performance.now();
     let result: ToolResult;
     try {
-        result = await callTool(params.name, preparedCall?.args ?? args, principal.userId);
+        result = await callTool(params.name, preparedCall?.args ?? args, principal.userId, request.signal);
     } catch (error) {
         if (error instanceof McpLearningRowLimitError) {
             result = toolError(params.name === "list_sets"

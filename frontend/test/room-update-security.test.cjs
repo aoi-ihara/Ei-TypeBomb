@@ -814,3 +814,52 @@ test("MCP row limits are expected errors with actionable guidance; DB failures r
         assert.equal(failed.telemetry[0].isError, true);
     }
 });
+
+
+test("MCP learning status uses a composite cursor and releases admission on request abort", async () => {
+    const user = "user", roomA = "room-a", roomB = "room-b";
+    const rows = Array.from({ length: 500 }, (_, i) => ({
+        user_id: user, room_id: roomA, id: String(i).padStart(3, "0"),
+    }));
+    const last = { user_id: user, room_id: roomB, id: "000" };
+    let stall = false, memoryReads = 0;
+    const filters = [], signals = [];
+    const { loadMcpLearningStatuses } = load("lib/mcp/learning-status-server.ts", {
+        "server-only": {},
+        "@/lib/db/server": { createAdminClient: async () => ({ from(table) {
+            let signal;
+            const query = {
+                select() { return query; }, in() { return query; }, eq() { return query; },
+                order() { return query; }, limit(size) { assert.equal(size, 500); return query; },
+                or(filter) { filters.push(filter); return query; },
+                abortSignal(value) { signal = value; signals.push(value); return query; },
+                async returns() { return { data: [{ id: roomA, items: [] }, { id: roomB, items: [] }] }; },
+                then(resolve, reject) {
+                    if (stall) return new Promise((done, fail) => {
+                        if (signal.aborted) fail(signal.reason);
+                        else signal.addEventListener("abort", () => fail(signal.reason), { once: true });
+                    }).then(resolve, reject);
+                    assert.equal(table, "item_memory");
+                    return Promise.resolve({ data: memoryReads++ % 2 === 0 ? rows : [last] }).then(resolve, reject);
+                },
+            };
+            return query;
+        } }) },
+        "@/lib/playground/memory": { toMemoryState: row => row },
+        "./learning-status": { summarizeMcpLearningStatus: (_room, _items, memories) => memories.size },
+        "./authorization-server/store": { reserveMcpLearningRead: async () => true },
+    }, { AbortSignal });
+    const result = await loadMcpLearningStatuses(user, [roomA, roomB], "mine");
+    assert.equal(result.get(roomB), 1);
+    assert.deepEqual(filters, ["room_id.gt.room-a,and(room_id.eq.room-a,id.gt.499)"]);
+    assert.equal(signals.length, 3);
+    assert.ok(signals.every(signal => signal === signals[0]));
+    stall = true;
+    const controller = new AbortController();
+    const pending = loadMcpLearningStatuses(user, [roomA, roomB], "mine", undefined, controller.signal);
+    await new Promise(resolve => setImmediate(resolve));
+    controller.abort();
+    await assert.rejects(pending);
+    stall = false;
+    assert.equal((await loadMcpLearningStatuses(user, [roomA, roomB], "mine")).get(roomB), 1);
+});

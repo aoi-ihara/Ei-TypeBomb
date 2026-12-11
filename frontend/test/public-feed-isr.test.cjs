@@ -799,3 +799,12 @@ test("personalized server props are never used in an invalidated idle viewer", (
         }
     }
 });
+
+
+test("saved list refreshes server summaries once for a verified replacement account", () => {
+    const source = readFileSync(path.join(__dirname, "../components/rooms/RoomList.tsx"), "utf8");
+    assert.match(source, /view !== "saved" \|\| authEpoch === 0 \|\| snapshot.status !== "ready"/);
+    assert.match(source, /!currentUserId \|\| currentUserId === initialCurrentUser\?\.id/);
+    assert.match(source, /if \(refreshedSavedViewer.current === key\) return;\s*refreshedSavedViewer.current = key;\s*router.refresh\(\);/);
+    assert.match(source, /currentUserId === initialCurrentUser\?\.id\s*\? initialSavedRooms\s*:\s*\[\]/);
+});

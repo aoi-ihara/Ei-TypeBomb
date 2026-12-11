@@ -201,6 +201,18 @@ function RoomListContent({
         ? initialCurrentUser
         : snapshot.currentUser;
     const currentUserId = currentUser?.id ?? null;
+    const refreshedSavedViewer = useRef<string | null>(null);
+    useEffect(() => {
+        // The viewer endpoint verifies identity and IDs, not saved set summaries.
+        // Refresh the server props only after the replacement account is verified;
+        // the identity guard below continues to hide the previous account meanwhile.
+        if (view !== "saved" || authEpoch === 0 || snapshot.status !== "ready" ||
+            !currentUserId || currentUserId === initialCurrentUser?.id) return;
+        const key = `${authEpoch}:${currentUserId}`;
+        if (refreshedSavedViewer.current === key) return;
+        refreshedSavedViewer.current = key;
+        router.refresh();
+    }, [view, authEpoch, snapshot.status, currentUserId, initialCurrentUser?.id, router]);
     const isOwnProfile = Boolean(
         profile?.ownerId && profile.ownerId === currentUserId,
     );
