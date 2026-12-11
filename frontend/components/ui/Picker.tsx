@@ -105,7 +105,8 @@ export default function Picker({
         wasOpen.current = true;
         const menu = menuRef.current;
         (
-            menu?.querySelector<HTMLButtonElement>("[role=menuitem]") ?? menu
+            menu?.querySelector<HTMLButtonElement>("[role=menuitemradio]") ??
+            menu
         )?.focus();
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
@@ -119,8 +120,9 @@ export default function Picker({
             )
                 return;
             const buttons = Array.from(
-                menu?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ??
-                    [],
+                menu?.querySelectorAll<HTMLButtonElement>(
+                    "[role=menuitemradio]",
+                ) ?? [],
             );
             event.preventDefault();
             if (!buttons.length) return;
@@ -237,7 +239,8 @@ export default function Picker({
                                 >
                                     <button
                                         type="button"
-                                        role="menuitem"
+                                        role="menuitemradio"
+                                        aria-checked={index === selection}
                                         tabIndex={-1}
                                         onClick={() => {
                                             setOpen(false);
@@ -256,6 +259,14 @@ export default function Picker({
                                         )}
                                         <span className="min-w-0 wrap-anywhere">
                                             {item}
+                                        </span>
+                                        <span
+                                            aria-hidden="true"
+                                            className="ml-auto h-6 w-6 shrink-0"
+                                        >
+                                            {index === selection && (
+                                                <Icon name="check" />
+                                            )}
                                         </span>
                                     </button>
                                 </div>
