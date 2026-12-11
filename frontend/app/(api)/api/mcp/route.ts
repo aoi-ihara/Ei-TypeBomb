@@ -41,8 +41,10 @@ import { revalidateRoomContent } from "@/lib/room/revalidate";
 import type { Item, Room, View } from "@/type";
 import { getRoomCollectionsForUser } from "@/lib/room/list-data";
 import { selectRoomsForView } from "@/lib/room/list-view";
-import { parseRankedRoomIds, searchRoomsForView } from "@/lib/room/list-search";
-import { MAX_ROOM_SEARCH_BODY_BYTES, searchPublicRooms } from "@/lib/room/search-server";
+import { applyRoomSearch } from "@/lib/room/list-search";
+import { MAX_ROOM_SEARCH_BODY_BYTES } from "@/lib/room/search-limits";
+import { mcpSearchIdentity, mcpTagProperties, parseMcpTags } from "@/lib/room/mcp-tag-search";
+import { loadMcpTagMaster, rankMcpPublicTags } from "@/lib/room/mcp-tag-search-server";
 import { readSearchPage, saveSearchPage } from "@/lib/room/mcp-search-pages";
 import { getSavedRoomsForUser } from "@/lib/room/list-queries";
 
@@ -249,11 +251,17 @@ const tools = [
                 },
                 query: {
                     type: "string",
-                    description: "検索ワード。公開教材を探す場合はviewをrecommendedに指定。Web版と同じ検索・利用回数制限を使用。空欄は一覧取得。",
+                    description: "純粋なキーワード検索。公開教材を探す場合はviewをrecommendedに指定。tagsとの併用も可能。空欄かつ有効なtagsなしは一覧取得。",
+                },
+                tags: {
+                    type: "object",
+                    properties: {},
+                    additionalProperties: false,
+                    description: "公開セット（recommended）用のタグ重み。0.0〜1.0の0.1刻み。0と未指定は無視。合計は1でなくてよい。",
                 },
                 search_token: {
                     type: "string",
-                    description: "検索の続きでは前回返されたsearch_tokenを同じquery・view・next_offsetとともに指定。5分間有効。",
+                    description: "検索の続きでは同じquery・tags・viewとnext_offset、および前回のsearch_tokenを指定。5分間有効。",
                 },
                 limit: {
                     type: "integer",
@@ -502,14 +510,27 @@ async function callTool(
             return toolError("offsetは0以上の整数を指定してください。");
         }
 
-        const token = args.search_token;
-        if (token !== undefined && (typeof token !== "string" || !query)) {
-            return toolError("search_tokenには検索ワードと有効なトークンを指定してください。");
+        const master = args.tags === undefined ? [] : await loadMcpTagMaster();
+        let parsedTags: ReturnType<typeof parseMcpTags>;
+        try {
+            parsedTags = parseMcpTags(args.tags === undefined ? {} : args.tags, master);
+        } catch (error) {
+            return toolError(error instanceof Error ? error.message : "Invalid tags.");
         }
-        if (query && offset > 0 && token === undefined) {
+        const hasTags = Object.keys(parsedTags.active).length > 0;
+        if (hasTags && view !== "recommended") {
+            return toolError("tagsはview: recommendedでのみ指定できます。");
+        }
+        const searching = Boolean(query) || hasTags;
+        const searchIdentity = mcpSearchIdentity(query, parsedTags.active);
+        const token = args.search_token;
+        if (token !== undefined && (typeof token !== "string" || !searching)) {
+            return toolError("search_tokenには同じ検索条件と有効なトークンを指定してください。");
+        }
+        if (searching && offset > 0 && token === undefined) {
             return toolError("検索の続きには前回のsearch_tokenが必要です。");
         }
-        const previousIds = typeof token === "string" ? await readSearchPage(userId, view, query, token) : null;
+        const previousIds = typeof token === "string" ? await readSearchPage(userId, view, searchIdentity, token) : null;
         if (typeof token === "string" && previousIds === null) {
             return toolError("検索結果の有効期限が切れたか無効です。offsetを0にして検索し直してください。", "SEARCH_EXPIRED");
         }
@@ -524,26 +545,27 @@ async function callTool(
             savedRooms,
             currentUserId: userId,
         });
-        const selected = previousIds !== null ? [] : await searchRoomsForView(view, roomsInView, query, async (searchQuery) => {
-            try {
-                // principal.userId is derived from the verified MCP OAuth token.
-                // The same reservation RPC and cooldown as the web route apply.
-                const response = await searchPublicRooms(searchQuery, { userId, ipHash: null });
-                return response.ok ? parseRankedRoomIds(await response.json()) : null;
-            } catch {
-                return null;
+        let rankedIds: readonly string[] | null = null;
+        if (previousIds === null && hasTags) {
+            const ranked = await rankMcpPublicTags(userId, query, parsedTags.nested, master);
+            if ("retryAfter" in ranked && ranked.retryAfter !== undefined) {
+                return toolError("検索回数制限に達しました。再試行まで " + ranked.retryAfter + " 秒お待ちください。", "SEARCH_RATE_LIMIT");
             }
-        });
+            rankedIds = ranked.ids ?? [];
+        }
+        const selected = previousIds !== null ? [] : searching
+            ? applyRoomSearch(roomsInView, query, rankedIds)
+            : roomsInView;
         const ownIds = new Set(myRooms.map((room) => room.id));
         const savedIds = new Set(savedRoomIds);
         const ids = previousIds ?? selected.map(room => room.id);
         const nextOffset = offset + limit < ids.length ? offset + limit : null;
         let searchToken = typeof token === "string" ? token : null;
-        if (query && nextOffset !== null && !searchToken) {
-            searchToken = await saveSearchPage(userId, view, query, ids);
+        if (searching && nextOffset !== null && !searchToken) {
+            searchToken = await saveSearchPage(userId, view, searchIdentity, ids);
         }
         let page = selected.slice(offset, offset + limit);
-        if (query) {
+        if (searching) {
             // Slice the immutable ranking first, then recheck current access.
             // Removed rooms leave holes rather than shifting subsequent offsets.
             const pageIds = ids.slice(offset, offset + limit);
@@ -561,7 +583,7 @@ async function callTool(
             offset,
             limit,
             next_offset: nextOffset,
-            ...(query ? { search_token: searchToken } : {}),
+            ...(searching ? { search_token: searchToken } : {}),
             sets: page.map((room) => ({
                 id: room.id,
                 link: room.link ?? room.id,
@@ -878,7 +900,25 @@ export async function POST(request: NextRequest) {
         },
     };
     if (body.method === "tools/list") {
+        // The current database master is authoritative; managed descriptions
+        // must not reintroduce obsolete AI-search instructions.
+        const master = await loadMcpTagMaster().catch(() => null);
+        if (!master) return jsonRpcError(id, -32603, "Tag master unavailable");
         const presentation = await getMcpPresentation(tools, fallbackInstructions);
+        const listProperties = tools[0].inputSchema.properties;
+        const presentedTools = presentation.tools.map(tool => tool.name === "list_sets" ? {
+            ...tool,
+            description: tool.description + " 公開セットの意味検索はtagsの重みで指定し、queryはキーワード検索のみです。",
+            inputSchema: {
+                ...tool.inputSchema,
+                properties: {
+                    ...tool.inputSchema.properties,
+                    query: listProperties.query,
+                    search_token: listProperties.search_token,
+                    tags: { ...listProperties.tags, properties: mcpTagProperties(master) },
+                },
+            },
+        } : tool);
         analytics?.captureToolsList({
             ...metadata,
             toolNames: tools.map((tool) => tool.name),
@@ -886,8 +926,8 @@ export async function POST(request: NextRequest) {
         await flushAnalytics();
         return jsonRpc(id, {
             tools: analytics
-                ? analytics.prepareToolList(presentation.tools, { context: true })
-                : presentation.tools,
+                ? analytics.prepareToolList(presentedTools, { context: true })
+                : presentedTools,
         });
     }
 

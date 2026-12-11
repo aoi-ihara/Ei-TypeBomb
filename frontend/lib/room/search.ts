@@ -83,7 +83,7 @@ export function parseRoomTagScores(
     );
 }
 
-export { matchScore } from "../../../backend/shared/tag-similarity";
+export { matchScore, explicitTagMatchScore } from "../../../backend/shared/tag-similarity";
 
 export function rankRoomMatches(rooms: { id: string; semantic: number; keyword: number; priority?: number }[]) {
     let min = Infinity;

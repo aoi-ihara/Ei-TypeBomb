@@ -47,3 +47,19 @@ export function hasActiveTagScores(scores: TagScores): boolean {
 export function activeCategoryCount(scores: TagScores): number {
     return Object.values(scores).filter(tags => categoryMass(tags) >= minimumCategoryMass).length;
 }
+
+// MCP inputs express explicit importance, not Jev confidence. Apply the
+// noise floor only to stored room scores; never discard a positive input.
+export function explicitTagMatchScore(query: TagScores, room: TagScores, weights: Record<string, number> = {}) {
+    let score = 0;
+    for (const [category, tags] of Object.entries(query)) {
+        const mass = Object.values(tags).reduce((sum, value) => sum + value, 0);
+        if (mass <= 0) continue;
+        let overlap = 0;
+        for (const [tag, value] of Object.entries(tags)) {
+            overlap += value / mass * clean(room[category]?.[tag] ?? 0);
+        }
+        score += mass * (weights[category] ?? 1) * Math.log1p(overlap / MATCH_SCORE_EPSILON);
+    }
+    return score;
+}

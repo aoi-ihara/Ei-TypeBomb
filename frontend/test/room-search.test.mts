@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createKeywordScorer, createSearchRequest, rankRoomMatches, matchScore, parseRoomTagScores } from "../lib/room/search";
+import { createKeywordScorer, createSearchRequest, rankRoomMatches, matchScore, parseRoomTagScores, explicitTagMatchScore } from "../lib/room/search";
 import { createExamSearchScorer, createRoomKeywordScorer, rankKeywordRooms } from "../lib/room/exam-search";
 import { splitSearchKeywords } from "../lib/room/keyword-search";
 
@@ -143,4 +143,40 @@ test("exam search includes matching link and id without overriding exam prioriti
         { id: "exam", title: "TOEIC対策" },
         { id: "unrelated", title: "数学" },
     ]).map(room => room.id), ["exam", "slug"]);
+});
+
+import { mcpTagProperties, parseMcpTags, mcpSearchIdentity } from "../lib/room/mcp-tag-search";
+
+const mcpMaster = [
+    { category: "subject", tags: ["math", "english"], question_template: "Is it {{tag}}?", weight: 1 },
+    { category: "topic", tags: ["calculus"], question_template: "Is it {{tag}}?", weight: 1 },
+];
+
+test("MCP tag schema and validation share the current master", () => {
+    const properties = mcpTagProperties(mcpMaster);
+    assert.deepEqual(properties["subject/math"].enum, [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]);
+    assert.equal(properties["subject/math"].description, "Is it math?");
+    assert.deepEqual(parseMcpTags({ "subject/math": 0.1, "topic/calculus": 1, "subject/english": 0 }, mcpMaster).active,
+        { "subject/math": 0.1, "topic/calculus": 1 });
+    for (const invalid of [null, [], { "unknown/tag": 0 }, { "subject/math": -0.1 }, { "subject/math": 1.1 }, { "subject/math": 0.15 }, { "subject/math": "0.1" }]) {
+        assert.throws(() => parseMcpTags(invalid, mcpMaster));
+    }
+});
+
+test("MCP weights preserve low positive values and cross-category importance", () => {
+    const weak = parseMcpTags({ "subject/math": 0.1 }, mcpMaster).nested;
+    assert.ok(explicitTagMatchScore(weak, { subject: { math: 99 } }) > 0);
+    assert.equal(explicitTagMatchScore(weak, { subject: { math: 15 } }), 0);
+    const mixed = parseMcpTags({ "subject/math": 0.1, "topic/calculus": 1 }, mcpMaster).nested;
+    assert.ok(explicitTagMatchScore(mixed, { topic: { calculus: 99 } }) >
+        explicitTagMatchScore(mixed, { subject: { math: 99 } }));
+    assert.equal(explicitTagMatchScore(parseMcpTags({ "subject/math": 0 }, mcpMaster).nested, { subject: { math: 99 } }), 0);
+});
+
+test("MCP page identity binds weights and keywords, but not object order or zero weights", () => {
+    const a = parseMcpTags({ "subject/math": 0.1, "topic/calculus": 1 }, mcpMaster).active;
+    const b = parseMcpTags({ "topic/calculus": 1, "subject/english": 0, "subject/math": 0.1 }, mcpMaster).active;
+    assert.equal(mcpSearchIdentity("test", a), mcpSearchIdentity("test", b));
+    assert.notEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("test", { ...b, "subject/math": 0.2 }));
+    assert.notEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("other", a));
 });
