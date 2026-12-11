@@ -1,0 +1,77 @@
+import { NextResponse } from "next/server";
+import { createAdminClient, createClient } from "@/lib/db/server";
+import { getMemoryAuthStatus } from "@/lib/auth/memory-session";
+import { toMemoryState, type ItemMemoryState } from "@/lib/playground/memory";
+import { UUID } from "@/lib/playground/memory-sync-format";
+import { buildRoomMastery, type RoomMastery } from "@/lib/playground/room-mastery";
+import type { Item, Room } from "@/type";
+
+export const dynamic = "force-dynamic";
+const headers = { "Cache-Control": "private, no-store, max-age=0" };
+const MAX_ROOMS = 24;
+const PAGE_SIZE = 500;
+const MAX_ROWS = 24_000;
+const response = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
+
+type RoomRow = {
+    id: string;
+    disabled_formats: Room["disabledFormats"];
+    items: Item[];
+};
+
+export async function POST(request: Request) {
+    try {
+        const body: unknown = await request.json().catch(() => null);
+        if (!body || typeof body !== "object" || !("roomIds" in body)) return response({}, 400);
+        const ids = body.roomIds;
+        if (!Array.isArray(ids) || !ids.length || ids.length > MAX_ROOMS ||
+            !ids.every(id => typeof id === "string" && UUID.test(id))) return response({}, 400);
+        const roomIds: string[] = [...new Set(ids.map((id: string) => id.toLowerCase()))];
+
+        const supabase = await createClient();
+        const { userId, error: authError } = await getMemoryAuthStatus(supabase);
+        if (authError) return response({}, authError.retryable ? 503 : 401);
+        if (!userId) return response({}, 401);
+
+        // Only the latest per-item state, using the authenticated RLS client.
+        // The existing (user_id, room_id, id) primary key serves this lookup.
+        const byRoom = new Map<string, Map<string, ItemMemoryState>>();
+        for (let offset = 0; ; offset += PAGE_SIZE) {
+            const { data, error } = await supabase.from("item_memory")
+                .select("user_id, room_id, id, stability, difficulty, review_count, last_reviewed_at, answer_mode_stats")
+                .eq("user_id", userId).in("room_id", roomIds)
+                .order("room_id").order("id").range(offset, offset + PAGE_SIZE - 1);
+            if (error || !data) return response({}, 503);
+            if (offset + data.length > MAX_ROWS) return response({}, 503);
+            for (const row of data) {
+                const memories = byRoom.get(row.room_id) ?? new Map<string, ItemMemoryState>();
+                memories.set(row.id, toMemoryState(row));
+                byRoom.set(row.room_id, memories);
+            }
+            if (data.length < PAGE_SIZE) break;
+        }
+        const mastery: Record<string, RoomMastery> = {};
+        if (byRoom.size) {
+            // Same access boundary as the saved/profile lists. Public and
+            // unlisted sets are readable; private sets are owner-only here.
+            // The admin client is needed for room metadata, not personal memory.
+            // Read current items only for sets with memory, in a single query.
+            const admin = await createAdminClient();
+            const { data, error } = await admin.from("rooms")
+                .select("id, disabled_formats, items:room_item_data")
+                .in("id", [...byRoom.keys()])
+                .or(`visibility.in.(public,unlisted),user_id.eq.${userId}`)
+                .returns<RoomRow[]>();
+            if (error || !data) return response({}, 503);
+            const now = Date.now();
+            for (const room of data) {
+                if (!Array.isArray(room.items)) continue;
+                const summary = buildRoomMastery(room.id, room.items, room.disabled_formats, byRoom.get(room.id)!, now);
+                if (summary) mastery[room.id] = summary;
+            }
+        }
+        return response({ userId, mastery });
+    } catch {
+        return response({}, 503);
+    }
+}

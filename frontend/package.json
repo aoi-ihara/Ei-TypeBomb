@@ -20,7 +20,7 @@
         "test:account": "node --test test/account-auth.test.cjs test/auth-confirm.test.cjs test/posthog-identity.test.cjs test/profile-setup.test.cjs && tsx --test test/display-name.test.mts test/posthog-pageview.test.mts",
         "test:feedback": "tsx --test test/feedback-survey.test.mts",
         "test:profile-routing": "node --test test/profile-routing.test.mjs",
-        "test:room-list": "node --test test/proxy.test.cjs test/public-feed-isr.test.cjs && tsx --test test/room-list.test.mts test/room-search.test.mts",
+        "test:room-list": "node --test test/proxy.test.cjs test/public-feed-isr.test.cjs && tsx --test test/room-list.test.mts test/room-search.test.mts test/room-mastery.test.mts",
         "test:room-cache": "tsx --test test/public-room-cache.test.cjs test/room-data-cache.test.cjs test/room-delete-security.test.cjs test/room-play-tracking.test.cjs",
         "test:editor": "tsx --test test/room-update-security.test.cjs test/editor-rebase.test.mts test/partial-update.test.mts test/room-readings.test.mts",
         "check:mcp-oauth": "node scripts/check-mcp-oauth.mjs",

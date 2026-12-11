@@ -5,10 +5,19 @@ import posthog from "posthog-js";
 import type { Room } from "@/type";
 import RoomCard from "@/components/rooms/RoomCard";
 import { useRoomListViewer } from "@/components/rooms/RoomListViewerProvider";
+import { useRoomMastery } from "@/components/rooms/useRoomMastery";
+import { usePathname } from "next/navigation";
 
 export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
+    const { snapshot } = useRoomListViewer();
+    const pathname = usePathname();
+    return <RelatedRoomsContent key={JSON.stringify([pathname, snapshot.currentUser?.id])} rooms={rooms} />;
+}
+
+function RelatedRoomsContent({ rooms }: { rooms: Room[] }) {
     const { snapshot, ensureLoaded, toggleSaved } = useRoomListViewer();
     const { currentUser, ownedRoomIds, savedRoomIds } = snapshot;
+    const mastery = useRoomMastery(currentUser?.id ?? null, rooms.map(room => room.id));
 
     const [saveError, setSaveError] = useState("");
 
@@ -54,6 +63,7 @@ export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
                 <RoomCard
                     key={room.id}
                     room={room}
+                    mastery={mastery[room.id]}
                     isSaved={savedRoomIds.includes(room.id)}
                     isOwner={ownedRoomIds.includes(room.id)}
                     onToggleSaved={
