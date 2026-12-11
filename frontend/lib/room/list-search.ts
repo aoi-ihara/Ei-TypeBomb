@@ -22,7 +22,7 @@ export function applyRoomSearch<T extends SearchableRoom>(
     return rankedIds.flatMap((id) => byId.get(id) ?? []);
 }
 
-/** MCP mirrors the web's explicit AI search and local keyword-only views. */
+/** Apply a caller-supplied public ranking, with local keyword fallback. */
 export async function searchRoomsForView<T extends SearchableRoom>(
     view: View,
     rooms: T[],

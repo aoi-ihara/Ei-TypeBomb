@@ -1,5 +1,7 @@
 import "server-only";
 import { randomUUID, createHash } from "node:crypto";
+import type { mcpSearchIdentity } from "./mcp-tag-search";
+type SearchIdentity = ReturnType<typeof mcpSearchIdentity>;
 import { getDeploymentCacheNamespace, isUpstashConfigured, runUpstashCommand } from "./upstash-rest";
 
 const TTL = 300;
@@ -7,12 +9,12 @@ const MAX_LOCAL = 128;
 const MAX_IDS = 100_000;
 type Snapshot = { ids: string[]; expiresAt: number };
 const local = new Map<string, Snapshot>();
-const key = (userId: string, view: string, query: string, token: string) =>
+const key = (userId: string, view: string, query: SearchIdentity, token: string) =>
     "etb:mcp-search:v1:" + encodeURIComponent(process.env.UPSTASH_CACHE_NAMESPACE ??
         process.env.NEXT_PUBLIC_SUPABASE_URL ?? getDeploymentCacheNamespace()) + ":" +
     createHash("sha256").update(JSON.stringify([userId, view, query, token])).digest("hex");
 
-export async function saveSearchPage(userId: string, view: string, query: string, ids: string[]) {
+export async function saveSearchPage(userId: string, view: string, query: SearchIdentity, ids: string[]) {
     if (ids.length > MAX_IDS) throw new Error("Search result too large");
     const token = randomUUID();
     const cacheKey = key(userId, view, query, token);
@@ -33,7 +35,7 @@ export async function saveSearchPage(userId: string, view: string, query: string
     return token;
 }
 
-export async function readSearchPage(userId: string, view: string, query: string, token: string): Promise<string[] | null> {
+export async function readSearchPage(userId: string, view: string, query: SearchIdentity, token: string): Promise<string[] | null> {
     if (!/^[0-9a-f-]{36}$/i.test(token)) return null;
     const cacheKey = key(userId, view, query, token);
     let snapshot: unknown = local.get(cacheKey);

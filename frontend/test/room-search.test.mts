@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createKeywordScorer, createSearchRequest, rankRoomMatches, matchScore, parseRoomTagScores } from "../lib/room/search";
+import { mcpTagProperties, parseMcpTags, mcpSearchIdentity, assertUniqueMcpTagCategories } from "../lib/room/mcp-tag-search";
+import { createKeywordScorer, createSearchRequest, rankRoomMatches, matchScore, parseRoomTagScores, explicitTagMatchScore, roomTagMasterSchema } from "../lib/room/search";
 import { createExamSearchScorer, createRoomKeywordScorer, rankKeywordRooms } from "../lib/room/exam-search";
 import { splitSearchKeywords } from "../lib/room/keyword-search";
 
@@ -143,4 +144,81 @@ test("exam search includes matching link and id without overriding exam prioriti
         { id: "exam", title: "TOEIC対策" },
         { id: "unrelated", title: "数学" },
     ]).map(room => room.id), ["exam", "slug"]);
+});
+
+const mcpMaster = [
+    { category: "subject", tags: ["math", "english"], question_template: "Is it {{tag}}?", weight: 1 },
+    { category: "topic", tags: ["calculus"], question_template: "Is it {{tag}}?", weight: 1 },
+];
+
+test("MCP tag schema and validation share the current master", () => {
+    const properties = mcpTagProperties(mcpMaster);
+    assert.deepEqual(properties["subject/math"].enum, [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]);
+    assert.equal(properties["subject/math"].description, "Is it math?");
+    assert.deepEqual(parseMcpTags({ "subject/math": 0.1, "topic/calculus": 1, "subject/english": 0 }, mcpMaster).active,
+        { "subject/math": 0.1, "topic/calculus": 1 });
+    for (const invalid of [null, [], { "unknown/tag": 0 }, { "subject/math": -0.1 }, { "subject/math": 1.1 }, { "subject/math": 0.15 }, { "subject/math": "0.1" }]) {
+        assert.throws(() => parseMcpTags(invalid, mcpMaster));
+    }
+});
+
+test("MCP weights preserve low positive values and cross-category importance", () => {
+    const weak = parseMcpTags({ "subject/math": 0.1 }, mcpMaster).nested;
+    assert.ok(explicitTagMatchScore(weak, { subject: { math: 99 } }) > 0);
+    assert.equal(explicitTagMatchScore(weak, { subject: { math: 15 } }), 0);
+    const mixed = parseMcpTags({ "subject/math": 0.1, "topic/calculus": 1 }, mcpMaster).nested;
+    assert.ok(explicitTagMatchScore(mixed, { topic: { calculus: 99 } }) >
+        explicitTagMatchScore(mixed, { subject: { math: 99 } }));
+    assert.equal(explicitTagMatchScore(parseMcpTags({ "subject/math": 0 }, mcpMaster).nested, { subject: { math: 99 } }), 0);
+});
+
+test("MCP page identity binds weights and keywords, but not object order or zero weights", () => {
+    const a = parseMcpTags({ "subject/math": 0.1, "topic/calculus": 1 }, mcpMaster).active;
+    const b = parseMcpTags({ "topic/calculus": 1, "subject/english": 0, "subject/math": 0.1 }, mcpMaster).active;
+    assert.deepEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("test", b));
+    assert.equal(mcpSearchIdentity("test", {}), "test");
+    assert.notDeepEqual(mcpSearchIdentity("test", a), mcpSearchIdentity(JSON.stringify(mcpSearchIdentity("test", a)), {}));
+    assert.notDeepEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("test", { ...b, "subject/math": 0.2 }));
+    assert.notDeepEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("other", a));
+});
+
+test("MCP tags rank matching rooms without keyword input", () => {
+    const tags = parseMcpTags({ "subject/math": 0.2, "subject/english": 0.8 }, mcpMaster).nested;
+    const rooms = [
+        { id: "math", scores: { subject: { math: 99, english: 0 } } },
+        { id: "english", scores: { subject: { math: 0, english: 99 } } },
+        { id: "unrelated", scores: { subject: { math: 0, english: 0 } } },
+    ];
+    const matches = rooms.map(room => ({ id: room.id, semantic: explicitTagMatchScore(tags, room.scores), keyword: 0 }))
+        .filter(room => room.semantic > 0);
+    assert.deepEqual(rankRoomMatches(matches), ["english", "math"]);
+});
+
+test("MCP tag segments cannot collide through slash or percent characters", () => {
+    const master = [
+        { category: "a/b", tags: ["c"], question_template: "Is it {{tag}}?", weight: 1 },
+        { category: "a", tags: ["b/c", "b%2Fc"], question_template: "Is it {{tag}}?", weight: 1 },
+    ];
+    assert.deepEqual(Object.keys(mcpTagProperties(master)), ["a%2Fb/c", "a/b%2Fc", "a/b%252Fc"]);
+    assert.deepEqual(parseMcpTags({ "a%2Fb/c": 0.1 }, master).nested, { "a/b": { c: 0.1 }, a: {} });
+    assert.throws(() => parseMcpTags({ "a/b/c": 0.1 }, master));
+});
+
+test("tag similarity ignores inherited categories, tags and weights", () => {
+    const query = { constructor: { name: 99 }, topic: { toString: 99 } };
+    assert.ok(Number.isFinite(matchScore(query, {}, {})));
+    assert.equal(explicitTagMatchScore(query, {}, {}), 0);
+    assert.equal(explicitTagMatchScore(query, { topic: {} }, {}), 0);
+    assert.ok(explicitTagMatchScore(query, { constructor: { name: 99 } }, {}) > 0);
+});
+
+test("MCP rejects duplicate categories after trimming the database master", () => {
+    const master = roomTagMasterSchema.parse([
+        { category: " a", tags: ["x"], question_template: "Is it {{tag}}?", weight: 1 },
+        { category: "a", tags: ["y"], question_template: "Is it {{tag}}?", weight: 1 },
+    ]);
+    assert.throws(() => assertUniqueMcpTagCategories(master), /Duplicate normalized tag category/);
+    assert.throws(() => mcpTagProperties(master), /Duplicate normalized tag category/);
+    assert.throws(() => parseMcpTags({ "a/x": 0.1, "a/y": 1 }, master), /Duplicate normalized tag category/);
+    assert.doesNotThrow(() => assertUniqueMcpTagCategories(mcpMaster));
 });

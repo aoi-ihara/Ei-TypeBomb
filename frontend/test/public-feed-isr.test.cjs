@@ -285,7 +285,8 @@ test("public feed auth transitions preserve navbar, header and CTA dimensions", 
     assert.match(header, /<span className="(?=[^"]*\bmin-w-0\b)(?=[^"]*\btruncate\b)(?=[^"]*\bfont-extrabold\b)[^"]*"/);
     assert.doesNotMatch(header, /min-h-\[|absolute right-4/);
     assert.match(source, /disabled=\{viewerLoading \|\| viewerError\}/);
-    // Disabled controls must not receive pointer input; loading controls retain full opacity.
+    // Disabled controls cannot be clicked; loading retains full opacity for its indicator.
+    assert.match(button, /disabled=\{disabled\}/);
     assert.match(button, /disabled && "pointer-events-none"/);
     assert.match(button, /disabled && !loading && "opacity-50"/);
 });
