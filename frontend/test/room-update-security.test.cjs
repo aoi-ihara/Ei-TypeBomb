@@ -34,6 +34,7 @@ const listView = load("lib/room/list-view.ts", {});
 
 function editor({ user = "owner", owner = "owner", version = 3, busy = false,
     race = false, lookupError = false, profile = { username: "owner.profile" },
+    visibility = "private", hasPassword = false,
     collections = { publicRooms: [], myRooms: [], savedRoomIds: [], savedRooms: [] },
     searchResult = { ids: [] } } = {}) {
     const calls = [], writes = [], telemetry = [], searches = [];
@@ -43,7 +44,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
         async rpc(name, args) {
             if (name === "room_has_password") {
                 assert.equal(args.p_room_id, "room");
-                return { data: false };
+                return { data: hasPassword };
             }
             assert.equal(name, "write_room");
             assert.equal(args.p_user_id, "owner");
@@ -54,6 +55,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
             return { data: race ? null : {
                 id: "room", edit_version: 4, link: args.p_patch.link ?? "custom-room",
                 disabled_formats: args.p_patch.disabled_formats ?? ["typing"],
+                has_password: "password" in args.p_patch ? typeof args.p_patch.password === "string" : hasPassword,
             } };
         },
         from(table) {
@@ -76,7 +78,7 @@ function editor({ user = "owner", owner = "owner", version = 3, busy = false,
                     return { data: race ? null : { id: "room", edit_version: 4 } };
                 }
                 return { data: (filters.id === "room" || filters.link === "custom-room") && filters.user_id === owner
-                    ? { id: "room", link: "custom-room", items: [], edit_version: version, disabled_formats: ["typing"] } : null,
+                    ? { id: "room", link: "custom-room", items: [], edit_version: version, visibility, disabled_formats: ["typing"] } : null,
                     error: lookupError ? Error("database unavailable") : null };
             },
         };
@@ -241,6 +243,108 @@ test("busy admission never clears or writes a password", async () => {
     const h = editor({ busy: true });
     assert.equal((await h.update({ id: "room", password: "password123" }, 3)).status, "error");
     assert.equal(h.writes.length, 0);
+});
+
+
+test("MCP create_set accepts optional private passwords and returns only password status", async () => {
+    for (const [args, expected] of [
+        [{ visibility: "private" }, undefined],
+        [{ visibility: "private", password: null }, null],
+        [{ visibility: "private", password: "password123" }, "argon2-hash"],
+        [{ visibility: "public", password: "x" }, null],
+        [{ visibility: "unlisted", password: "password123" }, null],
+    ]) {
+        const h = editor();
+        const response = await h.mcp(args, "create_set");
+        assert.equal(response.result.isError, undefined);
+        assert.equal(h.writes[0].password, expected);
+        assert.equal(h.calls.includes("hash"), expected === "argon2-hash");
+        const set = response.result.structuredContent.set;
+        assert.equal(set.has_password, expected === "argon2-hash");
+        assert.ok(!("password" in set));
+    }
+});
+
+test("MCP update_set preserves, clears or sets a private password and clears on visibility change", async () => {
+    for (const [args, expected, previousVisibility] of [
+        [{ visibility: "private" }, undefined, "private"],
+        [{ password: null }, null, "private"],
+        [{ password: "password123" }, "argon2-hash", "private"],
+        [{ visibility: "private", password: null }, null, "public"],
+        [{ visibility: "public" }, null, "private"],
+        [{ visibility: "unlisted", password: "x" }, null, "private"],
+        [{ password: "password123" }, null, "public"],
+    ]) {
+        const h = editor({ visibility: previousVisibility, hasPassword: previousVisibility === "private" });
+        const response = await h.mcp({ set_id: "room", ...args });
+        assert.equal(response.result.isError, undefined);
+        if (expected === undefined) assert.ok(!("password" in h.writes[0]));
+        else assert.equal(h.writes[0].password, expected);
+        assert.equal(h.calls.includes("hash"), expected === "argon2-hash");
+        assert.equal(response.result.structuredContent.set.has_password, expected === undefined || expected === "argon2-hash");
+        if (previousVisibility === "public" && args.visibility === "private")
+            assert.ok(h.calls.some(call => call.startsWith("block-room:room,")));
+    }
+    for (const name of ["create_set", "update_set"]) {
+        for (const password of ["", "short", "x".repeat(65), 123]) {
+            const h = editor();
+            const response = await h.mcp({ set_id: "room", visibility: "private", password }, name);
+            assert.equal(response.result.isError, true);
+            assert.equal(h.writes.length, 0);
+            assert.ok(!h.calls.includes("hash"));
+        }
+    }
+});
+
+test("MCP password schema is nullable and stale managed descriptions cannot override the contract", async () => {
+    const response = await editor().listTools();
+    const tools = response.result.tools;
+    for (const name of ["create_set", "update_set"]) {
+        const schema = tools.find(tool => tool.name === name).inputSchema;
+        assert.deepEqual(Array.from(schema.properties.password.type), ["string", "null"]);
+        assert.equal(schema.properties.password.minLength, 8);
+        assert.equal(schema.properties.password.maxLength, 64);
+        assert.ok(!schema.required?.includes("password"));
+    }
+    const { getMcpPresentation } = load("lib/mcp/descriptions.ts", {
+        "server-only": {},
+        "@/lib/posthog-prompt-options": { promptVersionOptions: {} },
+        "@posthog/ai": { Prompts: class {
+            async get() {
+                return { prompt: JSON.stringify({
+                    tools: {
+                        create_room: { description: "Stale mandatory password", properties: { password: "Required", title: "Managed title" } },
+                        update_set: { description: "Stale mandatory password", properties: { password: "Required" } },
+                    },
+                    roomProperties: { visibility: "Private requires a password" },
+                }) };
+            }
+        } },
+        "posthog-node": { PostHog: class {} },
+    }, { process: { env: { NEXT_PUBLIC_POSTHOG_KEY: "test", POSTHOG_PERSONAL_API_KEY: "test" } } });
+    const presentation = await getMcpPresentation(tools, "fallback");
+    for (const name of ["create_set", "update_set"]) {
+        const original = tools.find(tool => tool.name === name);
+        const rendered = presentation.tools.find(tool => tool.name === name);
+        assert.equal(rendered.description, original.description);
+        for (const key of ["visibility", "password"])
+            assert.equal(rendered.inputSchema.properties[key].description, original.inputSchema.properties[key].description);
+    }
+    assert.equal(presentation.tools.find(tool => tool.name === "create_set").inputSchema.properties.title.description, "Managed title");
+});
+
+test("MCP private set reads require ownership, not a password", async () => {
+    for (const hasPassword of [false, true]) {
+        const h = editor({ hasPassword });
+        const response = await h.mcp({ set_identifier: "custom-room" }, "get_set");
+        assert.equal(response.result.isError, undefined);
+        assert.equal(response.result.structuredContent.set.has_password, hasPassword);
+        assert.ok(!("password" in response.result.structuredContent.set));
+        const other = editor({ owner: "another", hasPassword });
+        assert.equal((await other.mcp({ set_identifier: "custom-room" }, "get_set")).result.isError, true);
+        assert.equal((await other.mcp({ set_id: "room", password: null })).result.isError, true);
+        assert.equal(other.writes.length, 0);
+    }
 });
 
 test("MCP checks authentication before returning method restrictions", async () => {

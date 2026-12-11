@@ -165,17 +165,26 @@ export async function getMcpPresentation<T extends McpTool>(
         tools: baseTools.map((tool) => {
             const legacyName = tool.name.replace(/_sets?$/, (suffix) => suffix.replace("set", "room"));
             const remote = managed.tools?.[tool.name] ?? managed.tools?.[legacyName];
+            // Password/visibility semantics are part of the write contract, not
+            // editable copy. Older managed prompts may still say private requires a password.
+            const isSetWrite = tool.name === "create_set" || tool.name === "update_set";
+            const properties = overlayProperties(
+                tool.inputSchema.properties,
+                remote?.properties,
+                managed.roomProperties ?? {},
+                managed.itemProperties ?? {},
+            );
+            if (isSetWrite && properties) {
+                for (const key of ["visibility", "password"]) {
+                    properties[key] = tool.inputSchema.properties?.[key];
+                }
+            }
             return {
                 ...tool,
-                description: remote?.description ?? tool.description,
+                description: isSetWrite ? tool.description : remote?.description ?? tool.description,
                 inputSchema: {
                     ...tool.inputSchema,
-                    properties: overlayProperties(
-                        tool.inputSchema.properties,
-                        remote?.properties,
-                        managed.roomProperties ?? {},
-                        managed.itemProperties ?? {},
-                    ),
+                    properties,
                 },
             } as T;
         }),

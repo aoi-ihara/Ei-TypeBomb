@@ -206,7 +206,7 @@ const roomProperties = {
     visibility: {
         type: "string",
         enum: ["public", "unlisted", "private"],
-        description: "公開範囲",
+        description: "公開範囲。privateはパスワードなしでも設定可能。publicとunlistedではパスワードを削除します。",
     },
     max_players: { type: "integer", minimum: 2, maximum: 16 },
     bomb_count: { type: "integer", minimum: 1, maximum: 4 },
@@ -217,7 +217,12 @@ const roomProperties = {
         description: "無効にする学習形式。カードは常に有効。空配列ですべて有効。",
     },
     game_duration: { type: "integer", minimum: 1, maximum: 2147473 },
-    password: { type: "string", minLength: 8, maxLength: 64 },
+    password: {
+        type: ["string", "null"],
+        minLength: 8,
+        maxLength: 64,
+        description: "非公開セットの任意のパスワード（8〜64文字）。省略またはnullでパスワードなし。公開・限定公開では使用しません。",
+    },
     link: {
         type: "string",
         minLength: MIN_LINK_LENGTH,
@@ -273,7 +278,7 @@ const tools = [
     {
         name: "create_set",
         description:
-            "認証中のユーザーのEi-TypeBombセットを作成します。作成後はEi-TypeBombで通常どおり利用できます。",
+            "認証中のユーザーのEi-TypeBombセットを作成します。非公開はパスワードなし（所有者のみ）またはパスワード付きにできます。作成後はEi-TypeBombで通常どおり利用できます。",
         inputSchema: {
             type: "object",
             properties: roomProperties,
@@ -299,13 +304,17 @@ const tools = [
     {
         name: "update_set",
         description:
-            "認証中のユーザーが所有するセットの設定を更新します。指定した項目だけを変更します。",
+            "認証中のユーザーが所有するセットの設定を更新します。指定した項目だけを変更します。非公開はパスワードなしでも設定可能です。",
         inputSchema: {
             type: "object",
             properties: {
                 set_id: { type: "string", description: "変更するセットのID" },
                 expected_edit_version: { type: "integer", minimum: 0 },
                 ...roomProperties,
+                password: {
+                    ...roomProperties.password,
+                    description: "非公開セットのパスワード。省略で維持、nullで削除、8〜64文字の文字列で設定・変更。公開・限定公開への変更時は自動的に削除します。",
+                },
             },
             required: ["set_id"],
             additionalProperties: false,
@@ -419,9 +428,6 @@ function validateRoomPatch(input: JsonRecord): {
         }
         patch.visibility = input.visibility;
         patch.is_public = input.visibility === "public";
-        if (input.visibility === "public" || input.visibility === "unlisted") {
-            patch.password = null;
-        }
     }
 
     if (input.items !== undefined) {
@@ -432,21 +438,20 @@ function validateRoomPatch(input: JsonRecord): {
         patch.items = input.items;
     }
 
-    if (input.password !== undefined) {
-        if (input.password !== null && typeof input.password !== "string") {
-            return { patch, error: "パスワードが不正です。" };
-        }
-        if (typeof input.password === "string" && input.password.length > 0) {
+    // Match the web editor: an explicit non-private visibility always clears
+    // the password. Otherwise omission preserves it and only null removes it.
+    if (input.visibility === "public" || input.visibility === "unlisted") {
+        patch.password = null;
+    } else if (input.password !== undefined) {
+        if (input.password === null) {
+            patch.password = null;
+        } else if (typeof input.password === "string") {
             const error = validatePassword(input.password);
             if (error) return { patch, error };
             patch.password = input.password;
         } else {
-            patch.password = null;
+            return { patch, error: "パスワードが不正です。" };
         }
-    }
-
-    if (input.visibility === "public" || input.visibility === "unlisted") {
-        patch.password = null;
     }
 
     return { patch, error: null };
@@ -748,7 +753,10 @@ async function callTool(
         if (prepared.status === "conflict") return toolError(conflict, "EDIT_CONFLICT");
         if (prepared.status === "error")
             return toolError("セットを取得できませんでした。", "DATABASE_ERROR", true);
-        if (typeof patch.password === "string") {
+        const effectiveVisibility = patch.visibility ?? prepared.previousVisibility;
+        if (typeof patch.password === "string" && (effectiveVisibility === "public" || effectiveVisibility === "unlisted")) {
+            patch.password = null;
+        } else if (typeof patch.password === "string") {
             const hashed = await hashPassword(patch.password, userId);
             if (hashed === null)
                 return toolError(
