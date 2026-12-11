@@ -40,6 +40,8 @@ const ansi: Record<Tone, string> = {
 };
 type Part = { text: string; tone?: Tone };
 const part = (text: string, tone?: Tone): Part => ({ text, tone });
+const spaceDots = (dots: Part[]): Part[] =>
+    dots.flatMap((dot, index) => index ? [part(" "), dot] : [dot]);
 // User-controlled strings cannot inject terminal commands or bidi overrides.
 // Non-ASCII text uses a conservative two-column budget to avoid wrapping.
 const safe = (value: string) => value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ");
@@ -107,7 +109,7 @@ export function renderDashboard(input: DashboardInput): string {
         }
         for (let start = 0; start < dots.length; start += perRow) {
             const row = dots.slice(start, start + perRow);
-            line(...row.flatMap((dot, i) => i ? [part(" "), dot] : [dot]));
+            line(...spaceDots(row));
         }
         if (s.connections > dots.length) line(part("+" + (s.connections - dots.length) + " more connections", "muted"));
         if (!dots.length) line(part("No client connections", "muted"));
@@ -163,9 +165,12 @@ export function renderDashboard(input: DashboardInput): string {
         const issue = (input.roomIssues.get(room.id) ?? 0) > input.now;
         const id = room.id.length > 14 ? room.id.slice(0, 8) + "…" + room.id.slice(-4) : room.id;
         const count = room.players.length;
-        line(part(issue ? "! " : "  ", issue ? "bad" : "muted"), part(id + "  "),
+        const tone = room.isStart ? "good" : "normal";
+        const dots = Array.from({ length: Math.min(count, 16) }, () => part("●", tone));
+        line(part("● ", tone), part(id + "  "),
+            ...(issue ? [part("! ", "bad")] : []),
             part(room.isStart ? "Playing " : "Waiting ", room.isStart ? "good" : "muted"),
-            part(String(count) + "  "), part("●".repeat(Math.min(count, 16)), room.isStart ? "good" : "normal"));
+            part(String(count) + "  "), ...spaceDots(dots));
     }
     if (input.rooms.length > 8) line(part("+" + (input.rooms.length - 8) + " more sets", "muted"));
 
