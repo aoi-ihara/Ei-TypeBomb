@@ -903,19 +903,19 @@ export async function POST(request: NextRequest) {
         // The current database master is authoritative; managed descriptions
         // must not reintroduce obsolete AI-search instructions.
         const master = await loadMcpTagMaster().catch(() => null);
-        if (!master) return jsonRpcError(id, -32603, "Tag master unavailable");
         const presentation = await getMcpPresentation(tools, fallbackInstructions);
         const listProperties = tools[0].inputSchema.properties;
         const presentedTools = presentation.tools.map(tool => tool.name === "list_sets" ? {
             ...tool,
-            description: tool.description + " 公開セットの意味検索はtagsの重みで指定し、queryはキーワード検索のみです。",
+            description: tools[0].description + " 公開セットの意味検索はtagsの重みで指定し、queryはキーワード検索のみです。",
             inputSchema: {
                 ...tool.inputSchema,
                 properties: {
                     ...tool.inputSchema.properties,
                     query: listProperties.query,
                     search_token: listProperties.search_token,
-                    tags: { ...listProperties.tags, properties: mcpTagProperties(master) },
+                    tags: { ...listProperties.tags, properties: master ? mcpTagProperties(master) : {},
+                        ...(!master ? { description: "タグ一覧を取得できません。タグ検索を使うにはtools/listを再取得してください。" } : {}) },
                 },
             },
         } : tool);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mcpTagProperties, parseMcpTags, mcpSearchIdentity } from "../lib/room/mcp-tag-search";
 import { createKeywordScorer, createSearchRequest, rankRoomMatches, matchScore, parseRoomTagScores, explicitTagMatchScore } from "../lib/room/search";
 import { createExamSearchScorer, createRoomKeywordScorer, rankKeywordRooms } from "../lib/room/exam-search";
 import { splitSearchKeywords } from "../lib/room/keyword-search";
@@ -145,8 +146,6 @@ test("exam search includes matching link and id without overriding exam prioriti
     ]).map(room => room.id), ["exam", "slug"]);
 });
 
-import { mcpTagProperties, parseMcpTags, mcpSearchIdentity } from "../lib/room/mcp-tag-search";
-
 const mcpMaster = [
     { category: "subject", tags: ["math", "english"], question_template: "Is it {{tag}}?", weight: 1 },
     { category: "topic", tags: ["calculus"], question_template: "Is it {{tag}}?", weight: 1 },
@@ -179,4 +178,16 @@ test("MCP page identity binds weights and keywords, but not object order or zero
     assert.equal(mcpSearchIdentity("test", a), mcpSearchIdentity("test", b));
     assert.notEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("test", { ...b, "subject/math": 0.2 }));
     assert.notEqual(mcpSearchIdentity("test", a), mcpSearchIdentity("other", a));
+});
+
+test("MCP tags rank matching rooms without keyword input", () => {
+    const tags = parseMcpTags({ "subject/math": 0.2, "subject/english": 0.8 }, mcpMaster).nested;
+    const rooms = [
+        { id: "math", scores: { subject: { math: 99, english: 0 } } },
+        { id: "english", scores: { subject: { math: 0, english: 99 } } },
+        { id: "unrelated", scores: { subject: { math: 0, english: 0 } } },
+    ];
+    const matches = rooms.map(room => ({ id: room.id, semantic: explicitTagMatchScore(tags, room.scores), keyword: 0 }))
+        .filter(room => room.semantic > 0);
+    assert.deepEqual(rankRoomMatches(matches), ["english", "math"]);
 });
