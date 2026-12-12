@@ -11,6 +11,7 @@ test("Dialog without an origin keeps its regular presentation and dismissal", as
     await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe("hidden");
     await page.keyboard.press("Shift+Enter");
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "通常のダイアログ", includeHidden: true }).locator("..")).toHaveAttribute("aria-hidden", "true");
     await expect.poll(() => page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
     await trigger.click();
     await dialog.getByRole("button", { name: "通常を閉じる" }).click();
@@ -20,7 +21,9 @@ test("Dialog without an origin keeps its regular presentation and dismissal", as
 test("Dialog with an origin preserves Morph focus, Escape and action layout", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("http://127.0.0.1:3102/dialog-fixture");
-    const trigger = page.getByRole("button", { name: "Morphを開く" });
+    const trigger = page.getByRole("main").getByRole("button", { name: "Morphを開く" });
+    const allTriggers = page.getByRole("button", { name: "Morphを開く" });
+    await expect(allTriggers).toHaveCount(1);
     const dialog = page.getByRole("dialog", { name: "Morphダイアログ" });
     await trigger.click();
     await expect(dialog).toBeVisible();
@@ -32,5 +35,6 @@ test("Dialog with an origin preserves Morph focus, Escape and action layout", as
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
+    await expect(allTriggers).toHaveCount(1);
     await expect.poll(() => page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
 });

@@ -267,6 +267,7 @@ export default function Dialog({
             <div
                 className={`fixed inset-0 z-4 ${open ? "bg-(--color-background-secondary)/50" : "opacity-0 pointer-events-none"} transition-all duration-750 ease-etb`}
                 inert={!open}
+                aria-hidden={!open}
             >
                 <div
                     className={`flex items-center h-full justify-center ${!open && "scale-110 blur-md"} transition-all duration-(--duration-etb) ease-etb`}
@@ -328,6 +329,7 @@ export default function Dialog({
                         />
                         <div
                             ref={dockRef}
+                            aria-hidden={!open}
                             className="absolute flex h-0 w-0 items-center justify-center motion-reduce:transition-none!"
                         >
                             <Morph
