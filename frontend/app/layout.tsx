@@ -107,12 +107,7 @@ export default function RootLayout({
                         <RouteEventTracker />
                         <main className="flex flex-col h-dvh w-full items-center">
                             <SiteFrame>{children}</SiteFrame>
-                            <div
-                                data-navigation-footer
-                                className="text-xs w-full flex fixed opacity-50 justify-center md:justify-start bottom-3"
-                            >
-                                <Footer />
-                            </div>
+                            <Footer />
                         </main>
 
                         <Cursor />
