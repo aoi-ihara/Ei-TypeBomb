@@ -159,7 +159,7 @@ async function finish(page: Page, path: string, mode: "slide" | "morph", target?
     await page.waitForFunction(({ path, mode, target }) =>
         (window as unknown as TransitionWindow).roomTransitions.some(entry =>
             entry.pathname === path && entry.mode === mode && (!target || entry.target === target)),
-    { path, mode, target });
+    { path, mode, target }, { timeout: 5_000 });
     await expect(overlay(page)).toHaveCount(0);
     await page.evaluate(() => {
         (window as unknown as TransitionWindow).roomTransitions.length = 0;
@@ -215,6 +215,10 @@ for (const [name, viewport] of [
         test.use({ viewport, isMobile: name === "mobile", hasTouch: name === "mobile" });
 
         test("morphs from a searched list, centers before the reverse morph and survives back/forward", async ({ page }) => {
+            // Four navigations, including two extended animation sampling windows,
+            // can exhaust the default total budget on a loaded CI runner.
+            // Individual URL and overlay assertions retain their existing deadlines.
+            test.setTimeout(60_000);
             await openList(page, { path: "/mine" });
             const search = page.getByRole("textbox", { name: "セットを検索" });
             await search.fill("Match");
