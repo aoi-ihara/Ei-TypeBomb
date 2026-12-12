@@ -7,10 +7,13 @@ const STABILITY_REFERENCE_DAYS = 180;
 export function getGraphStability(memory: ItemMemoryState | undefined, mode: AnswerModeResult): number {
     if (mode === "selection") {
         const { anchor, stability } = recognitionMemory(memory?.answerModeStats?.recognition);
-        return anchor !== null && Number.isFinite(stability) ? stability : 0;
+        return anchor !== null && Number.isFinite(Date.parse(anchor)) &&
+            (memory?.answerModeStats?.recognition.attempts ?? 0) > 0 &&
+            Number.isFinite(stability) ? stability : 0;
     }
     const stability = memory?.stability;
-    return memory?.lastReviewedAt && typeof stability === "number" && Number.isFinite(stability)
+    return memory?.lastReviewedAt && Number.isFinite(Date.parse(memory.lastReviewedAt)) &&
+        memory.reviewCount > 0 && typeof stability === "number" && Number.isFinite(stability)
         ? Math.max(0, stability)
         : 0;
 }
