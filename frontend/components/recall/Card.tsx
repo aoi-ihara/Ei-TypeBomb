@@ -160,8 +160,6 @@ export default function Card({
                 data-question-slide-width
                 className="flex w-full max-w-md flex-col items-center gap-4"
             >
-                {/* Constant mask width and answer viewport avoid revealing
-                    answer length or moving the prompt when it is uncovered. */}
                 <div className="card-answer relative grid w-full place-items-center">
                     <div
                         aria-live="polite"
@@ -181,10 +179,10 @@ export default function Card({
                             hidden ? (disabled ? "2" : "0") : undefined
                         }
                         onClick={() => reveal(false)}
-                        className={`card-mask col-start-1 row-start-1 h-12 w-56 max-w-full rounded-lg bg-(--color-background-secondary) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-600 ${hidden ? "cursor-pointer opacity-100" : "pointer-events-none opacity-0"}`}
+                        className={`card-mask col-start-1 row-start-1 h-12 w-full max-w-full rounded-lg bg-(--color-background-secondary) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-600 ${hidden ? "cursor-pointer opacity-100" : "pointer-events-none opacity-0"}`}
                         style={{
                             backgroundImage:
-                                "repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--color-foreground) 13%, transparent) 5px 7px)",
+                                "repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--color-foreground) 13%, transparent) 4px 8px)",
                         }}
                     />
                 </div>
