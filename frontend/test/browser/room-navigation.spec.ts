@@ -232,6 +232,11 @@ for (const [name, viewport] of [
             expect(overlapping.length).toBeGreaterThan(0);
             expect(overlapping).not.toContain(false);
             await expect(page.locator("[data-navigation-morphing]")).toHaveCount(0);
+            // The destination was revealed by the morph, so removing its
+            // overlay must not trigger a second entrance animation.
+            await expect(card(page, 45)).toHaveAttribute("data-navigation-appear-consumed", "");
+            await expect(card(page, 45)).toHaveCSS("animation-name", "none");
+            await expect(card(page, 45)).toHaveCSS("opacity", "1");
 
             await page.evaluate(() => history.forward());
             await finish(page, roomPath(45), "morph");

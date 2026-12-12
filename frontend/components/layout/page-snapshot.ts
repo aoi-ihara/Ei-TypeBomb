@@ -97,7 +97,24 @@ export function createPageOverlay(kind: "slide" | "morph") {
     return overlay;
 }
 
+// Retain the suppression on elements already revealed by navigation. New
+// elements mounted after the handoff are still free to animate.
+function consumeSuppressedAppear(overlay: HTMLElement) {
+    const viewport = overlay.parentElement;
+    if (!viewport?.matches("[data-navigation-viewport]")) return;
+    for (const element of viewport.querySelectorAll<HTMLElement>(".animate-appear")) {
+        if (!element.closest("[data-room-navigation-overlay]"))
+            element.dataset.navigationAppearConsumed = "";
+    }
+}
+
+export function removePageOverlay(overlay: HTMLElement) {
+    consumeSuppressedAppear(overlay);
+    overlay.remove();
+}
+
 export function mountPageOverlay(overlay: HTMLElement, viewport: HTMLElement) {
+    if (overlay.parentElement !== viewport) consumeSuppressedAppear(overlay);
     const screen = screenRect();
     const rect = rectOf(viewport);
     // Keep the snapshot coordinates fixed while clipping to the live column.

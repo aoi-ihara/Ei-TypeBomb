@@ -13,6 +13,7 @@ import {
     createPageOverlay,
     inertCopy,
     mountPageOverlay,
+    removePageOverlay,
     place,
     rectOf,
     screenRect,
@@ -109,7 +110,7 @@ export function capturePageMorph(
         clock?.cancel();
         stopMotion?.();
         restore?.();
-        overlay.remove();
+        removePageOverlay(overlay);
         untrack?.();
     };
 
