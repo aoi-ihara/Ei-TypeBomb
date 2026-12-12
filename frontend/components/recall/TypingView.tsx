@@ -5,6 +5,7 @@ import {
 import {
     useCallback,
     useEffect,
+    useId,
     useRef,
     useState,
     type ReactNode,
@@ -694,6 +695,7 @@ function TypingAttempt({
     const confirmedKana = remoteKanaProgress?.committed ?? input.join("");
     const composingKana = remoteKanaProgress?.composing ?? kanaComposing;
 
+    const promptId = useId();
     const selectKanaIndex = (index: number) => {
         if (completedRef.current || isReadonly || index < 0 || index >= english.length) return;
         if (index !== currentSelection) {
@@ -713,6 +715,7 @@ function TypingAttempt({
         <div className="flex flex-col gap-4">
             <div className="flex flex-col items-center">
                 <div
+                    id={promptId}
                     data-question-slide-width
                     className="font-bold font-serif text-xl text-center w-fit border border-(--color-border) px-2 rounded-lg py-1"
                     data-cursor="text"
@@ -822,6 +825,10 @@ function TypingAttempt({
                                 return (
                                     <button
                                         key={index}
+                                        type="button"
+                                        tabIndex={-1}
+                                        aria-disabled={isReadonly || undefined}
+                                        aria-label={`${index + 1}文字目、空白`}
                                         className={`relative cursor-text z-20 font-bold font-serif w-4 h-16 active:scale-95 rounded-sm text-2xl transition-all p-1 duration-150 ease-etb ${isSelected ? "bg-(--color-border)" : ""}`}
                                         onClick={(e) => {
                                             e.stopPropagation();
@@ -836,6 +843,14 @@ function TypingAttempt({
                             return (
                                 <button
                                     key={index}
+                                    type="button"
+                                    tabIndex={-1}
+                                    aria-disabled={isReadonly || undefined}
+                                    aria-label={[
+                                        `${index + 1}文字目`,
+                                        displayChars?.[index] || "未入力",
+                                        index < hintLength && `ヒント ${char}`,
+                                    ].filter(Boolean).join("、")}
                                     className={`relative cursor-text z-20 font-bold font-serif w-8 h-16 rounded-sm text-3xl transition-all p-1 duration-150 ease-etb ${isSelected ? "bg-(--color-border)" : ""} ${currentInput == null ? "active:scale-95" : ""}`}
                                     data-cursor="button"
                                     data-cursor-shape={
@@ -885,9 +900,8 @@ function TypingAttempt({
                                 }, 300);
                             }}
                             className="absolute inset-0 w-full h-full opacity-[0.01] z-10"
-                            aria-label={
-                                isKanaAnswer ? "日本語の回答" : "英語の回答"
-                            }
+                            aria-label="回答を入力"
+                            aria-describedby={promptId}
                             autoComplete="off"
                             autoCapitalize="off"
                             autoCorrect="off"
