@@ -105,7 +105,7 @@ jobs:
                   key: next-routing-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/app/**', 'frontend/components/**', 'frontend/docs/**', 'frontend/lib/**', 'frontend/pages/**', 'frontend/public/**', 'frontend/type/**', 'frontend/test/**', '!frontend/test/browser/room-app/.next/**', 'frontend/*.ts', 'frontend/*.mjs', 'frontend/*.json', 'backend/shared/**', '!backend/shared/node_modules/**') }}
                   restore-keys: |
                       next-routing-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-
-            - run: bash scripts/ci-timed.sh "Install Chromium" npx playwright install --with-deps chromium
+            - run: bash scripts/ci-timed.sh "Install Chromium" bash scripts/ci-retry.sh npx playwright install --with-deps chromium
             - run: bash scripts/ci-timed.sh "Production profile routing" npm run test:profile-routing
               env:
                   ETB_PROFILE_ROUTING_PRODUCTION: "1"
@@ -149,7 +149,7 @@ jobs:
                   key: next-browser-v2-${{ matrix.browser }}-shard-${{ matrix.shard }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/app/**', 'frontend/components/**', 'frontend/docs/**', 'frontend/lib/**', 'frontend/pages/**', 'frontend/public/**', 'frontend/type/**', 'frontend/test/**', '!frontend/test/browser/room-app/.next/**', 'frontend/*.ts', 'frontend/*.mjs', 'frontend/*.json', 'backend/shared/**', '!backend/shared/node_modules/**') }}
                   restore-keys: |
                       next-browser-v2-${{ matrix.browser }}-shard-${{ matrix.shard }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-
-            - run: bash scripts/ci-timed.sh "Install browser" npx playwright install --with-deps ${{ matrix.browser }}
+            - run: bash scripts/ci-timed.sh "Install browser" bash scripts/ci-retry.sh npx playwright install --with-deps ${{ matrix.browser }}
             - run: bash scripts/ci-timed.sh "Browser tests" npm run test:selection-browser -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/2 --workers=2
             - name: Upload failure diagnostics
               if: failure()
