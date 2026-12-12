@@ -51,7 +51,7 @@ type ButtonProps = Pick<
 };
 
 const baseStyles =
-    "font-bold transition-transform duration-(--duration-etb) ease-etb cursor-pointer";
+    "font-bold flex items-center transition-transform duration-(--duration-etb) ease-etb cursor-pointer";
 
 const variantStyles = (
     variant: ButtonVariant,
@@ -59,12 +59,12 @@ const variantStyles = (
     disabled: boolean,
 ) => {
     return variant === "text"
-        ? `w-full flex rounded-md active:scale-95`
+        ? `w-full rounded-md active:scale-95`
         : variant === "default" || loading
-          ? `w-full bg-(--color-background-secondary) text-(--color-foreground) flex justify-center transform ${!(loading || disabled) && "active:scale-95"}`
+          ? `w-full bg-(--color-background-secondary) text-(--color-foreground) justify-center transform ${!(loading || disabled) && "active:scale-95"}`
           : variant === "danger"
-            ? `w-full bg-red-500/25 text-red-500 flex justify-center transform ${!(loading || disabled) && "active:scale-95"}`
-            : `w-full bg-cyan-600 text-white flex justify-center transform ${!(loading || disabled) && "active:scale-95"}`;
+            ? `w-full bg-red-500/25 text-red-500 justify-center transform ${!(loading || disabled) && "active:scale-95"}`
+            : `w-full bg-cyan-600 text-white justify-center transform ${!(loading || disabled) && "active:scale-95"}`;
 };
 
 export default function Button({
