@@ -7,12 +7,14 @@ import {
 type Entry = { key: string; value: unknown; legacy?: boolean; rejected?: string };
 
 function readEntry(storage: Storage, key: string): Entry | null {
-    try {
-        const entry = JSON.parse(storage.getItem(key) ?? "null") as Entry | null;
-        return entry?.key === key ? entry : null;
-    } catch {
-        return null;
-    }
+    const raw = storage.getItem(key);
+    // Only a successful lookup of a missing key can represent an ACK.
+    if (raw === null) return null;
+    const entry = JSON.parse(raw) as Entry | null;
+    if (!entry || entry.key !== key || !("value" in entry) ||
+        (entry.rejected !== undefined && typeof entry.rejected !== "string"))
+        throw new Error("Invalid outbox entry");
+    return entry;
 }
 
 function mergePending(
@@ -49,8 +51,12 @@ export async function readMemoryWithPending<T extends {
             if (!key) continue;
             const scope = /^playground-outbox:([^:]+):([^:]+):[^:]+$/.exec(key);
             if (scope?.[2] !== roomId) continue;
-            const entry = readEntry(storage, key);
-            if (entry && !entry.rejected) before.push(entry);
+            try {
+                const entry = readEntry(storage, key);
+                if (entry && !entry.rejected) before.push(entry);
+            } catch {
+                // Skip unreadable entries without discarding other snapshots.
+            }
         }
     } catch {
         // Storage may be unavailable; the normal remote read still works.
@@ -68,7 +74,9 @@ export async function readMemoryWithPending<T extends {
         try {
             if (readEntry(getStorage(), entry.key)?.rejected) continue;
         } catch {
-            // A snapshot captured before storage became unavailable is usable.
+            // An unreadable entry might have been quarantined during the read.
+            // Keep the DB value unless the current entry can be checked.
+            continue;
         }
         const parsed = normalizeMemory(entry.value, result.userId, roomId, entry.legacy);
         if ("memory" in parsed) mergePending(result.memoryByItem, parsed.memory, allowedItems);

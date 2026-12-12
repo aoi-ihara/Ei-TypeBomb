@@ -300,3 +300,34 @@ test("read snapshots never merge rejected, other-user or unrelated-item entries"
     assert.deepEqual(result.memoryByItem, {});
     queue.stop();
 });
+
+
+test("re-entry retains DB state when a rejected entry cannot be rechecked", async () => {
+    for (const failure of ["storage", "getItem", "malformed"] as const) {
+        const f = fixture();
+        const queue = f.open();
+        const now = Date.now();
+        queue.enqueue(snapshot("a", 2, now));
+        const key = [...f.values.keys()].find(key => key.startsWith("playground-outbox:"))!;
+        const originalGetItem = f.localStorage.getItem;
+        let inaccessible = false;
+        f.setResult({ type: "permanent", databaseCode: "23503" });
+        const result = await readMemoryWithPending(roomId, ["a"], () => {
+            if (inaccessible && failure === "storage") throw new Error("storage denied");
+            return f.localStorage;
+        }, async () => {
+            await queue.flush();
+            assert.equal(JSON.parse(f.values.get(key)!).rejected, "23503");
+            if (failure === "getItem") {
+                f.localStorage.getItem = () => { throw new Error("read denied"); };
+            } else if (failure === "malformed") {
+                f.localStorage.setItem(key, "{");
+            }
+            inaccessible = true;
+            return { userId, memoryByItem: { a: snapshot("a", 1, now - 1) }, error: null };
+        });
+        assert.equal(result.memoryByItem.a.reviewCount, 1, failure);
+        f.localStorage.getItem = originalGetItem;
+        queue.stop();
+    }
+});
