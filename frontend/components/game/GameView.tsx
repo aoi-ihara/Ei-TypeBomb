@@ -1,5 +1,7 @@
 "use client";
 
+import type { InputChangeHandler, SelectionAnswerHandler } from "@/lib/recall-types";
+
 import type { StudyAnswer } from "../../../backend/shared/study-formats";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import SlideTransition from "@/components/layout/SlideTransition";
@@ -49,11 +51,7 @@ type Props = {
     preGameContent?: ReactNode;
     masteryProgress?: ReactNode;
     onSuccess: (answer: StudyAnswer) => void;
-    onChangeInput: (
-        input: string,
-        failed?: boolean,
-        feedback?: "timed-hint-reset",
-    ) => void;
+    onChangeInput: InputChangeHandler;
     onPlayAgain: () => void;
     onCreateRoom: () => void;
     onJoin?: () => void;
@@ -74,12 +72,7 @@ type Props = {
     isPaused?: boolean;
     answerMode: OfflineAnswerMode;
     choiceOptions?: string[];
-    onSelectionAnswer?: (
-        correct: boolean,
-        hadMistake: boolean,
-        responseMs: number | null,
-        usedHint?: boolean,
-    ) => void;
+    onSelectionAnswer?: SelectionAnswerHandler;
     onResume?: () => void;
     onStop?: () => void;
 };

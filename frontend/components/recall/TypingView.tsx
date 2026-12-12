@@ -1,3 +1,4 @@
+import type { InputChangeHandler } from "@/lib/recall-types";
 import {
     correctPrefixLength,
     getInitialCueLength,
@@ -80,11 +81,7 @@ function TypingAttempt({
     typingAnswer: string | null;
     answer: string;
     onSuccess: (value: string) => void;
-    onChangeInput: (
-        input: string,
-        failed?: boolean,
-        feedback?: "timed-hint-reset",
-    ) => void;
+    onChangeInput: InputChangeHandler;
     currentInput: string | null;
     bombStatus?: number | null;
     hasDuplicatePrompt?: boolean;

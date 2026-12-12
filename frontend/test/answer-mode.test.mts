@@ -24,9 +24,9 @@ import {
 } from "../lib/playground/memory";
 import {
     createActiveResponseClock,
-    readActiveResponseMs,
+    getActiveResponseMs,
     setResponseClockActive,
-} from "../lib/selection-timing";
+} from "../lib/response-clock";
 import { validateItems } from "../lib/auth/validator";
 import { createScheduler, chooseNextUserItem } from "../lib/playground/scheduler";
 import {
@@ -325,16 +325,16 @@ test("unsupported and long answers can be saved and empty answers cannot", () =>
 
 test("choice clock skips paused and background time while preserving active response time", () => {
     const clock = createActiveResponseClock();
-    assert.equal(readActiveResponseMs(clock, 0), null);
+    assert.equal(getActiveResponseMs(clock, 0), null);
     setResponseClockActive(clock, true, 1_000);
-    assert.equal(readActiveResponseMs(clock, 3_000), 2_000);
+    assert.equal(getActiveResponseMs(clock, 3_000), 2_000);
     setResponseClockActive(clock, false, 3_000);
     // One hour away from the question should not affect recognition latency.
-    assert.equal(readActiveResponseMs(clock, 3_603_000), 2_000);
+    assert.equal(getActiveResponseMs(clock, 3_603_000), 2_000);
     setResponseClockActive(clock, true, 3_603_000);
-    assert.equal(readActiveResponseMs(clock, 3_604_500), 3_500);
+    assert.equal(getActiveResponseMs(clock, 3_604_500), 3_500);
     setResponseClockActive(clock, false, 3_604_500);
-    assert.equal(readActiveResponseMs(clock, 3_604_700), 3_500);
+    assert.equal(getActiveResponseMs(clock, 3_604_700), 3_500);
 });
 
 test("selection speed has a bounded, stronger bias and ignores idle responses", () => {
@@ -556,4 +556,14 @@ test("offline hides disabled or impossible formats and resolves direct requests 
         assert.equal(normalizeAnswerMode("input", options), "card");
         assert.equal(normalizeAnswerMode(undefined, options), "card");
     }
+});
+
+test("response clock preserves elapsed milliseconds across repeated inactive updates", () => {
+    const responseClock = createActiveResponseClock();
+    setResponseClockActive(responseClock, true, 100);
+    setResponseClockActive(responseClock, false, 200);
+    setResponseClockActive(responseClock, false, 500);
+    assert.equal(getActiveResponseMs(responseClock, 900), 100);
+    setResponseClockActive(responseClock, true, 1_000);
+    assert.equal(getActiveResponseMs(responseClock, 1_050), 150);
 });

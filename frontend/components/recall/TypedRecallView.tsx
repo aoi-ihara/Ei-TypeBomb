@@ -1,3 +1,4 @@
+import type { InputChangeHandler } from "@/lib/recall-types";
 import type { ReactNode } from "react";
 import TypingView from "@/components/recall/TypingView";
 import type { TypedRecallItem } from "@/type";
@@ -14,11 +15,7 @@ type Props = {
     bombStatus: number;
     hasDuplicatePrompt?: boolean;
     onSuccess: (value: string) => void;
-    onChangeInput: (
-        input: string,
-        failed?: boolean,
-        feedback?: "timed-hint-reset",
-    ) => void;
+    onChangeInput: InputChangeHandler;
     enableRemoteTypingSync?: boolean;
     remoteHintLength?: number;
     onHintChange?: (length: number) => void;
