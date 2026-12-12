@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,6 +53,9 @@ const rooms = [
 const profileTablePath = "/rest/v1/user_profiles";
 const requestLog = [];
 const production = process.env.ETB_PROFILE_ROUTING_PRODUCTION === "1";
+const compilerCache = production && process.env.CI
+    ? process.env.ETB_PROFILE_ROUTING_CACHE_DIR
+    : undefined;
 let db;
 let next;
 let testWorkspace;
@@ -189,7 +192,14 @@ async function serveDatabase(request, response) {
 
 async function copyTestApp() {
     const frontend = fileURLToPath(new URL("../", import.meta.url));
-    testWorkspace = await mkdtemp(join(tmpdir(), "etb-profile-routes-"));
+    // Keep absolute source paths stable across hosted CI runners for compiler cache reuse.
+    if (compilerCache) {
+        const workspace = join(tmpdir(), "etb-profile-routes-ci");
+        await mkdir(workspace);
+        testWorkspace = workspace;
+    } else {
+        testWorkspace = await mkdtemp(join(tmpdir(), "etb-profile-routes-"));
+    }
     const app = join(testWorkspace, "frontend");
     await mkdir(app);
     const entries = [
@@ -205,7 +215,21 @@ async function copyTestApp() {
             ? cp(join(frontend, "node_modules"), join(app, "node_modules"), { recursive: true, verbatimSymlinks: true })
             : symlink(join(frontend, "node_modules"), join(app, "node_modules"), "dir"),
     ]);
+    if (compilerCache && await directoryExists(compilerCache)) {
+        const target = join(app, ".next/cache/turbopack");
+        await mkdir(target, { recursive: true });
+        await cp(compilerCache, target, { recursive: true });
+    }
     return app;
+}
+
+async function directoryExists(path) {
+    try {
+        return (await stat(path)).isDirectory();
+    } catch (error) {
+        if (error.code === "ENOENT") return false;
+        throw error;
+    }
 }
 
 before(async () => {
@@ -295,6 +319,12 @@ before(async () => {
         next = runNext(["build"]);
         const [code] = await once(next, "close");
         assert.equal(code, 0, nextOutput);
+        // Cache compiler data only, never prerendered pages or runtime fetch data.
+        const source = join(app, ".next/cache/turbopack");
+        if (compilerCache && await directoryExists(source)) {
+            await mkdir(compilerCache, { recursive: true });
+            await cp(source, compilerCache, { recursive: true });
+        }
     }
     next = runNext([
         ...(production ? ["start"] : ["dev", "--webpack"]),
