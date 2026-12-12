@@ -701,8 +701,10 @@ function TypingAttempt({
     const activeValue = input[currentSelection];
     const previousValue = input[currentSelection - 1];
     const activeHint = isKanaAnswer && kanaComposing
-        ? kanaCompositionLayout(english, currentSelection, kanaComposing, hintLength)
-              .hintRoman.slice(kanaComposing.length).join(" ")
+        ? Array.from(
+              kanaCompositionLayout(english, currentSelection, kanaComposing, hintLength)
+                  .hintRoman.slice(kanaComposing.length),
+          ).join(" ")
         : currentSelection < hintLength
           ? english[currentSelection]
           : "";
