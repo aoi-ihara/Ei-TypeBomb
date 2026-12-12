@@ -12,6 +12,7 @@ import RoomPasswordGate from "./RoomPasswordGate";
 import RoomExplanation from "./RoomExplanation";
 import type { RoomRequest } from "@/lib/room/user-route";
 import RoomAuthorLink from "./RoomAuthorLink";
+import RoomWordList from "./RoomWordList";
 import { Suspense } from "react";
 import RelatedRooms from "./RelatedRooms";
 import { getRelatedRooms } from "@/lib/room/related-rooms";
@@ -132,33 +133,10 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                     )}
             </section>
 
-            <section className="order-3 flex w-full flex-col gap-4 rounded-lg bg-(--color-background-secondary) px-4 py-4">
-                {items.length > 0 ? (
-                    items.map((item, index) => (
-                        <div
-                            key={item.id}
-                            className={`grid font-serif grid-cols-2 ${index !== 0 && "border-t border-(--color-border) pt-4"}`}
-                        >
-                            <span
-                                className="w-full line-clamp-1"
-                                data-cursor="text"
-                            >
-                                {item.prompt}
-                            </span>
-                            <span
-                                className="w-full line-clamp-1"
-                                data-cursor="text"
-                            >
-                                {item.answer}
-                            </span>
-                        </div>
-                    ))
-                ) : (
-                    <p className="opacity-50 italic" data-cursor="text">
-                        単語なし
-                    </p>
-                )}
-            </section>
+            <RoomWordList
+                key={result.id}
+                words={items.map(({ id, prompt, answer }) => [id, prompt, answer])}
+            />
             </div>
             <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
                 <div className="order-2 w-full">
