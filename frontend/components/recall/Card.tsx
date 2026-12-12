@@ -47,7 +47,7 @@ export default function Card({
     const questionRef = useRef<HTMLDivElement>(null);
     const nextButtonRef = useRef<HTMLDivElement>(null);
     const moveFocusToNext = useRef(false);
-    const clock = useRef(createActiveResponseClock());
+    const responseClock = useRef(createActiveResponseClock());
     const responseMs = useRef<number | null>(null);
     const disabled = currentInput !== null || isPaused;
     const hidden = phase === "hidden";
@@ -55,7 +55,7 @@ export default function Card({
     useEffect(() => {
         const syncClock = () =>
             setResponseClockActive(
-                clock.current,
+                responseClock.current,
                 !disabled && hidden && document.visibilityState === "visible",
                 performance.now(),
             );
@@ -63,7 +63,7 @@ export default function Card({
         document.addEventListener("visibilitychange", syncClock);
         return () => {
             document.removeEventListener("visibilitychange", syncClock);
-            setResponseClockActive(clock.current, false, performance.now());
+            setResponseClockActive(responseClock.current, false, performance.now());
         };
     }, [disabled, hidden]);
 
@@ -72,8 +72,8 @@ export default function Card({
             if (disabled || completed.current || phaseRef.current !== "hidden")
                 return;
             const now = performance.now();
-            responseMs.current = readActiveResponseMs(clock.current, now);
-            setResponseClockActive(clock.current, false, now);
+            responseMs.current = readActiveResponseMs(responseClock.current, now);
+            setResponseClockActive(responseClock.current, false, now);
             // WebKit can retain focus on the disabled mask after it is hidden.
             // Move focus to the replacement action only if this question owned it.
             moveFocusToNext.current =

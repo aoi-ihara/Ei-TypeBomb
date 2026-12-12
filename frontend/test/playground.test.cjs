@@ -1679,8 +1679,8 @@ test("actual input callbacks retain a wrong character through Backspace correcti
         noop = () => {},
         observations = [];
     const actual = evaluate(code, {
-        english: "apple",
-        surface: "apple",
+        typingAnswer: "apple",
+        answer: "apple",
         imeActive: ref(false),
         completedRef: ref(false),
         answerRevealed: false,
@@ -1859,7 +1859,7 @@ test("existing mistakes clear when hints appear, while new incorrect keys are ig
     // entered mistakes at reveal time.
     assert.match(source, /shouldClearForTimedHint\(/);
     assert.match(source, /currentSelectionRef\.current,\s*kanaComposingRef\.current,/);
-    assert.match(source, /english\.length,\s*cursor,\s*pending,/);
+    assert.match(source, /typingAnswer\.length,\s*cursor,\s*pending,/);
     assert.doesNotMatch(source, /const hasIncorrectInput = isKanaAnswer/);
     assert.match(source, /onChangeInput\("", true\)/);
 
@@ -1878,7 +1878,7 @@ test("actual manual hint callback reveals the full answer and records one answer
     let answerRevealed = false;
     const callback = getInputFunction("requestHint", {
         manualHints: true,
-        english: "receive",
+        typingAnswer: "receive",
         answerRevealed: false,
         isKanaAnswer: false,
         currentSelection: 6,
@@ -1921,7 +1921,7 @@ test("manual full hint clears incompatible pending romaji but keeps valid prefix
         let revealed = false;
         const callback = getInputFunction("requestHint", {
             manualHints: true,
-            english: answer,
+            typingAnswer: answer,
             answerRevealed: false,
             completedRef: { current: false },
             input: cells,
@@ -1961,7 +1961,7 @@ test("correcting an interior letter completes a retained learning answer", () =>
     const callback = getInputFunction("moveToNext", {
         completedRef: ref(false),
         answerRevealed: false,
-        english: "apple",
+        typingAnswer: "apple",
         currentSelection: 2,
         manualHints: true,
         isKanaAnswer: false,

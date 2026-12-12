@@ -54,10 +54,10 @@ export default function TypedRecallView({
 }: Readonly<Props>) {
     return (
         <TypingView
-            hasDuplicateMeaning={hasDuplicatePrompt}
-            japanese={item.prompt}
-            surface={item.answer}
-            english={typingAnswer}
+            hasDuplicatePrompt={hasDuplicatePrompt}
+            prompt={item.prompt}
+            answer={item.answer}
+            typingAnswer={typingAnswer}
             bombStatus={bombStatus}
             onSuccess={onSuccess}
             onChangeInput={onChangeInput}
