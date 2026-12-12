@@ -30,11 +30,9 @@ export default function RoomDetailShell({
             size="xlarge"
             morphTarget={roomId}
         >
-            {mastery && (
-                <div className="order-first col-span-full w-full overflow-hidden rounded-full">
-                    <RoomMasteryBar mastery={mastery} />
-                </div>
-            )}
+            <div className="order-first col-span-full h-1 w-full overflow-hidden rounded-full bg-(--color-background-secondary)">
+                {mastery && <RoomMasteryBar mastery={mastery} />}
+            </div>
             {children}
         </Shell>
     );
