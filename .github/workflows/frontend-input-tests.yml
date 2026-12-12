@@ -1,4 +1,4 @@
-name: Frontend input tests
+name: Frontend CI
 
 on:
     pull_request:
@@ -14,9 +14,16 @@ on:
 permissions:
     contents: read
 
+concurrency:
+    group: frontend-ci-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
 jobs:
-    input:
+    typecheck:
         runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: frontend
         steps:
             - uses: actions/checkout@v4
             - uses: actions/setup-node@v4
@@ -24,29 +31,74 @@ jobs:
                   node-version: "24"
                   cache: npm
                   cache-dependency-path: frontend/package-lock.json
-            - name: Install dependencies
-              run: npm ci
-              working-directory: frontend
-            - name: Test kana and hyphen input
-              run: npm run test:kana
-              working-directory: frontend
-            - name: Install Playwright browsers
-              run: npx playwright install --with-deps chromium webkit
-              working-directory: frontend
-            - name: Profile and room routing
-              run: npm run test:profile-routing
-              working-directory: frontend
+            - run: npm ci
+            - run: npx tsc --noEmit
+
+    unit:
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: frontend
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "24"
+                  cache: npm
+                  cache-dependency-path: frontend/package-lock.json
+            - run: npm ci
+            - run: npm run test:kana
+            - run: npm run test:room-cache
+            - run: npm run test:room-list
+
+    routing:
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: frontend
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "24"
+                  cache: npm
+                  cache-dependency-path: frontend/package-lock.json
+            - run: npm ci
+            - run: npm run test:profile-routing
               env:
                   ETB_PROFILE_ROUTING_PRODUCTION: "1"
-            - name: Test selection keyboard interactions in browsers
-              run: npm run test:selection-browser
-              working-directory: frontend
-            - name: Typecheck
-              run: npx tsc --noEmit
-              working-directory: frontend
-            - name: Room cache regression tests
-              run: npm run test:room-cache
-              working-directory: frontend
-            - name: Room list regression tests
-              run: npm run test:room-list
-              working-directory: frontend
+
+    browser:
+        name: Browser tests (${{ matrix.browser }})
+        strategy:
+            fail-fast: false
+            matrix:
+                browser: [chromium, webkit]
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: frontend
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "24"
+                  cache: npm
+                  cache-dependency-path: frontend/package-lock.json
+            - run: npm ci
+            - uses: actions/cache@v4
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ matrix.browser }}-${{ hashFiles('frontend/package-lock.json') }}
+            - run: npx playwright install --with-deps ${{ matrix.browser }}
+            - run: npm run test:selection-browser -- --project=${{ matrix.browser }}
+
+    input:
+        if: ${{ always() }}
+        needs: [typecheck, unit, routing, browser]
+        runs-on: ubuntu-latest
+        steps:
+            - name: Require all frontend checks to pass
+              env:
+                  RESULTS: ${{ join(needs.*.result, ',') }}
+              run: test "$RESULTS" = "success,success,success,success"
