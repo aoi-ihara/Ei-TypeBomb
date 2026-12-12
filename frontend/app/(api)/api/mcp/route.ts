@@ -296,10 +296,13 @@ const tools = [
     {
         name: "create_set",
         description:
-            "認証中のユーザーのEi-TypeBombセットを作成します。非公開はパスワードなし（所有者のみ）またはパスワード付きにできます。作成後はEi-TypeBombで通常どおり利用できます。",
+            "認証中のユーザーのEi-TypeBombセットを作成します。公開範囲の省略時は非公開です。非公開はパスワードなし（所有者のみ）またはパスワード付きにできます。作成後はEi-TypeBombで通常どおり利用できます。",
         inputSchema: {
             type: "object",
-            properties: roomProperties,
+            properties: {
+                ...roomProperties,
+                visibility: { ...roomProperties.visibility, default: "private" },
+            },
             additionalProperties: false,
         },
     },
@@ -661,7 +664,7 @@ async function callTool(
         const id = crypto.randomUUID();
         const insert: JsonRecord = {
             items: [],
-            visibility: "unlisted",
+            visibility: "private",
             ...patch,
         };
         if (
