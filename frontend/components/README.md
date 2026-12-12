@@ -33,3 +33,10 @@ This change deliberately preserves the internal behavior of `TypingView` and `Ed
 - Keep shared callback contracts in `lib/recall-types.ts`, shared elapsed-time logic in `lib/response-clock.ts`, and React lifecycle logic in `lib/use-response-clock.ts`.
 - Use PascalCase for component files and kebab-case for new utility and hook files; hook filenames start with `use-`.
 - Extract genuinely identical behavior into shared utilities or hooks. Preserve mode-specific rules and test observable behavior rather than removing necessary distinctions.
+
+## Abstraction boundaries
+
+- Write small, fixed groups of distinct controls directly in JSX. Use a list or schema when the data genuinely varies at runtime or when it expresses shared domain rules, not merely to reduce the number of JSX lines.
+- Reuse existing UI primitives before adding another wrapper. Keep the label, state binding and action visible together at the call site.
+- Extract shared behavior (such as menu positioning and keyboard interaction) when different UI components must obey the same invariant. Keep their semantic markup and component-specific state explicit.
+- Preserve existing behavior, accessibility, and public component contracts during structural refactoring. Do not combine components just because their markup looks similar.

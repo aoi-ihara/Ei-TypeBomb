@@ -4,7 +4,6 @@ import {
     cloneElement,
     type MouseEventHandler,
     type ReactElement,
-    useEffect,
     useId,
     useLayoutEffect,
     useRef,
@@ -12,7 +11,11 @@ import {
 } from "react";
 import { Icon, type IconName } from "./Icon";
 import Morph from "./Morph";
-import { matchesShortcut } from "@/lib/keyboard-shortcuts";
+import { useMenuKeyboard } from "@/lib/ui/use-menu-keyboard";
+import {
+    observeMorphMenuLayout,
+    syncMorphMenuPosition,
+} from "@/lib/ui/morph-menu-layout";
 
 export type MenuItem = {
     label: string;
@@ -41,137 +44,25 @@ export default function Menu({ name, button, items, className }: MenuProps) {
     const triggerRef = useRef<HTMLDivElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const dockRef = useRef<HTMLDivElement>(null);
-    const wasOpen = useRef(false);
 
     useLayoutEffect(() => {
         if (!anchor) return;
 
         const syncLayout = () => {
-            const rect = anchor.getBoundingClientRect();
             if (triggerRef.current)
                 triggerRef.current.style.width = getComputedStyle(anchor).width;
-            const menu = menuRef.current;
-            const dock = dockRef.current;
-            if (!menu || !dock) return;
-            const viewport = window.visualViewport;
-            const left = (viewport?.offsetLeft ?? 0) + 16;
-            const top = (viewport?.offsetTop ?? 0) + 16;
-            const width = Math.max(
-                0,
-                (viewport?.width ?? window.innerWidth) - 32,
-            );
-            const height = Math.max(
-                0,
-                (viewport?.height ?? window.innerHeight) - 32,
-            );
-            menu.style.maxWidth = `${width}px`;
-            menu.style.maxHeight = `${height}px`;
-            const menuStyle = getComputedStyle(menu);
-            const menuWidth = parseFloat(menuStyle.width);
-            const menuHeight = parseFloat(menuStyle.height);
-            const centerX = rect.left + rect.width / 2;
-            const centerY = rect.top + rect.height / 2;
-            const x = Math.min(
-                Math.max(centerX, left + menuWidth / 2),
-                left + width - menuWidth / 2,
-            );
-            const y = Math.min(
-                Math.max(centerY, top + menuHeight / 2),
-                top + height - menuHeight / 2,
-            );
-            // Tell the cursor where the menu will END UP, not where the
-            // dock currently is during its CSS transition. The cursor's
-            // existing springs animate to this destination independently.
-            dock.dataset.morphCursorX = String(open ? x : centerX);
-            dock.dataset.morphCursorY = String(open ? y : centerY);
-            dock.style.transform = open
-                ? `translate(${x - centerX}px, ${y - centerY}px)`
-                : "translate(0px, 0px)";
-            window.dispatchEvent(new Event("morphcursorchange"));
+            syncMorphMenuPosition(anchor, menuRef.current, dockRef.current, open);
         };
-        syncLayout();
-        const observer = new ResizeObserver(syncLayout);
-        observer.observe(anchor);
-        if (menuRef.current) observer.observe(menuRef.current);
-        window.addEventListener("resize", syncLayout);
-        window.addEventListener("scroll", syncLayout, true);
-        window.visualViewport?.addEventListener("resize", syncLayout);
-        window.visualViewport?.addEventListener("scroll", syncLayout);
-        return () => {
-            observer.disconnect();
-            window.removeEventListener("resize", syncLayout);
-            window.removeEventListener("scroll", syncLayout, true);
-            window.visualViewport?.removeEventListener("resize", syncLayout);
-            window.visualViewport?.removeEventListener("scroll", syncLayout);
-        };
+        return observeMorphMenuLayout(anchor, menuRef.current, syncLayout);
     }, [anchor, open]);
 
-    useEffect(() => {
-        if (!open) {
-            if (wasOpen.current)
-                triggerRef.current?.querySelector("button")?.focus();
-            wasOpen.current = false;
-            return;
-        }
-        wasOpen.current = true;
-        const menu = menuRef.current;
-        (
-            menu?.querySelector<HTMLButtonElement>(
-                "[role=menuitem]:not(:disabled)",
-            ) ?? menu
-        )?.focus();
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (matchesShortcut(event, "Enter", true)) {
-                event.preventDefault();
-                setOpen(false);
-            }
-            if (
-                !["ArrowDown", "ArrowUp", "Home", "End", "Tab"].includes(
-                    event.key,
-                )
-            )
-                return;
-            const buttons = Array.from(
-                menu?.querySelectorAll<HTMLButtonElement>(
-                    "[role=menuitem]:not(:disabled)",
-                ) ?? [],
-            );
-            event.preventDefault();
-            if (!buttons.length) return;
-            const index = buttons.indexOf(
-                document.activeElement as HTMLButtonElement,
-            );
-            const next =
-                event.key === "Home"
-                    ? 0
-                    : event.key === "End"
-                      ? buttons.length - 1
-                      : (index +
-                            (event.key === "ArrowUp" ||
-                            (event.key === "Tab" && event.shiftKey)
-                                ? -1
-                                : 1) +
-                            buttons.length) %
-                        buttons.length;
-            buttons[next].focus();
-        };
-        // Menus consume Escape before the document-level dialog and shell handlers.
-        const onEscape = (event: KeyboardEvent) => {
-            if (!matchesShortcut(event, "Escape")) return;
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            setOpen(false);
-        };
-        window.addEventListener("keydown", onEscape, true);
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = "hidden";
-        document.addEventListener("keydown", onKeyDown);
-        return () => {
-            document.body.style.overflow = previousOverflow;
-            document.removeEventListener("keydown", onKeyDown);
-            window.removeEventListener("keydown", onEscape, true);
-        };
-    }, [open]);
+    useMenuKeyboard({
+        open,
+        setOpen,
+        menuRef,
+        triggerRef,
+        itemSelector: "[role=menuitem]:not(:disabled)",
+    });
 
     const showIcon = items.some((item) => item.icon);
     const trigger = cloneElement(button, {

@@ -66,25 +66,35 @@ test("account settings use protected nested pages with directional navigation", 
     }
 });
 
-test("account settings sections partition all existing settings without duplication", () => {
+test("fixed account settings explicitly render each toggle with the matching setting", () => {
     const source = readFileSync(
         new URL("../components/account/settings/UserSettings.tsx", import.meta.url),
         "utf8",
     );
-    const keys = (section: string) => {
-        const group = source.match(new RegExp(section + ": \\[([\\s\\S]*?)\\]"));
-        assert.ok(group);
-        return [...group[1].matchAll(/key: "([^"]+)"/g)].map(match => match[1]);
-    };
-    const audio = keys("audio");
-    const appearance = keys("appearance");
+    const sections = source.split('section === "audio" ?');
+    assert.equal(sections.length, 2);
+    const branches = sections[1].split(") : (");
+    assert.equal(branches.length, 2);
+
+    const readToggles = (branch: string) => [...branch.matchAll(
+        /<Toggle\s+label="([^"]+)"\s+checked=\{settings\.(\w+)\}\s+onChange=\{\(value\) => void setSetting\("([^"]+)", value\)\}\s+disabled=\{disabled\}\s*\/>/g,
+    )].map(([, label, checkedKey, changedKey]) => {
+        assert.equal(checkedKey, changedKey);
+        return { label, key: checkedKey };
+    });
+    const audio = readToggles(branches[0]);
+    const appearance = readToggles(branches[1]);
     assert.deepEqual(audio, [
-        "background_musics", "sound_effects", "read_question_aloud", "read_answer_aloud",
+        { label: "BGM", key: "background_musics" },
+        { label: "効果音", key: "sound_effects" },
+        { label: "問題文の読み上げ", key: "read_question_aloud" },
+        { label: "回答の読み上げ", key: "read_answer_aloud" },
     ]);
-    assert.deepEqual(appearance, ["custom_cursor"]);
-    assert.deepEqual([...audio, ...appearance].sort(), Object.keys(DEFAULT_USER_SETTINGS).sort());
-    assert.match(source, /rows\[section\]\.map/);
-    assert.match(source, /setSetting\(key, value\)/);
+    assert.deepEqual(appearance, [{ label: "カスタムカーソル", key: "custom_cursor" }]);
+    assert.deepEqual([...audio, ...appearance].map(({ key }) => key).sort(), Object.keys(DEFAULT_USER_SETTINGS).sort());
+    assert.match(source, /const disabled = !ready \|\| saving;/);
+    assert.match(source, /if \(authStatus !== "signed-in"\) return null;/);
+    assert.doesNotMatch(source, /\.map\(/);
 });
 
 test("account information is a top-level sidebar page with official external links", () => {
