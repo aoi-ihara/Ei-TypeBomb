@@ -10,6 +10,7 @@ import {
     useState,
     type ReactNode,
 } from "react";
+import { RoomMasteryProvider } from "./RoomMasteryProvider";
 import { toggleSavedRoom } from "@/lib/room/save";
 import { VIEWER_AUTH_CHANGE_KEY, viewerAuthCookies } from "@/lib/auth/viewer-change";
 
@@ -318,7 +319,17 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
         [enterBrowse, snapshot, authEpoch, reconcile, fetchViewer, retry, resetToGuest, finishSignOut, restore, toggleSaved],
     );
 
-    return <Context.Provider value={contextValue}>{children}</Context.Provider>;
+    return (
+        <Context.Provider value={contextValue}>
+            <RoomMasteryProvider
+                userId={snapshot.currentUser?.id ?? null}
+                viewerReady={snapshot.status === "ready"}
+                authEpoch={authEpoch}
+            >
+                {children}
+            </RoomMasteryProvider>
+        </Context.Provider>
+    );
 }
 
 export function useRoomListViewer(): FeedViewerContext {

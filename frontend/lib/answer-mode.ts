@@ -45,8 +45,12 @@ export const normalizeAnswerMode = (
 
 export function getAnswerModeOptions(items: Item[], disabled: readonly DisablableFormat[] = []) {
     const typing = !disabled.includes("typing") && items.some(getTypingAnswer);
-    const choice = !disabled.includes("multiple_choice") &&
-        new Set(items.map(({ answer }) => answer).filter((answer) => answer.trim())).size >= 2;
+    let firstAnswer: string | undefined;
+    const choice = !disabled.includes("multiple_choice") && items.some(({ answer }) => {
+        if (!answer.trim()) return false;
+        firstAnswer ??= answer;
+        return answer !== firstAnswer;
+    });
     return ANSWER_MODE_OPTIONS.filter(({ value }) =>
         value === "card" || (value === "input" ? typing : choice),
     );
