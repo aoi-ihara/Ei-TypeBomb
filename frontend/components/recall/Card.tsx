@@ -2,7 +2,6 @@
 
 import {
     useCallback,
-    useEffect,
     useId,
     useLayoutEffect,
     useRef,
@@ -13,22 +12,18 @@ import Button from "@/components/ui/Button";
 import "./card.css";
 import { useSelectionShortcuts } from "@/lib/use-selection-shortcuts";
 import {
-    createActiveResponseClock,
-    readActiveResponseMs,
+    getActiveResponseMs,
     setResponseClockActive,
-} from "@/lib/selection-timing";
+} from "@/lib/response-clock";
+import { useResponseClock } from "@/lib/use-response-clock";
+import type { RecallAnswerHandler } from "@/lib/recall-types";
 
 type Phase = "hidden" | "revealed" | "unknown";
 type Props = {
     item: Item;
     currentInput: string | null;
     isPaused?: boolean;
-    onAnswer: (
-        correct: boolean,
-        hadMistake: boolean,
-        responseMs: number | null,
-        usedHint: boolean,
-    ) => void;
+    onAnswer: RecallAnswerHandler;
     onSuccess: () => void;
 };
 
@@ -42,38 +37,23 @@ export default function Card({
     // ItemView is keyed by presentation, including consecutive repeats.
     const [phase, setPhase] = useState<Phase>("hidden");
     const phaseRef = useRef<Phase>("hidden");
-    const completed = useRef(false);
+    const completedRef = useRef(false);
     const promptId = useId();
     const questionRef = useRef<HTMLDivElement>(null);
     const nextButtonRef = useRef<HTMLDivElement>(null);
     const moveFocusToNext = useRef(false);
-    const clock = useRef(createActiveResponseClock());
-    const responseMs = useRef<number | null>(null);
+    const responseMsRef = useRef<number | null>(null);
     const disabled = currentInput !== null || isPaused;
-    const hidden = phase === "hidden";
-
-    useEffect(() => {
-        const syncClock = () =>
-            setResponseClockActive(
-                clock.current,
-                !disabled && hidden && document.visibilityState === "visible",
-                performance.now(),
-            );
-        syncClock();
-        document.addEventListener("visibilitychange", syncClock);
-        return () => {
-            document.removeEventListener("visibilitychange", syncClock);
-            setResponseClockActive(clock.current, false, performance.now());
-        };
-    }, [disabled, hidden]);
+    const isHidden = phase === "hidden";
+    const responseClock = useResponseClock(!disabled && isHidden);
 
     const reveal = useCallback(
         (unknown: boolean) => {
-            if (disabled || completed.current || phaseRef.current !== "hidden")
+            if (disabled || completedRef.current || phaseRef.current !== "hidden")
                 return;
-            const now = performance.now();
-            responseMs.current = readActiveResponseMs(clock.current, now);
-            setResponseClockActive(clock.current, false, now);
+            const nowMs = performance.now();
+            responseMsRef.current = getActiveResponseMs(responseClock.current, nowMs);
+            setResponseClockActive(responseClock.current, false, nowMs);
             // WebKit can retain focus on the disabled mask after it is hidden.
             // Move focus to the replacement action only if this question owned it.
             moveFocusToNext.current =
@@ -82,7 +62,7 @@ export default function Card({
             phaseRef.current = next;
             setPhase(next);
         },
-        [disabled],
+        [disabled, responseClock],
     );
 
     useLayoutEffect(() => {
@@ -95,17 +75,17 @@ export default function Card({
 
     const finish = useCallback(
         (remembered: boolean) => {
-            if (disabled || completed.current || phaseRef.current === "hidden")
+            if (disabled || completedRef.current || phaseRef.current === "hidden")
                 return;
             if (remembered && phaseRef.current !== "revealed") return;
-            completed.current = true;
+            completedRef.current = true;
             // The selection callback expects one completed question. An incorrect
             // self-rating and an unknown answer both use the ordinary missed-
             // selection path, never the additional unknown/hint penalty.
             onAnswer(
                 true,
                 !remembered,
-                remembered ? responseMs.current : null,
+                remembered ? responseMsRef.current : null,
                 false,
             );
             onSuccess();
@@ -114,9 +94,9 @@ export default function Card({
     );
 
     const revealHint = useCallback(() => reveal(true), [reveal]);
-    const onOtherKeyDown = useCallback(
+    const handleOtherKeyDown = useCallback(
         (event: KeyboardEvent) => {
-            if (completed.current) return;
+            if (completedRef.current) return;
 
             const current = phaseRef.current;
             if (event.key === "Enter" && current !== "revealed") {
@@ -140,9 +120,9 @@ export default function Card({
         questionRef,
         disabled,
         allowHint: true,
-        hintUsed: !hidden,
+        hintUsed: !isHidden,
         revealHint,
-        onOtherKeyDown,
+        onOtherKeyDown: handleOtherKeyDown,
     });
 
     return (
@@ -167,24 +147,24 @@ export default function Card({
                 <div className="card-answer relative grid w-full place-items-center">
                     <div
                         aria-live="polite"
-                        className={`card-answer-text col-start-1 row-start-1 max-h-full max-w-full overflow-y-auto whitespace-pre-wrap wrap-break-word text-center font-serif text-xl leading-loose ${hidden ? "opacity-0" : "opacity-100"}`}
-                        data-cursor={hidden ? undefined : "text"}
+                        className={`card-answer-text col-start-1 row-start-1 max-h-full max-w-full overflow-y-auto whitespace-pre-wrap wrap-break-word text-center font-serif text-xl leading-loose ${isHidden ? "opacity-0" : "opacity-100"}`}
+                        data-cursor={isHidden ? undefined : "text"}
                     >
-                        {hidden ? null : item.answer}
+                        {isHidden ? null : item.answer}
                     </div>
                     <button
                         type="button"
                         aria-label="解答を表示"
                         aria-keyshortcuts="Enter"
-                        aria-hidden={!hidden}
-                        tabIndex={hidden ? 0 : -1}
-                        disabled={disabled || !hidden}
-                        data-cursor={hidden ? "button" : undefined}
+                        aria-hidden={!isHidden}
+                        tabIndex={isHidden ? 0 : -1}
+                        disabled={disabled || !isHidden}
+                        data-cursor={isHidden ? "button" : undefined}
                         data-cursor-shape={
-                            hidden ? (disabled ? "2" : "0") : undefined
+                            isHidden ? (disabled ? "2" : "0") : undefined
                         }
                         onClick={() => reveal(false)}
-                        className={`card-mask col-start-1 row-start-1 h-12 w-full max-w-full rounded-lg bg-(--color-background-secondary) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-600 ${hidden ? "cursor-pointer opacity-100" : "pointer-events-none opacity-0"}`}
+                        className={`card-mask col-start-1 row-start-1 h-12 w-full max-w-full rounded-lg bg-(--color-background-secondary) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-600 ${isHidden ? "cursor-pointer opacity-100" : "pointer-events-none opacity-0"}`}
                         style={{
                             backgroundImage:
                                 "repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--color-foreground) 13%, transparent) 4px 8px)",

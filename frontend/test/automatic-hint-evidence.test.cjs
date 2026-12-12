@@ -101,8 +101,8 @@ function attempt(
     const globals = {
         ...hints,
         ...input,
-        english: answer,
-        surface: answer,
+        typingAnswer: answer,
+        answer: answer,
         currentSelection: 0,
         input: cells,
         hintLength: initialLength,
