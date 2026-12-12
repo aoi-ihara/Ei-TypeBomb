@@ -95,7 +95,7 @@ jobs:
             - uses: actions/cache@v4
               with:
                   path: ${{ runner.temp }}/etb-profile-routes-cache
-                  key: next-routing-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/**', 'backend/shared/**') }}
+                  key: next-routing-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/app/**', 'frontend/components/**', 'frontend/docs/**', 'frontend/lib/**', 'frontend/pages/**', 'frontend/public/**', 'frontend/type/**', 'frontend/test/**', '!frontend/test/browser/room-app/.next/**', 'frontend/*.ts', 'frontend/*.mjs', 'frontend/*.json', 'backend/shared/**', '!backend/shared/node_modules/**') }}
                   restore-keys: |
                       next-routing-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-
             - run: bash scripts/ci-timed.sh "Install Chromium" npx playwright install --with-deps chromium
@@ -131,7 +131,7 @@ jobs:
             - uses: actions/cache@v4
               with:
                   path: frontend/test/browser/room-app/.next/dev/cache/turbopack
-                  key: next-browser-v1-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/**', 'backend/shared/**') }}
+                  key: next-browser-v1-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/app/**', 'frontend/components/**', 'frontend/docs/**', 'frontend/lib/**', 'frontend/pages/**', 'frontend/public/**', 'frontend/type/**', 'frontend/test/**', '!frontend/test/browser/room-app/.next/**', 'frontend/*.ts', 'frontend/*.mjs', 'frontend/*.json', 'backend/shared/**', '!backend/shared/node_modules/**') }}
                   restore-keys: |
                       next-browser-v1-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-
             - run: bash scripts/ci-timed.sh "Install browser" npx playwright install --with-deps ${{ matrix.browser }}
