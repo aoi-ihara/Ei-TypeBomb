@@ -383,7 +383,8 @@ body {
 }
 
 /* Outgoing Morph/slide copies must not replay the entrance animation. */
-[data-room-navigation-overlay] .room-mastery-enter {
+[data-room-navigation-overlay] .room-mastery-enter,
+[data-room-navigation-overlay] .animate-appear {
     animation: none;
 }
 
