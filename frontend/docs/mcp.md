@@ -310,7 +310,7 @@ All personalized reads and writes are scoped to the OAuth token's `sub` claim. T
 service-role client is only used after JWT validation. Owned-set operations
 require the authenticated user's `user_id`; saved lists are scoped to that user's
 bookmarks and current set visibility. Password hashes are never returned.
-Private sets may be created without a password (omit `password` or pass `null`),
+New sets default to private when `visibility` is omitted. Private sets may be created without a password (omit `password` or pass `null`),
 or with an 8–64 character password. Without a password, only the owner can access
 the private set; the owner never needs its password. On `update_set`, omit
 `password` to preserve it, pass `null` to remove it, or pass an 8–64 character
