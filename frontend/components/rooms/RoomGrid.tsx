@@ -99,7 +99,7 @@ export default function RoomGrid({
     return (
         <div className="w-full">
             <div className="grid grid-cols-1 md:grid-cols-2 w-full gap-4">
-                {visibleRooms.map((room, index) => (
+                {visibleRooms.map((room) => (
                     <RoomCard
                         className="animate-appear"
                         key={room.id}
@@ -107,7 +107,6 @@ export default function RoomGrid({
                         mastery={mastery[room.id]}
                         isSaved={savedIds.includes(room.id)}
                         isOwner={editableRoomIds.has(room.id)}
-                        eagerPrefetch={index < 2}
                         onRoomNavigate={() => rememberRoom(room)}
                         onToggleSaved={
                             onToggleSaved

@@ -924,13 +924,18 @@ test("not-found pages have one header and no sidebar on direct requests or clien
 
         if (production) {
             const roomPath = "/@test_user.name/study-room";
-            const prefetched = page.waitForResponse(response =>
-                decodeURI(new URL(response.url()).pathname) === roomPath &&
-                response.request().headers().rsc === "1",
-            );
             await page.goto(origin + "/latest");
-            assert.ok((await prefetched).ok());
-            await page.locator(`.room-card-link[href="${roomPath}"]`).click();
+            const card = page.locator(`.room-card-link[href="${roomPath}"]`);
+            // Detail prefetch now requires navigation intent, not viewport entry.
+            const [prefetched] = await Promise.all([
+                page.waitForResponse(response =>
+                    decodeURI(new URL(response.url()).pathname) === roomPath &&
+                    response.request().headers().rsc === "1",
+                ),
+                card.hover(),
+            ]);
+            assert.ok(prefetched.ok());
+            await card.click();
             await expect(page.getByRole("heading", { name: "Public Study Room", exact: true })).toBeVisible();
             await expect(sidebar).toBeVisible();
         }

@@ -2,7 +2,7 @@
 
 import { getRoomPath } from "@/lib/room/urls";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import type { Room } from "@/type";
@@ -11,7 +11,6 @@ import Button from "@/components/ui/Button";
 import posthog from "posthog-js";
 import Link from "next/link";
 import { useNavigation } from "@/components/layout/Navigation";
-import { scheduleRoomPrefetch } from "@/lib/room/prefetch-queue";
 import RoomMasteryBar from "./RoomMasteryBar";
 import type { RoomMastery } from "@/lib/playground/room-mastery";
 
@@ -20,7 +19,6 @@ export default function RoomCard({
     isSaved = false,
     isOwner,
     onToggleSaved,
-    eagerPrefetch = false,
     onRoomNavigate,
     mastery,
     className,
@@ -29,7 +27,6 @@ export default function RoomCard({
     isSaved?: boolean;
     isOwner: boolean;
     onToggleSaved?: () => void;
-    eagerPrefetch?: boolean;
     onRoomNavigate?: () => void;
     mastery?: RoomMastery;
     className?: string;
@@ -37,54 +34,27 @@ export default function RoomCard({
     const router = useRouter();
     const navigate = useNavigation();
     const lastPrefetchRef = useRef<{ link: string; at: number } | null>(null);
-    const articleRef = useRef<HTMLElement>(null);
     const surfaceRef = useRef<HTMLDivElement>(null);
     const titleId = useId();
     const [copied, setCopied] = useState(false);
     const roomPath = getRoomPath(room);
     const editPath = getRoomPath(room, "edit");
 
-    const prefetchOnIntent = useCallback(() => {
-        if (room.visibility !== "public" || eagerPrefetch) return;
+    const prefetchOnIntent = (target: EventTarget) => {
+        if (
+            room.visibility !== "public" ||
+            !(target instanceof Element) ||
+            target.closest("a")?.getAttribute("href") !== roomPath
+        )
+            return;
         // ETB currently keeps dynamic Router Cache entries for 30 seconds.
         // Limit duplicate prefetches but allow a new one after expiry.
         const last = lastPrefetchRef.current;
         if (last?.link === roomPath && Date.now() - last.at < 25_000) return;
 
         lastPrefetchRef.current = { link: roomPath, at: Date.now() };
-        router.prefetch(roomPath);
-    }, [room.visibility, eagerPrefetch, roomPath, router]);
-
-    // Preload rooms as they approach the viewport, paced across cards.
-    // Unlike eagerly prefetching every Link, this scales to long room lists.
-    useEffect(() => {
-        const article = articleRef.current;
-        if (
-            !article ||
-            room.visibility !== "public" ||
-            eagerPrefetch ||
-            typeof IntersectionObserver === "undefined"
-        )
-            return;
-
-        let cancelPrefetch: (() => void) | undefined;
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (!entry.isIntersecting) return;
-                observer.disconnect();
-                cancelPrefetch = scheduleRoomPrefetch(
-                    roomPath,
-                    prefetchOnIntent,
-                );
-            },
-            { rootMargin: "240px" },
-        );
-        observer.observe(article);
-        return () => {
-            observer.disconnect();
-            cancelPrefetch?.();
-        };
-    }, [room.visibility, eagerPrefetch, roomPath, prefetchOnIntent]);
+        router.prefetch(roomPath, { kind: "full" });
+    };
 
     const copyRoomLink = async () => {
         try {
@@ -100,9 +70,16 @@ export default function RoomCard({
 
     return (
         <article
-            ref={articleRef}
             data-room-list-card={room.id}
             className={`room-card relative h-full w-full rounded-lg ${className}`}
+            onPointerOver={(event) => {
+                if (event.pointerType !== "touch") prefetchOnIntent(event.target);
+            }}
+            onFocus={(event) => {
+                if (event.target.matches(":focus-visible")) {
+                    prefetchOnIntent(event.target);
+                }
+            }}
             onClickCapture={(event) => {
                 if (
                     event.button !== 0 ||
@@ -133,9 +110,7 @@ export default function RoomCard({
                         source ? { transition: "morph", source } : undefined,
                     );
                 }}
-                prefetch={room.visibility === "public" && eagerPrefetch}
-                onMouseEnter={prefetchOnIntent}
-                onFocus={prefetchOnIntent}
+                prefetch={false}
                 href={roomPath}
             />
             <div
@@ -210,7 +185,7 @@ export default function RoomCard({
                         navigation="push"
                         navigationTransition="morph"
                         navigationMorphSource={surfaceRef}
-                        prefetch={room.visibility === "public" && eagerPrefetch}
+                        prefetch={false}
                         aria-label="セットを開く"
                         iconName="play"
                         variant="text"
