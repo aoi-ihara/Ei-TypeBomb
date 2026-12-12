@@ -57,6 +57,12 @@ async function openList(page: Page, {
             savedRoomIds: [],
         } });
     });
+    // Navigation fixtures do not provide a real mastery API. Keep the
+    // unrelated optional lookup off the dev server; dedicated mastery tests
+    // exercise success, failures and recovery independently.
+    await page.route("**/api/room-mastery", route => route.fulfill({
+        json: { userId: "fixture", mastery: {} },
+    }));
     await page.goto(new URL(path, feed).href);
     await expect(page.getByRole("button", { name: "ユーザー", exact: true })).toBeVisible();
 }
@@ -64,7 +70,7 @@ async function openList(page: Page, {
 const card = (page: Page, id: number) => page.locator(`[data-room-list-card="room-${id}"]`);
 const overlay = (page: Page) => page.locator("[data-room-navigation-overlay]");
 
-async function sample(page: Page, overlap?: { selected: number; neighbor: number }) {
+async function sample(page: Page, overlap?: { selected: number }) {
     await page.evaluate(overlap => {
         const state = window as typeof window & { roomFrames: Frame[]; roomFrameId: number };
         cancelAnimationFrame(state.roomFrameId);
@@ -76,27 +82,41 @@ async function sample(page: Page, overlap?: { selected: number; neighbor: number
             const morphLayer = overlay?.dataset.roomNavigationOverlay === "morph" ? overlay.children[1] : undefined;
             let selectedAboveNeighbor: boolean | undefined;
             if (overlap && morphLayer) {
-                const surface = (id: number) => document.querySelector<HTMLElement>(
-                    `[data-room-list-card="room-${id}"] .room-card-surface`,
+                // Measure the live transformed destination, not an outgoing
+                // snapshot or an arbitrarily chosen neighboring card.
+                const selected = document.querySelector<HTMLElement>(
+                    `[data-room-list-card="room-${overlap.selected}"] .room-card-surface[data-navigation-morphing]:not([inert] *)`,
                 );
-                const selected = surface(overlap.selected);
-                const neighbor = surface(overlap.neighbor);
-                if (selected && neighbor && Number(getComputedStyle(selected).opacity) > 0) {
-                    const moving = morphLayer.getBoundingClientRect();
-                    const lower = neighbor.getBoundingClientRect();
-                    const left = Math.max(moving.left, lower.left);
-                    const top = Math.max(moving.top, lower.top);
-                    const right = Math.min(moving.right, lower.right, window.innerWidth);
-                    const bottom = Math.min(moving.bottom, lower.bottom, window.innerHeight);
-                    if (right - left > 8 && bottom - top > 8) {
-                        // The surfaces normally pass pointer events to the card links.
-                        // Include both surfaces in hit-testing to read their paint order.
+                if (selected && Number(getComputedStyle(selected).opacity) > 0) {
+                    const moving = selected.getBoundingClientRect();
+                    const neighbors = document.querySelectorAll<HTMLElement>(
+                        ".room-card-surface:not([inert] *)",
+                    );
+                    for (const neighbor of neighbors) {
+                        if (neighbor === selected) continue;
+                        const lower = neighbor.getBoundingClientRect();
+                        const left = Math.max(moving.left, lower.left, 0);
+                        const top = Math.max(moving.top, lower.top, 0);
+                        const right = Math.min(moving.right, lower.right, window.innerWidth);
+                        const bottom = Math.min(moving.bottom, lower.bottom, window.innerHeight);
+                        if (right - left <= 8 || bottom - top <= 8) continue;
+                        const selectedPointer = selected.style.pointerEvents;
+                        const neighborPointer = neighbor.style.pointerEvents;
                         selected.style.pointerEvents = neighbor.style.pointerEvents = "auto";
-                        const hits = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2);
-                        selected.style.removeProperty("pointer-events");
-                        neighbor.style.removeProperty("pointer-events");
-                        if (hits.includes(selected) && hits.includes(neighbor)) {
-                            selectedAboveNeighbor = hits.indexOf(selected) < hits.indexOf(neighbor);
+                        try {
+                            // Check interior points to avoid clipped/rounded edges.
+                            for (const fraction of [0.25, 0.5, 0.75]) {
+                                const hits = document.elementsFromPoint(
+                                    left + (right - left) * fraction,
+                                    top + (bottom - top) * fraction,
+                                );
+                                if (!hits.includes(selected) || !hits.includes(neighbor)) continue;
+                                const above = hits.indexOf(selected) < hits.indexOf(neighbor);
+                                selectedAboveNeighbor = (selectedAboveNeighbor ?? true) && above;
+                            }
+                        } finally {
+                            selected.style.pointerEvents = selectedPointer;
+                            neighbor.style.pointerEvents = neighborPointer;
                         }
                     }
                 }
@@ -206,6 +226,13 @@ for (const [name, viewport] of [
             await page.locator("[data-navigation-header]").evaluate(el =>
                 el.setAttribute("data-test-persistent-header", "true"),
             );
+            // Keep the observation window long enough in both directions.
+            // WebKit on CI may deliver just one rAF during a 400ms morph.
+            // Only this browser test overrides the design tokens.
+            await page.evaluate(() => {
+                document.documentElement.style.setProperty("--etb-slide-duration", "1600ms");
+                document.documentElement.style.setProperty("--etb-slide-easing", "linear");
+            });
             const readEntry = await sample(page);
             await card(page, 45).locator(".room-card-link").click();
             await finish(page, roomPath(45), "morph");
@@ -218,9 +245,17 @@ for (const [name, viewport] of [
             expect(playing.every(frame => frame.scroll === 0)).toBe(true);
             expect(enter.filter(frame => frame.pathname === "/mine").every(frame => frame.scroll === top)).toBe(true);
 
-            const readReturn = await sample(page, { selected: 45, neighbor: name === "mobile" ? 47 : 51 });
-            await page.getByRole("link", { name: "戻る", exact: true }).click();
-            await finish(page, "/mine", "morph");
+            // Retain the longer observation window for the overlap assertion.
+            const readReturn = await sample(page, { selected: 45 });
+            try {
+                await page.getByRole("link", { name: "戻る", exact: true }).click();
+                await finish(page, "/mine", "morph");
+            } finally {
+                await page.evaluate(() => {
+                    document.documentElement.style.removeProperty("--etb-slide-duration");
+                    document.documentElement.style.removeProperty("--etb-slide-easing");
+                });
+            }
             await expect(search).toHaveValue("Match");
             await expectCentered(page, 45);
             const resolvedTop = await page.evaluate(() => window.scrollY);

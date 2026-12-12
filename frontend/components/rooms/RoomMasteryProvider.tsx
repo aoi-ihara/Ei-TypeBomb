@@ -6,6 +6,8 @@ import { summarizeRoomMastery, type RoomMastery } from "@/lib/playground/mastery
 import { loadGuestMemory } from "@/lib/playground/guest-memory";
 
 const BATCH_SIZE = 24;
+const MAX_ATTEMPTS = 2;
+const RETRY_DELAY_MS = 500;
 type Mastery = Record<string, RoomMastery>;
 const EMPTY: Mastery = {};
 
@@ -22,37 +24,55 @@ function createRequests(userId: string | null) {
             while (!signal.aborted && pending.size) {
                 const batch = [...pending].slice(0, BATCH_SIZE);
                 for (const id of batch) pending.delete(id);
-                try {
-                    // Send the same visible IDs for every guest, regardless of local history.
-                    const res = await fetch("/api/room-mastery", {
-                        method: "POST", credentials: userId ? "same-origin" : "omit", cache: "no-store", signal,
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(userId ? { roomIds: batch } : { roomIds: batch, publicItemsOnly: true }),
-                    });
-                    if (!res.ok) continue;
-                    const payload = await res.json() as {
-                        userId?: string; mastery?: Mastery; itemIdsByRoom?: Record<string, string[]>;
-                    };
-                    if (signal.aborted || (userId && payload.userId !== userId)) continue;
-
-                    const entries: Mastery = {};
-                    const now = Date.now();
-                    for (const id of batch) {
-                        if (userId) {
-                            if (payload.mastery?.[id]) entries[id] = payload.mastery[id];
-                        } else {
-                            const ids = payload.itemIdsByRoom?.[id];
-                            if (!Array.isArray(ids) || !ids.every(item => typeof item === "string")) continue;
-                            const summary = summarizeRoomMastery(ids, loadGuestMemory(id), now);
-                            if (summary) entries[id] = summary;
+                for (let attempt = 0; attempt < MAX_ATTEMPTS && !signal.aborted; attempt++) {
+                    try {
+                        // Send the same visible IDs for every guest, regardless of local history.
+                        const res = await fetch("/api/room-mastery", {
+                            method: "POST", credentials: userId ? "same-origin" : "omit", cache: "no-store", signal,
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify(userId ? { roomIds: batch } : { roomIds: batch, publicItemsOnly: true }),
+                        });
+                        if (!res.ok) {
+                            if (res.status < 500 && res.status !== 429) {
+                                console.warn("Room mastery request rejected", res.status);
+                                break;
+                            }
+                            throw new Error(`HTTP ${res.status}`);
                         }
+                        const payload = await res.json() as {
+                            userId?: string; mastery?: Mastery; itemIdsByRoom?: Record<string, string[]>;
+                        };
+                        if (signal.aborted || (userId && payload.userId !== userId)) break;
+                        if (userId ? !payload.mastery : !payload.itemIdsByRoom)
+                            throw new Error("Invalid mastery response");
+
+                        const entries: Mastery = {};
+                        const now = Date.now();
+                        for (const id of batch) {
+                            if (userId) {
+                                if (payload.mastery?.[id]) entries[id] = payload.mastery[id];
+                            } else {
+                                const ids = payload.itemIdsByRoom?.[id];
+                                if (!Array.isArray(ids) || !ids.every(item => typeof item === "string")) continue;
+                                const summary = summarizeRoomMastery(ids, loadGuestMemory(id), now);
+                                if (summary) entries[id] = summary;
+                            }
+                        }
+                        if (Object.keys(entries).length) {
+                            snapshot = { ...snapshot, ...entries };
+                            for (const listener of listeners) listener();
+                        }
+                        break;
+                    } catch {
+                        if (signal.aborted) break;
+                        if (attempt + 1 === MAX_ATTEMPTS) {
+                            console.warn("Room mastery temporarily unavailable");
+                            // Permit a later consumer to request this batch again.
+                            for (const id of batch) requested.delete(id);
+                            break;
+                        }
+                        await new Promise<void>(resolve => setTimeout(resolve, RETRY_DELAY_MS));
                     }
-                    if (Object.keys(entries).length) {
-                        snapshot = { ...snapshot, ...entries };
-                        for (const listener of listeners) listener();
-                    }
-                } catch {
-                    // Mastery is optional. Continue with the next batch.
                 }
             }
         } finally {

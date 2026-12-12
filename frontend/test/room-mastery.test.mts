@@ -124,3 +124,16 @@ test("guest storage failures leave the optional bar hidden", () => {
     assert.deepEqual(loadGuestMemory(room, undefined, { getItem: () => "invalid JSON" }), {});
     assert.deepEqual(loadGuestMemory(room, undefined, { getItem: () => { throw new Error("blocked"); } }), {});
 });
+
+
+test("recall and recognition bars use independent evidence", () => {
+    const recallOnly = { [items[0].id]: memory };
+    const recognitionOnly = { [items[0].id]: recognition(items[0], 8) };
+    const empty = stabilityGradient(itemIds, {}, "input");
+    assert.notEqual(stabilityGradient(itemIds, recallOnly, "input"), empty);
+    assert.equal(stabilityGradient(itemIds, recallOnly, "selection"), empty);
+    assert.equal(stabilityGradient(itemIds, recognitionOnly, "input"), empty);
+    assert.notEqual(stabilityGradient(itemIds, recognitionOnly, "selection"), empty);
+    assert.equal(getMasteryGraph(itemIds, recognitionOnly, now, "input").totals.masteredNow, 0);
+    assert.equal(getMasteryGraph(itemIds, recallOnly, now, "selection").totals.masteredNow, 0);
+});

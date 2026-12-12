@@ -100,13 +100,17 @@ export default function Client({
     );
     const items = useMemo(() => room.items ?? [], [room.items]);
     const getSpeechLanguage = useMemo(() => createSpeechLanguageResolver(items), [items]);
-    const masteryItemIds = useMemo(() => items.map(item => item.id), [items]);
     const itemFormats = useMemo(() => Object.fromEntries(items.map((item) => [
         item.id, getOfflineItemMode(item, items, requestedAnswerMode, room.disabledFormats),
     ])), [items, requestedAnswerMode, room.disabledFormats]);
     const itemModes = useMemo(() => Object.fromEntries(Object.entries(itemFormats).map(
         ([id, mode]) => [id, toLearningAnswerMode(mode)],
     )), [itemFormats]);
+    // The input bar measures recall, not recognition from fallback questions.
+    // The scheduler still uses the effective format for every item.
+    const masteryItemIds = useMemo(() => items
+        .filter(item => answerMode !== "input" || itemModes[item.id] === "input")
+        .map(item => item.id), [items, answerMode, itemModes]);
     const choiceCount = useMemo(() => getRecognitionChoiceCount(
         Object.values(itemFormats).includes("card") ? "card" : requestedAnswerMode,
         new Set(items.map(item => item.answer).filter((answer) => answer.trim())).size,
@@ -906,10 +910,10 @@ export default function Client({
                 memoryByItem,
                 masteryNow,
                 answerMode,
-                itemModes,
+                undefined,
                 LEARNING_DIAGNOSTICS_ENABLED,
             ),
-        [masteryItemIds, memoryByItem, masteryNow, answerMode, itemModes],
+        [masteryItemIds, memoryByItem, masteryNow, answerMode],
     );
 
     const currentTurnPlan = useMemo(
@@ -1093,11 +1097,11 @@ export default function Client({
                 answerMode={currentItem ? itemFormats[currentItem.id] : requestedAnswerMode}
                 masteryProgress={
                     <OfflineMasteryProgress
+                        key={answerMode}
                         progress={masteryGraph.totals}
                         itemIds={masteryItemIds}
                         memories={memoryByItem}
                         answerMode={answerMode}
-                        modes={itemModes}
                     />
                 }
                 onSelectionAnswer={handleSelectionAnswer}

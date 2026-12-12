@@ -323,3 +323,25 @@ test("returning to detail reloads progress after guest learning", async ({ page 
     await expect(detailBar).toHaveAttribute("aria-valuenow", "50");
     expect(visits).toBe(2);
 });
+
+
+test("mastery retries a transient API failure and restores the list bar", async ({ page }) => {
+    let attempts = 0;
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: { id: "viewer-a", email: null, displayName: null },
+        ownedRoomIds: [], savedRoomIds: [],
+    } }));
+    await page.route("**/api/room-mastery", route => {
+        const { roomIds } = route.request().postDataJSON() as { roomIds: string[] };
+        if (roomIds.includes("room-0") && ++attempts === 1)
+            return route.fulfill({ status: 503, json: {} });
+        return route.fulfill({ json: {
+            userId: "viewer-a",
+            mastery: roomIds.includes("room-0") ? { "room-0": summary } : {},
+        } });
+    });
+    await page.goto(feed);
+    await expect(page.locator('[data-room-list-card="room-0"]').getByRole("progressbar"))
+        .toHaveAttribute("aria-valuenow", "50");
+    expect(attempts).toBe(2);
+});

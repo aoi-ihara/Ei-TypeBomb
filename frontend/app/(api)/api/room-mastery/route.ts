@@ -12,10 +12,6 @@ const PAGE_SIZE = 500;
 const MAX_ROWS = 24_000;
 const response = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 
-type RoomRow = {
-    id: string;
-    itemIds: string[];
-};
 
 export async function POST(request: Request) {
     try {
@@ -74,7 +70,10 @@ export async function POST(request: Request) {
             const { data, error } = await (cursor
                 ? query.or(`room_id.gt.${cursor.room_id},and(room_id.eq.${cursor.room_id},id.gt.${cursor.id})`)
                 : query);
-            if (error || !data) return response({}, 503);
+            if (error || !data) {
+                console.warn("room-mastery: memory lookup failed", error?.code);
+                return response({}, 503);
+            }
             rowCount += data.length;
             if (rowCount > MAX_ROWS) return response({}, 503);
             for (const row of data) {
@@ -90,19 +89,39 @@ export async function POST(request: Request) {
             // Same access boundary as the saved/profile lists. Public and
             // unlisted sets are readable; private sets are owner-only here.
             // The admin client is needed for room metadata, not personal memory.
-            // Read current item IDs only for sets with memory, in a single query.
+            // Read normalized IDs directly, as in guest mode. Do not depend on
+            // the computed-field migration or a refreshed PostgREST schema cache.
             const admin = await createAdminClient();
-            const { data, error } = await admin.from("rooms")
-                .select("id, itemIds:room_mastery_item_ids")
-                .in("id", [...byRoom.keys()])
-                .or(`visibility.in.(public,unlisted),user_id.eq.${userId}`)
-                .returns<RoomRow[]>();
-            if (error || !data) return response({}, 503);
+            const itemIdsByRoom = new Map<string, string[]>();
+            let itemCursor: { room_id: string; id: string } | undefined;
+            let itemCount = 0;
+            for (;;) {
+                const query = admin.from("items")
+                    .select("room_id, id, source_item_id, rooms!inner(visibility,user_id)")
+                    .in("room_id", [...byRoom.keys()])
+                    .or(`visibility.in.(public,unlisted),user_id.eq.${userId}`, { referencedTable: "rooms" })
+                    .order("room_id").order("id").limit(PAGE_SIZE);
+                const { data, error } = await (itemCursor
+                    ? query.or(`room_id.gt.${itemCursor.room_id},and(room_id.eq.${itemCursor.room_id},id.gt.${itemCursor.id})`)
+                    : query);
+                if (error || !data) {
+                    console.warn("room-mastery: item ID lookup failed", error?.code);
+                    return response({}, 503);
+                }
+                itemCount += data.length;
+                if (itemCount > MAX_ROWS) return response({}, 503);
+                for (const row of data) {
+                    const ids = itemIdsByRoom.get(row.room_id) ?? [];
+                    ids.push(row.source_item_id ?? row.id);
+                    itemIdsByRoom.set(row.room_id, ids);
+                }
+                if (data.length < PAGE_SIZE) break;
+                itemCursor = data[data.length - 1];
+            }
             const now = Date.now();
-            for (const room of data) {
-                if (!Array.isArray(room.itemIds)) continue;
-                const summary = buildRoomMasteryFromIds(room.id, room.itemIds, byRoom.get(room.id)!, now);
-                if (summary) mastery[room.id] = summary;
+            for (const [roomId, itemIds] of itemIdsByRoom) {
+                const summary = buildRoomMasteryFromIds(roomId, itemIds, byRoom.get(roomId)!, now);
+                if (summary) mastery[roomId] = summary;
             }
         }
         return response({ userId, mastery });
