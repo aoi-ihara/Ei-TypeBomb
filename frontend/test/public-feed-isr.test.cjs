@@ -720,12 +720,18 @@ test("mastery keyset pagination keeps later sets when earlier memory rows are de
             }),
             createAdminClient: async () => ({
                 from(table) {
-                    assert.equal(table, "rooms");
+                    assert.equal(table, "items");
                     const query = {
-                        select(fields) { assert.equal(fields, "id, itemIds:room_mastery_item_ids"); return query; },
-                        in(column, ids) { assert.equal(column, "id"); assert.deepEqual([...ids], [first, second]); return query; },
-                        or(filter) { assert.equal(filter, `visibility.in.(public,unlisted),user_id.eq.${user}`); return query; },
-                        async returns() { return { data: [{ id: second, itemIds: [item(0)] }], error: null }; },
+                        select(fields) { assert.equal(fields, "room_id, id, source_item_id, rooms!inner(visibility,user_id)"); return query; },
+                        in(column, ids) { assert.equal(column, "room_id"); assert.deepEqual([...ids], [first, second]); return query; },
+                        or(filter, options) {
+                            assert.equal(filter, `visibility.in.(public,unlisted),user_id.eq.${user}`);
+                            assert.equal(options.referencedTable, "rooms");
+                            return query;
+                        },
+                        order(column) { assert.ok(["room_id", "id"].includes(column)); return query; },
+                        limit(size) { assert.equal(size, 500); return query; },
+                        then(resolve) { resolve({ data: [{ room_id: second, id: item(0), source_item_id: null }], error: null }); },
                     };
                     return query;
                 },
