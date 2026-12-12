@@ -126,10 +126,11 @@ export default function RoomGrid({
                     />
                 ))}
             </div>
-            {true && (
+            {hasMore && (
                 <div ref={sentinelRef} className="flex justify-center py-4">
                     <Button
                         className="w-full"
+                        iconName="chevronDown"
                         onClick={() =>
                             setRenderCount((count) =>
                                 Math.min(
