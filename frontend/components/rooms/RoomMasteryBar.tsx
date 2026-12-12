@@ -1,9 +1,15 @@
 import type { RoomMastery } from "@/lib/playground/room-mastery";
 
-export default function RoomMasteryBar({ mastery }: { mastery: RoomMastery }) {
+export default function RoomMasteryBar({
+    mastery,
+    className,
+}: {
+    mastery: RoomMastery;
+    className?: string;
+}) {
     return (
         <div
-            className="room-mastery-enter h-1 w-full"
+            className={`room-mastery-enter ${className} w-full`}
             style={{ background: mastery.gradient }}
             role="progressbar"
             aria-label="単語の記憶安定度の分布"

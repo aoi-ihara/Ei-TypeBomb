@@ -143,7 +143,7 @@ export default function RoomCard({
             >
                 {mastery && (
                     <div className="absolute inset-0 rounded-lg overflow-hidden pointer-events-none">
-                        <RoomMasteryBar mastery={mastery} />
+                        <RoomMasteryBar className="h-1" mastery={mastery} />
                     </div>
                 )}
                 <div className="flex h-full flex-col items-start gap-4">

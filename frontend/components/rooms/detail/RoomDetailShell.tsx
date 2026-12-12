@@ -20,7 +20,13 @@ export default function RoomDetailShell({
     const backHref = useRoomListBackHref();
     const pathname = usePathname();
     const { snapshot, authEpoch } = useRoomListViewer();
-    const mastery = useRoomMastery(snapshot.currentUser?.id ?? null, pathname, [roomId], snapshot.status === "ready", authEpoch)[roomId];
+    const mastery = useRoomMastery(
+        snapshot.currentUser?.id ?? null,
+        pathname,
+        [roomId],
+        snapshot.status === "ready",
+        authEpoch,
+    )[roomId];
 
     return (
         <Shell
@@ -30,8 +36,10 @@ export default function RoomDetailShell({
             size="xlarge"
             morphTarget={roomId}
         >
-            <div className="order-first col-span-full h-1 w-full overflow-hidden rounded-full bg-(--color-background-secondary)">
-                {mastery && <RoomMasteryBar mastery={mastery} />}
+            <div className="order-first col-span-full h-2 w-full overflow-hidden rounded-full bg-(--color-background-secondary)">
+                {mastery && (
+                    <RoomMasteryBar className="h-2" mastery={mastery} />
+                )}
             </div>
             {children}
         </Shell>
