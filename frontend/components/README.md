@@ -40,3 +40,7 @@ This change deliberately preserves the internal behavior of `TypingView` and `Ed
 - Reuse existing UI primitives before adding another wrapper. Keep the label, state binding and action visible together at the call site.
 - Extract shared behavior (such as menu positioning and keyboard interaction) when different UI components must obey the same invariant. Keep their semantic markup and component-specific state explicit.
 - Preserve existing behavior, accessibility, and public component contracts during structural refactoring. Do not combine components just because their markup looks similar.
+
+## Dialog
+
+Use `Dialog` for both regular and Morph dialogs. Omit `button` for the existing fade/scale transition; supply `button` for an anchored Morph transition. The heading, description, actions and common dismissal behavior are shared. Do not add new `MorphDialog` imports.

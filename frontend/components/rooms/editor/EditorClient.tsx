@@ -60,7 +60,6 @@ import Collapsible from "@/components/ui/Collapsible";
 import { generateWordsAction, getGeminiUsageAction } from "@/lib/AI/actions";
 import Picker from "@/components/ui/Picker";
 import Selection from "@/components/ui/Selection";
-import MorphDialog from "@/components/ui/MorphDialog";
 
 const VISIBILITY_OPTIONS: RoomVisibility[] = ["public", "unlisted", "private"];
 
@@ -1081,7 +1080,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 </div>
 
                 <div className="w-16">
-                    <MorphDialog
+                    <Dialog
                         button={
                             <Button
                                 className="w-fit shrink-0"
@@ -1116,7 +1115,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         >
                             キャンセル
                         </Button>
-                    </MorphDialog>
+                    </Dialog>
                 </div>
             </div>
 
@@ -1133,7 +1132,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 data-editor-ready={editorReady ? "true" : "false"}
                 className="w-full grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]"
             >
-                <MorphDialog
+                <Dialog
                     button={
                         <Button
                             onClick={openVisibilitySettings}
@@ -1222,9 +1221,9 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         </Button>
                     </div>
                     <EditorError message={visibilityError} />
-                </MorphDialog>
+                </Dialog>
 
-                <MorphDialog
+                <Dialog
                     button={
                         <Button
                             onClick={() => setShowStudyFormats(true)}
@@ -1270,7 +1269,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     >
                         完了
                     </Button>
-                </MorphDialog>
+                </Dialog>
 
                 <div className="button-group-col">
                     <Button
@@ -1283,7 +1282,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     <EditorError message={exportError} />
                 </div>
 
-                <MorphDialog
+                <Dialog
                     button={
                         <Button
                             onClick={() => {
@@ -1320,7 +1319,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         キャンセル
                     </Button>
                     <EditorError message={deleteError} />
-                </MorphDialog>
+                </Dialog>
             </section>
 
             <div
