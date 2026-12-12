@@ -29,8 +29,12 @@ export default function RoomDetailShell({
             back={backHref}
             size="xlarge"
             morphTarget={roomId}
-            topAdornment={mastery ? <RoomMasteryBar mastery={mastery} /> : undefined}
         >
+            {mastery && (
+                <div className="order-first col-span-full w-full overflow-hidden rounded-full">
+                    <RoomMasteryBar mastery={mastery} />
+                </div>
+            )}
             {children}
         </Shell>
     );

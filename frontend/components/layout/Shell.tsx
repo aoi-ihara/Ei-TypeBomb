@@ -25,7 +25,6 @@ type ShellProps = {
     morphTargetKind?: "room" | "profile";
     roomEditor?: boolean;
     inert?: boolean;
-    topAdornment?: React.ReactNode;
 };
 
 export default function Shell({
@@ -43,7 +42,6 @@ export default function Shell({
     morphTargetKind = "room",
     roomEditor = false,
     inert,
-    topAdornment,
 }: ShellProps) {
     const router = useRouter();
     const morphRef = useRef<HTMLDivElement>(null);
@@ -119,13 +117,6 @@ export default function Shell({
                         : "contents"
                 }
             >
-                {topAdornment && (
-                    <div className={`relative w-full ${sizeClass}`}>
-                        <div className="absolute inset-x-4 top-0 -translate-y-full pointer-events-none overflow-hidden rounded-full">
-                            {topAdornment}
-                        </div>
-                    </div>
-                )}
                 {title && (
                     <div
                         className={`relative mb-8 flex items-center w-full px-4 ${sizeClass}`}
