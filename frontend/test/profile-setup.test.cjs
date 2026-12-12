@@ -12,6 +12,7 @@ function load(path, mocks) {
     }).outputText;
     vm.runInNewContext(code, {
         exports, console: { error() {} },
+        crypto: { randomUUID: () => "test-room-id" },
         require(id) {
             if (id in mocks) return mocks[id];
             throw new Error("Unexpected module " + id);
@@ -53,6 +54,47 @@ test("room creation requires a profile before any privileged write", async () =>
     const configured = roomCreation({ username: "owner" });
     await assert.rejects(configured.create(), /write attempted/);
     assert.equal(configured.writes(), 1);
+});
+
+test("new Web sets are private without a password and analytics matches", async () => {
+    const writes = [];
+    const events = [];
+    const callbacks = [];
+    const { createNewRoom } = load("lib/room/create.ts", {
+        "./revalidate": { revalidateRoomContent() {} },
+        "./get": { invalidatePublicRooms() {} },
+        "./room-data-cache": { invalidateRoomDataCache() {} },
+        "@/lib/auth/sign-in-url": {},
+        "next/server": { after: (callback) => callbacks.push(callback) },
+        "../db/server": { createAdminClient: async () => ({
+            from(table) {
+                assert.equal(table, "rooms");
+                return {
+                    insert(data) {
+                        writes.push(JSON.parse(JSON.stringify(data)));
+                        return { select: () => ({ single: async () => ({
+                            data: { id: data.id, link: "test-link" }, error: null,
+                        }) }) };
+                    },
+                };
+            },
+        }) },
+        "../auth/session": { getUser: async () => "owner" },
+        "@/lib/profile/public-profiles": { getRoomOwnerProfile: async () => ({ username: "owner" }) },
+        "@/lib/profile/setup-path": {},
+        "./urls": { getRoomPath: () => "/@owner/test-link/edit" },
+        "next/navigation": {},
+        "@/lib/posthog-server": { getPostHogClient: () => ({
+            capture: (event) => events.push(event),
+            shutdown: async () => {},
+        }) },
+    });
+    assert.equal(await createNewRoom(), "/@owner/test-link/edit");
+    assert.deepEqual(writes, [{ id: "test-room-id", user_id: "owner", visibility: "private" }]);
+    assert.equal(callbacks.length, 1);
+    await callbacks[0]();
+    assert.equal(events.length, 1);
+    assert.equal(events[0].properties.visibility, "private");
 });
 
 function setup({ user = "owner", existing = false, lookupError = null, insertError = null, raced = false } = {}) {
