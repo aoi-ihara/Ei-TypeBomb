@@ -15,6 +15,10 @@ export default async function Detail({ params }: { params: Promise<{ link: strin
     const { link } = await params;
     const room = fixtureRoomAddress(link);
     const isPlayFixture = link === "menu-trigger-fixture";
+    const related = link === "room-73"
+        ? rooms.filter(room => ["room-73", "room-74"].includes(room.id))
+        : rooms.filter(room => ["room-70", "room-71", "room-72"].includes(link) &&
+            ["room-70", "room-71", "room-72"].includes(room.id) && room.id !== link);
     const length = link === "room-0" || isPlayFixture ? 2 : 180;
     return (
         <RoomBrowser>
@@ -47,11 +51,11 @@ export default async function Detail({ params }: { params: Promise<{ link: strin
                 <Button href={getRoomPath(room, "edit")} prefetch={false} navigation="push" navigationScope="root">
                     Edit detail
                 </Button>
-                {["room-70", "room-71", "room-72"].includes(link) && (
+                {related.length > 0 && (
                     <Suspense fallback={<span hidden data-related-rooms-pending />}>
                         <FixtureRelatedRooms
                             roomId={link}
-                            rooms={rooms.filter(room => ["room-70", "room-71", "room-72"].includes(room.id) && room.id !== link)}
+                            rooms={related}
                         />
                     </Suspense>
                 )}
