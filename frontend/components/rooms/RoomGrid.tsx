@@ -71,7 +71,13 @@ export default function RoomGrid({
     const sentinelRef = useRef<HTMLDivElement>(null);
     const hasMore = renderCount < rooms.length;
     const visibleRooms = rooms.slice(0, renderCount);
-    const mastery = useRoomMastery(userId, pathname, visibleRooms.map(room => room.id), snapshot.status === "ready", authEpoch);
+    const mastery = useRoomMastery(
+        userId,
+        pathname,
+        visibleRooms.map((room) => room.id),
+        snapshot.status === "ready",
+        authEpoch,
+    );
 
     useEffect(() => {
         const sentinel = sentinelRef.current;
@@ -104,6 +110,7 @@ export default function RoomGrid({
             <div className="grid grid-cols-1 md:grid-cols-2 w-full gap-4">
                 {visibleRooms.map((room, index) => (
                     <RoomCard
+                        className="animate-appear"
                         key={room.id}
                         room={room}
                         mastery={mastery[room.id]}
@@ -119,10 +126,10 @@ export default function RoomGrid({
                     />
                 ))}
             </div>
-            {hasMore && (
-                <div ref={sentinelRef} className="flex justify-center py-6">
+            {true && (
+                <div ref={sentinelRef} className="flex justify-center py-4">
                     <Button
-                        variant="text"
+                        className="w-full"
                         onClick={() =>
                             setRenderCount((count) =>
                                 Math.min(

@@ -103,6 +103,7 @@ function ViewerActions() {
     }
     return (
         <Menu
+            className="animate-appear"
             name="ユーザーアクション"
             button={
                 <Button variant="text" iconName="circleUserRound">

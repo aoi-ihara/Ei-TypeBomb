@@ -22,6 +22,7 @@ export default function RoomCard({
     eagerPrefetch = false,
     onRoomNavigate,
     mastery,
+    className,
 }: {
     room: Room;
     isSaved?: boolean;
@@ -30,6 +31,7 @@ export default function RoomCard({
     eagerPrefetch?: boolean;
     onRoomNavigate?: () => void;
     mastery?: RoomMastery;
+    className?: string;
 }) {
     const router = useRouter();
     const navigate = useNavigation();
@@ -99,7 +101,7 @@ export default function RoomCard({
         <article
             ref={articleRef}
             data-room-list-card={room.id}
-            className="room-card relative h-full w-full rounded-lg"
+            className={`room-card relative h-full w-full rounded-lg ${className}`}
             onClickCapture={(event) => {
                 if (
                     event.button !== 0 ||
