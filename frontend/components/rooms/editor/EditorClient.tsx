@@ -1122,6 +1122,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
 
             <section
                 aria-labelledby="room-editor-settings"
+                ref={(element) => { if (element) element.dataset.hydrated = "true"; }}
                 className="w-full grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]"
             >
                 <MorphDialog
