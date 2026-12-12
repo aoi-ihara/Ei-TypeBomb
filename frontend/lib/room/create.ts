@@ -30,7 +30,7 @@ export const createNewRoom = async () => {
         .insert({
             id: uuid,
             user_id: userId,
-            visibility: "unlisted",
+            visibility: "private",
         })
         .select("id, link")
         .single();
@@ -54,7 +54,7 @@ export const createNewRoom = async () => {
         posthog.capture({
             distinctId: userId,
             event: "room_created",
-            properties: { room_id: data.id, visibility: "unlisted", app: "ei-typebomb" },
+            properties: { room_id: data.id, visibility: "private", app: "ei-typebomb" },
         });
         await posthog.shutdown();
     });
