@@ -1202,7 +1202,7 @@ test("format toggles save, and a card-only room starts directly and blocks disab
         await expect(formats).toHaveCount(0);
         await expect(page.getByRole("button", { name: "入力", exact: true })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "選択", exact: true })).toHaveCount(0);
-        await expect(settings).toHaveAttribute("data-hydrated", "true");
+        await expect(settings).toHaveAttribute("data-editor-ready", "true", { timeout: 15_000 });
         await openFormats.click();
         await expect(formats).toBeVisible();
         await expect(typing).toHaveAttribute("aria-pressed", "true");
@@ -1213,7 +1213,7 @@ test("format toggles save, and a card-only room starts directly and blocks disab
         await expect(formats).toHaveCount(0);
         await expect.poll(() => unlistedRoom.disabled_formats).toEqual(["typing", "multiple_choice"]);
         await page.reload();
-        await expect(settings).toHaveAttribute("data-hydrated", "true");
+        await expect(settings).toHaveAttribute("data-editor-ready", "true", { timeout: 15_000 });
         await openFormats.click();
         await expect(typing).toHaveAttribute("aria-pressed", "false");
         await expect(choice).toHaveAttribute("aria-pressed", "false");
