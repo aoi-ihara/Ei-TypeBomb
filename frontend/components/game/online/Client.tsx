@@ -1367,6 +1367,7 @@ export default function Clinet({
                 onStartGame={handleStartGame}
                 onLeave={handleLeave}
                 onBack={() => {
+                    handleLeave();
                     startNavigationProgress();
                     router.push(backHref);
                 }}
