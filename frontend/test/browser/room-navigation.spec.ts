@@ -226,6 +226,13 @@ for (const [name, viewport] of [
             await page.locator("[data-navigation-header]").evaluate(el =>
                 el.setAttribute("data-test-persistent-header", "true"),
             );
+            // Keep the observation window long enough in both directions.
+            // WebKit on CI may deliver just one rAF during a 400ms morph.
+            // Only this browser test overrides the design tokens.
+            await page.evaluate(() => {
+                document.documentElement.style.setProperty("--etb-slide-duration", "1600ms");
+                document.documentElement.style.setProperty("--etb-slide-easing", "linear");
+            });
             const readEntry = await sample(page);
             await card(page, 45).locator(".room-card-link").click();
             await finish(page, roomPath(45), "morph");
@@ -238,13 +245,7 @@ for (const [name, viewport] of [
             expect(playing.every(frame => frame.scroll === 0)).toBe(true);
             expect(enter.filter(frame => frame.pathname === "/mine").every(frame => frame.scroll === top)).toBe(true);
 
-            // Sample the same production morph with a slower linear clock
-            // only in this assertion. Under WebKit CI load a 400ms eased
-            // transition can pass its entire overlap window between frames.
-            await page.evaluate(() => {
-                document.documentElement.style.setProperty("--etb-slide-duration", "1600ms");
-                document.documentElement.style.setProperty("--etb-slide-easing", "linear");
-            });
+            // Retain the longer observation window for the overlap assertion.
             const readReturn = await sample(page, { selected: 45 });
             try {
                 await page.getByRole("link", { name: "戻る", exact: true }).click();
