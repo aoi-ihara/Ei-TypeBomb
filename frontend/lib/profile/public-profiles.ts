@@ -15,6 +15,14 @@ const createPublicClient = () =>
 const profilesTable = "user_profiles";
 
 type PublicProfile = {
+    userId: string;
+    username: string;
+    displayName: string;
+    bio: string;
+};
+
+type PublicProfileRow = {
+    user_id: string;
     username: string;
     display_name: string;
     bio: string;
@@ -29,7 +37,15 @@ export const getPublicProfile = cache(async (username: string) => {
         .maybeSingle();
 
     if (error) throw new Error("Failed to load public profile", { cause: error });
-    return data as (PublicProfile & { user_id: string }) | null;
+    const row = data as PublicProfileRow | null;
+    if (!row) return null;
+    const profile: PublicProfile = {
+        userId: row.user_id,
+        username: row.username,
+        displayName: row.display_name,
+        bio: row.bio,
+    };
+    return profile;
 });
 
 export const getRoomOwnerProfile = cache(async (ownerId: string) => {
@@ -42,7 +58,7 @@ export const getRoomOwnerProfile = cache(async (ownerId: string) => {
 
     // A failed lookup must not be treated as proof that the profile is absent.
     if (error) throw new Error("Failed to load room owner profile", { cause: error });
-    return data as Pick<PublicProfile, "username" | "display_name"> | null;
+    return data as Pick<PublicProfileRow, "username" | "display_name"> | null;
 });
 
 export const getUsernamesByUserId = async (userIds: string[]) => {

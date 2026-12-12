@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: UserRouteProps) {
     const profile = await getPublicProfile(route.username);
     if (!profile) return {};
     return {
-        title: `${profile.display_name} - ETB`,
+        title: `${profile.displayName} - ETB`,
         alternates: { canonical: getProfilePath(profile.username) },
     };
 }
@@ -30,7 +30,7 @@ export default async function ProfilePage({
     if (!profile) notFound();
     const viewerId = await getUser();
     const rooms = await getRoomsForProfile(
-        profile.user_id,
+        profile.userId,
         profile.username,
         viewerId,
     );
@@ -45,9 +45,9 @@ export default async function ProfilePage({
             deferViewer
             profile={{
                 username: profile.username,
-                displayName: profile.display_name,
+                displayName: profile.displayName,
                 bio: profile.bio,
-                ownerId: viewerId === profile.user_id ? viewerId : undefined,
+                ownerId: viewerId === profile.userId ? viewerId : undefined,
                 rooms,
             }}
         />

@@ -1,4 +1,5 @@
 "use client";
+
 import type { WordSubmission } from "../../../backend/shared/study-formats";
 import {
     acceptsRoomRoute,

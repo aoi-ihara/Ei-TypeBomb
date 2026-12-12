@@ -26,8 +26,8 @@ export function createSearchRequest(query: string, master: RoomTagMaster, prompt
     // Opaque request-local IDs avoid collisions between category/tag names.
     // Preserve the master names for reconstruction of the nested JSON result.
     const entries = master
-        .flatMap(({ category, tags, question_template }) =>
-            [...new Set(tags)].map((tag) => ({ category, tag, question: question_template.replaceAll("{{tag}}", () => tag) })),
+        .flatMap(({ category, tags, question_template: questionTemplate }) =>
+            [...new Set(tags)].map((tag) => ({ category, tag, question: questionTemplate.replaceAll("{{tag}}", () => tag) })),
         )
         .map((entry, index) => ({ ...entry, id: `q${index}` }));
 
