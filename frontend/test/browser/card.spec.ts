@@ -2,8 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 
 const mask = (page: Page) => page.getByRole("button", { name: "解答を表示" });
 const unknown = (page: Page) => page.getByRole("button", { name: "分からない" });
-const correct = (page: Page) => page.getByRole("button", { name: "正解", exact: true });
-const wrong = (page: Page) => page.getByRole("button", { name: "不正解", exact: true });
+const correct = (page: Page) => page.getByRole("button", { name: "思い出せた", exact: true });
+const wrong = (page: Page) => page.getByRole("button", { name: "思い出せなかった", exact: true });
 
 async function start(page: Page, single = false) {
     await page.goto(single ? "/?card&single" : "/?card");
@@ -55,7 +55,7 @@ test("card supports keyboard recall and preserves pause behavior", async ({ page
     await page.getByText("question: " + answer, { exact: true }).click();
     await page.keyboard.press("Enter");
     await expect(correct(page)).toBeEnabled();
-    await page.getByRole("button", { name: "一時停止", exact: true }).click();
+    await page.getByRole("button", { name: "学習を一時停止", exact: true }).click();
     await page.keyboard.press("ArrowRight");
     expect((await recognition(page, answer))?.attempts ?? 0).toBe(0);
     await page.getByRole("button", { name: "再開", exact: true }).click();
@@ -165,7 +165,7 @@ test("card focused mask and rating buttons retain Enter activation", async ({ pa
 
 test("card shortcuts do not act on a focused control outside the question", async ({ page }) => {
     const answer = await start(page);
-    const pause = page.getByRole("button", { name: "一時停止", exact: true });
+    const pause = page.getByRole("button", { name: "学習を一時停止", exact: true });
     await pause.focus();
     await page.keyboard.press("Space");
     // Space retains the native pause action.

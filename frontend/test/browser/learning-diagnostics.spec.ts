@@ -51,10 +51,10 @@ test("pause toolbar copies the experiment JSON and shows a check for three secon
     });
     await page.goto("/");
     await page.getByRole("button", { name: "ゲームを開始", exact: true }).click();
-    await page.getByRole("button", { name: "一時停止", exact: true }).click();
+    await page.getByRole("button", { name: "学習を一時停止", exact: true }).click();
     await page.clock.install();
 
-    const toolbar = page.locator("header").filter({ has: page.getByRole("button", { name: "一時停止", exact: true }) });
+    const toolbar = page.locator("header").filter({ has: page.getByRole("button", { name: "学習を一時停止", exact: true }) });
     const diagnostic = toolbar.getByRole("button", { name: "診断", exact: true });
     await expect(diagnostic).toHaveText("");
     await expect(diagnostic.locator('[data-icon="activity"]')).toBeVisible();

@@ -20,6 +20,7 @@ import {
 import KanaTypingBoxes from "@/components/recall/KanaTypingBoxes";
 import {
     decodeKanaProgress,
+    kanaCompositionLayout,
     editKanaCell,
     normalizeKanaKey,
     hasHiragana,
@@ -99,6 +100,8 @@ function TypingAttempt({
     remoteHintLength?: number;
     onHintChange?: (length: number) => void;
 }) {
+    const promptId = useId();
+    const [inputFocused, setInputFocused] = useState(false);
     // Adaptive practice must offer a genuinely unaided attempt.
     const baseHintCount = hasDuplicateMeaning && !learningMode ? 1 : 0;
     const initialCueLength = english
@@ -695,7 +698,25 @@ function TypingAttempt({
     const confirmedKana = remoteKanaProgress?.committed ?? input.join("");
     const composingKana = remoteKanaProgress?.composing ?? kanaComposing;
 
-    const promptId = useId();
+    const activeValue = input[currentSelection];
+    const previousValue = input[currentSelection - 1];
+    const activeHint = isKanaAnswer && kanaComposing
+        ? kanaCompositionLayout(english, currentSelection, kanaComposing, hintLength)
+              .hintRoman.slice(kanaComposing.length).join(" ")
+        : currentSelection < hintLength
+          ? english[currentSelection]
+          : "";
+    const typingStatus = inputFocused && !isReadonly && !isPaused
+        ? [
+              !activeValue && !kanaComposing && previousValue?.trim() &&
+                  `${currentSelection}文字目、${previousValue}`,
+              `${currentSelection + 1}文字目`,
+              kanaComposing ? `ローマ字 ${Array.from(kanaComposing).join(" ")}`
+                  : activeValue?.trim() || (english[currentSelection] === " " ? "空白" : "未入力"),
+              activeHint?.trim() && `ヒント ${activeHint}`,
+          ].filter(Boolean).join("、")
+        : "";
+
     const selectKanaIndex = (index: number) => {
         if (completedRef.current || isReadonly || index < 0 || index >= english.length) return;
         if (index !== currentSelection) {
@@ -724,6 +745,7 @@ function TypingAttempt({
                 </div>
             </div>
             {masteryProgress}
+            <div role="status" className="sr-only">{typingStatus}</div>
             <div className="w-full flex justify-center">
                 <div
                     data-question-slide-width
@@ -826,7 +848,6 @@ function TypingAttempt({
                                     <button
                                         key={index}
                                         type="button"
-                                        tabIndex={-1}
                                         aria-disabled={isReadonly || undefined}
                                         aria-label={`${index + 1}文字目、空白`}
                                         className={`relative cursor-text z-20 font-bold font-serif w-4 h-16 active:scale-95 rounded-sm text-2xl transition-all p-1 duration-150 ease-etb ${isSelected ? "bg-(--color-border)" : ""}`}
@@ -844,7 +865,6 @@ function TypingAttempt({
                                 <button
                                     key={index}
                                     type="button"
-                                    tabIndex={-1}
                                     aria-disabled={isReadonly || undefined}
                                     aria-label={[
                                         `${index + 1}文字目`,
@@ -891,7 +911,9 @@ function TypingAttempt({
                                 if (!imeActive.current && !(event.nativeEvent as InputEvent).isComposing)
                                     consumeInput(event.currentTarget);
                             }}
+                            onBlur={() => setInputFocused(false)}
                             onFocus={() => {
+                                setInputFocused(true);
                                 setTimeout(() => {
                                     inputRef.current?.scrollIntoView({
                                         behavior: "smooth",
@@ -900,7 +922,11 @@ function TypingAttempt({
                                 }, 300);
                             }}
                             className="absolute inset-0 w-full h-full opacity-[0.01] z-10"
-                            aria-label="回答を入力"
+                            aria-label={
+                                isKanaAnswer
+                                    ? "ローマ字で日本語の回答を入力"
+                                    : "英数字で回答を入力"
+                            }
                             aria-describedby={promptId}
                             autoComplete="off"
                             autoCapitalize="off"
