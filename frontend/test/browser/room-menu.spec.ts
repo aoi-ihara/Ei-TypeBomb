@@ -70,8 +70,10 @@ test("offline play fills its room grid column before and after opening the menu"
     await expect(page.getByRole("menuitem", { name: "カード", exact: true })).toBeFocused();
     await page.keyboard.press("Home");
     await expect(page.getByRole("menuitem", { name: "タイピング" })).toBeFocused();
+    // This fixture disables selection practice; only input and card are available.
+    await expect(page.getByRole("menuitem", { name: "選択問題" })).toHaveCount(0);
     await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("menuitem", { name: "選択問題" })).toBeFocused();
+    await expect(page.getByRole("menuitem", { name: "カード", exact: true })).toBeFocused();
     await page.keyboard.press("ArrowUp");
     await expect(page.getByRole("menuitem", { name: "タイピング" })).toBeFocused();
     await page.keyboard.press("Shift+Enter");
