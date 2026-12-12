@@ -36,10 +36,20 @@ export const sanitizePageview: BeforeSendFn = (event) => {
             .filter((key) => Object.hasOwn(event.properties, key))
             .map((key) => [key, event.properties[key]]),
     );
+    const { pathname, origin, host } = window.location;
+    const route = pageRoute(pathname);
     return {
         event: event.event,
         uuid: event.uuid,
         timestamp: event.timestamp,
-        properties: { ...properties, app: "ei-typebomb", page_route: pageRoute(window.location.pathname) },
+        properties: {
+            ...properties,
+            app: "ei-typebomb",
+            page_route: route,
+            // Restore only redacted navigation fields after the SDK denylist.
+            "$pathname": route,
+            "$current_url": origin + route,
+            "$host": host,
+        },
     };
 };
