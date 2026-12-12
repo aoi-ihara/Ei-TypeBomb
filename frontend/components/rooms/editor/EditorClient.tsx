@@ -178,6 +178,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
 
     // Do not auto-save restored Next.js/bfcache state until it is checked against the DB.
     const isLoadedRef = useRef(false);
+    const [editorReady, setEditorReady] = useState(false);
     const editVersionRef = useRef(initialRoom.editVersion ?? -1);
     const syncedSnapshotRef = useRef(snapshotFromRoom(initialRoom));
     const pendingLatestRoomRef = useRef<Room | null>(null);
@@ -286,12 +287,16 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         setHasPassword(room.hasPassword === true);
         applyEditorSnapshot(latest);
         isLoadedRef.current = true;
+        setEditorReady(true);
     };
 
     const refreshRoomData = useCallback(async (): Promise<boolean> => {
         const refreshSequence = ++refreshSequenceRef.current;
         ++saveGenerationRef.current;
         isLoadedRef.current = false;
+        setEditorReady(false);
+        // A pending conflict snapshot belongs to the previous refresh only.
+        pendingLatestRoomRef.current = null;
 
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         if (maxSaveTimerRef.current) clearTimeout(maxSaveTimerRef.current);
@@ -332,12 +337,15 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             setHasPassword(latest.hasPassword === true);
             applyEditorSnapshot(merged);
             isLoadedRef.current = true;
+            setEditorReady(true);
             // Re-evaluate auto-save even if the user edited while the refresh
             // was pending and the merged field references did not change.
             setSyncRevision((revision) => revision + 1);
             return true;
         } catch (error) {
             if (refreshSequence !== refreshSequenceRef.current) return false;
+            isLoadedRef.current = false;
+            setEditorReady(false);
             console.error("Failed to refresh room editor:", error);
             setEditorSyncError(
                 "セットの最新情報を取得できませんでした。再読み込みしてください。",
@@ -1122,6 +1130,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
 
             <section
                 aria-labelledby="room-editor-settings"
+                data-editor-ready={editorReady ? "true" : "false"}
                 className="w-full grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]"
             >
                 <MorphDialog

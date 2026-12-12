@@ -1194,7 +1194,6 @@ test("format toggles save, and a card-only room starts directly and blocks disab
         await page.context().addCookies([{ name, value, url: origin }]);
         const editorUrl = origin + "/@test_user.name/link-only/edit";
         await page.goto(editorUrl);
-        await page.waitForLoadState("networkidle");
         const settings = page.getByRole("region", { name: "設定", exact: true });
         const openFormats = settings.getByRole("button", { name: "学習形式", exact: true });
         const formats = page.getByRole("dialog", { name: "学習形式", exact: true });
@@ -1203,6 +1202,7 @@ test("format toggles save, and a card-only room starts directly and blocks disab
         await expect(formats).toHaveCount(0);
         await expect(page.getByRole("button", { name: "入力", exact: true })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "選択", exact: true })).toHaveCount(0);
+        await expect(settings).toHaveAttribute("data-editor-ready", "true", { timeout: 15_000 });
         await openFormats.click();
         await expect(formats).toBeVisible();
         await expect(typing).toHaveAttribute("aria-pressed", "true");
@@ -1213,7 +1213,7 @@ test("format toggles save, and a card-only room starts directly and blocks disab
         await expect(formats).toHaveCount(0);
         await expect.poll(() => unlistedRoom.disabled_formats).toEqual(["typing", "multiple_choice"]);
         await page.reload();
-        await page.waitForLoadState("networkidle");
+        await expect(settings).toHaveAttribute("data-editor-ready", "true", { timeout: 15_000 });
         await openFormats.click();
         await expect(typing).toHaveAttribute("aria-pressed", "false");
         await expect(choice).toHaveAttribute("aria-pressed", "false");
@@ -1226,8 +1226,10 @@ test("format toggles save, and a card-only room starts directly and blocks disab
         }
         const guest = await browser.newPage();
         await guest.goto(origin + detail);
-        await guest.waitForLoadState("networkidle");
-        await guest.getByRole("button", { name: "オフライン", exact: true }).click();
+        const offline = guest.getByRole("button", { name: "オフライン", exact: true });
+        await expect(guest.locator("[data-room-play-controls]")).toHaveAttribute("data-hydrated", "true");
+        await expect(offline).toBeEnabled();
+        await offline.click();
         await expect(guest.getByRole("dialog", { name: "出題形式" })).toHaveCount(0);
         await expect(guest).toHaveURL(origin + detail + "/offline?answerMode=card");
         await expect(guest.getByRole("button", { name: "解答を表示" })).toBeEnabled();

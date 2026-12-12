@@ -12,6 +12,7 @@ import posthog from "posthog-js";
 import Link from "next/link";
 import { useNavigation } from "@/components/layout/Navigation";
 import { scheduleRoomPrefetch } from "@/lib/room/prefetch-queue";
+import RoomMasteryBar from "./RoomMasteryBar";
 import type { RoomMastery } from "@/lib/playground/room-mastery";
 
 export default function RoomCard({
@@ -144,24 +145,7 @@ export default function RoomCard({
             >
                 {mastery && (
                     <div className="absolute inset-0 rounded-lg overflow-hidden pointer-events-none">
-                        <div
-                            className="room-mastery-enter absolute inset-x-0 top-0 h-1"
-                            style={{ background: mastery.gradient }}
-                            role="progressbar"
-                            aria-label="単語の記憶安定度の分布"
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={
-                                mastery.progress.total
-                                    ? Math.round(
-                                          (mastery.progress.masteredNow /
-                                              mastery.progress.total) *
-                                              100,
-                                      )
-                                    : 0
-                            }
-                            aria-valuetext={`${mastery.progress.masteredNow} / ${mastery.progress.total} 語を現在習得。3時間後も ${mastery.progress.masteredAfter3Hours} 語、24時間後も ${mastery.progress.masteredAfter24Hours} 語は維持する予測`}
-                        />
+                        <RoomMasteryBar className="h-1" mastery={mastery} />
                     </div>
                 )}
                 <div className="flex h-full flex-col items-start gap-4">
