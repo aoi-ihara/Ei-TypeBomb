@@ -7,8 +7,7 @@ import type { Room } from "@/type";
 import RoomCard from "@/components/rooms/RoomCard";
 import Button from "@/components/ui/Button";
 import { roomListRenderCount } from "@/lib/room/list-return";
-import { useRoomListViewer } from "./RoomListViewerProvider";
-import { useRoomMastery } from "./useRoomMastery";
+import { useRoomMastery } from "./RoomMasteryProvider";
 
 const PAGE_SIZE = 24;
 
@@ -30,8 +29,6 @@ export default function RoomGrid({
     onRoomNavigate,
 }: RoomGridProps) {
     const pathname = usePathname();
-    const { snapshot, authEpoch } = useRoomListViewer();
-    const userId = snapshot.currentUser?.id ?? null;
     const navigation = useRoomNavigation();
     // Plain grids (such as public profiles) use the same history as the feed.
     // Filtered feeds can supply their own selection and restoration state.
@@ -71,13 +68,7 @@ export default function RoomGrid({
     const sentinelRef = useRef<HTMLDivElement>(null);
     const hasMore = renderCount < rooms.length;
     const visibleRooms = rooms.slice(0, renderCount);
-    const mastery = useRoomMastery(
-        userId,
-        pathname,
-        visibleRooms.map((room) => room.id),
-        snapshot.status === "ready",
-        authEpoch,
-    );
+    const mastery = useRoomMastery(visibleRooms.map((room) => room.id));
 
     useEffect(() => {
         const sentinel = sentinelRef.current;

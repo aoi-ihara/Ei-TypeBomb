@@ -331,6 +331,7 @@ function viewerProvider({ fetch, toggleSavedRoom } = {}) {
         exports, AbortController, fetch, console, window, document, queueMicrotask,
         require(id) {
             if (id === "@/lib/room/save") return { toggleSavedRoom };
+            if (id === "./RoomMasteryProvider") return { RoomMasteryProvider: Symbol() };
             if (id === "@/lib/auth/viewer-change") return { VIEWER_AUTH_CHANGE_KEY: "etb:viewer-auth-change", viewerAuthCookies: () => "" };
             if (id === "react/jsx-runtime") return { jsx: (_, props) => props };
             if (id === "react") return {
@@ -694,7 +695,7 @@ test("mastery keyset pagination keeps later sets when earlier memory rows are de
         "@/lib/auth/memory-session": { getMemoryAuthStatus: async () => ({ userId: user, error: null }) },
         "@/lib/playground/memory-sync-format": { UUID: /^[0-9a-f-]{36}$/ },
         "@/lib/playground/memory": { toMemoryState: row => row },
-        "@/lib/playground/room-mastery": { buildRoomMastery: (id, items, memories) => ({ count: memories.size }) },
+        "@/lib/playground/room-mastery": { buildRoomMasteryFromIds: (id, itemIds, memories) => ({ count: memories.size, itemIds }) },
         "@/lib/db/server": {
             createClient: async () => ({
                 from(table) {
@@ -718,12 +719,13 @@ test("mastery keyset pagination keeps later sets when earlier memory rows are de
                 },
             }),
             createAdminClient: async () => ({
-                from() {
+                from(table) {
+                    assert.equal(table, "rooms");
                     const query = {
-                        select() { return query; },
-                        in() { return query; },
-                        or() { return query; },
-                        async returns() { return { data: [{ id: second, items: [{ id: item(0) }] }], error: null }; },
+                        select(fields) { assert.equal(fields, "id, itemIds:room_mastery_item_ids"); return query; },
+                        in(column, ids) { assert.equal(column, "id"); assert.deepEqual([...ids], [first, second]); return query; },
+                        or(filter) { assert.equal(filter, `visibility.in.(public,unlisted),user_id.eq.${user}`); return query; },
+                        async returns() { return { data: [{ id: second, itemIds: [item(0)] }], error: null }; },
                     };
                     return query;
                 },
@@ -733,6 +735,8 @@ test("mastery keyset pagination keeps later sets when earlier memory rows are de
     const result = await POST({ json: async () => ({ roomIds: [first, second] }) });
     assert.equal(result.status, 200);
     assert.equal(result.body.mastery[second].count, 1);
+    assert.deepEqual([...result.body.mastery[second].itemIds], [item(0)]);
+    assert.equal(result.headers["Cache-Control"], "private, no-store, max-age=0");
     assert.equal(result.body.mastery[first], undefined);
     assert.deepEqual(calls, ["room_id", "id", "room_id", "id"]);
 });

@@ -45,6 +45,10 @@ begin
         and public.room_item_data(r) = edited) then
         raise exception 'Failed edit changed data or legacy JSON was written';
     end if;
+    if (select public.room_mastery_item_ids(r) from public.rooms r where id = room_id1)
+        is distinct from array['other', 'legacy'] then
+        raise exception 'Mastery item IDs lost original IDs or position order';
+    end if;
     saved := public.write_room(room_id1, owner_id, 1, jsonb_build_object('items',edited));
     if (saved->>'edit_version')::integer <> 1 then raise exception 'No-op changed version'; end if;
     saved := public.write_room(room_id1, owner_id, 1, jsonb_build_object('items',jsonb_build_array(edited->1)));
@@ -82,7 +86,10 @@ delete from public.rooms where id = '7b3108cb-250d-49ec-b83c-52098730d790';
 do $$
 begin
     if exists (select 1 from public.items where room_id = '7b3108cb-250d-49ec-b83c-52098730d790')
-       or has_table_privilege('anon', 'public.items', 'SELECT') then
+       or has_table_privilege('anon', 'public.items', 'SELECT')
+       or has_function_privilege('anon', 'public.room_mastery_item_ids(public.rooms)', 'EXECUTE')
+       or has_function_privilege('authenticated', 'public.room_mastery_item_ids(public.rooms)', 'EXECUTE')
+       or not has_function_privilege('service_role', 'public.room_mastery_item_ids(public.rooms)', 'EXECUTE') then
         raise exception 'Cascade or anonymous permissions incorrect';
     end if;
 end;

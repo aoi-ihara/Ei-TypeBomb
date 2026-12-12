@@ -3,8 +3,7 @@ import { createAdminClient, createClient } from "@/lib/db/server";
 import { getMemoryAuthStatus } from "@/lib/auth/memory-session";
 import { toMemoryState, type ItemMemoryState } from "@/lib/playground/memory";
 import { UUID } from "@/lib/playground/memory-sync-format";
-import { buildRoomMastery, type RoomMastery } from "@/lib/playground/room-mastery";
-import type { Item } from "@/type";
+import { buildRoomMasteryFromIds, type RoomMastery } from "@/lib/playground/room-mastery";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store, max-age=0" };
@@ -15,7 +14,7 @@ const response = (body: unknown, status = 200) => NextResponse.json(body, { stat
 
 type RoomRow = {
     id: string;
-    items: Item[];
+    itemIds: string[];
 };
 
 export async function POST(request: Request) {
@@ -68,7 +67,7 @@ export async function POST(request: Request) {
         let rowCount = 0;
         for (;;) {
             const query = supabase.from("item_memory")
-                .select("user_id, room_id, id, stability, difficulty, review_count, last_reviewed_at, answer_mode_stats")
+                .select("room_id, id, stability, difficulty, review_count, last_reviewed_at, answer_mode_stats")
                 .eq("user_id", userId).in("room_id", roomIds)
                 .order("room_id").order("id").limit(PAGE_SIZE);
             // Keyset pagination: deletions before the cursor cannot shift later rows.
@@ -80,7 +79,7 @@ export async function POST(request: Request) {
             if (rowCount > MAX_ROWS) return response({}, 503);
             for (const row of data) {
                 const memories = byRoom.get(row.room_id) ?? new Map<string, ItemMemoryState>();
-                memories.set(row.id, toMemoryState(row));
+                memories.set(row.id, toMemoryState({ ...row, user_id: userId }));
                 byRoom.set(row.room_id, memories);
             }
             if (data.length < PAGE_SIZE) break;
@@ -91,18 +90,18 @@ export async function POST(request: Request) {
             // Same access boundary as the saved/profile lists. Public and
             // unlisted sets are readable; private sets are owner-only here.
             // The admin client is needed for room metadata, not personal memory.
-            // Read current items only for sets with memory, in a single query.
+            // Read current item IDs only for sets with memory, in a single query.
             const admin = await createAdminClient();
             const { data, error } = await admin.from("rooms")
-                .select("id, items:room_item_data")
+                .select("id, itemIds:room_mastery_item_ids")
                 .in("id", [...byRoom.keys()])
                 .or(`visibility.in.(public,unlisted),user_id.eq.${userId}`)
                 .returns<RoomRow[]>();
             if (error || !data) return response({}, 503);
             const now = Date.now();
             for (const room of data) {
-                if (!Array.isArray(room.items)) continue;
-                const summary = buildRoomMastery(room.id, room.items, byRoom.get(room.id)!, now);
+                if (!Array.isArray(room.itemIds)) continue;
+                const summary = buildRoomMasteryFromIds(room.id, room.itemIds, byRoom.get(room.id)!, now);
                 if (summary) mastery[room.id] = summary;
             }
         }
