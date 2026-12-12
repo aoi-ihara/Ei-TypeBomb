@@ -70,6 +70,7 @@ type Props = {
     onRecallComplete?: (observation: RecallObservation) => void;
     stopRecommended?: boolean;
     soloMode?: boolean;
+    reserveTopSpace?: boolean;
     isPaused?: boolean;
     answerMode: OfflineAnswerMode;
     choiceOptions?: string[];
@@ -130,6 +131,7 @@ export default function GameView({
     onRecallComplete,
     stopRecommended = false,
     soloMode = false,
+    reserveTopSpace = true,
     isPaused = false,
     answerMode,
     choiceOptions,
@@ -436,7 +438,7 @@ export default function GameView({
             )}
 
             <div
-                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 pt-17 h-full justify-end flex flex-col`}
+                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 ${reserveTopSpace ? "pt-17" : "pt-4"} h-full justify-end flex flex-col`}
             >
                 <div
                     inert={isReconnecting || isPaused}
