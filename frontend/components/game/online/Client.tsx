@@ -67,6 +67,7 @@ import {
 type Props = {
     clusterServers: string[];
     roomId: string;
+    backHref: string;
     visibility: RoomVisibility;
     accountDisplayName?: string | null;
 };
@@ -82,7 +83,7 @@ const MAX_CURRENT_INPUT_LENGTH = 4096;
 const ONLINE_HINT_DELAYS_MS = [1_000, 1_500, 2_000, 2_500];
 
 export default function Clinet({
-    clusterServers, roomId: analyticsRoomId, visibility, accountDisplayName = null,
+    clusterServers, roomId: analyticsRoomId, backHref, visibility, accountDisplayName = null,
 }: Props) {
     const { bombRef, explode, resetExplosion, explosionLayer } =
         useBombExplosion();
@@ -1363,6 +1364,10 @@ export default function Clinet({
                 onWatch={handleWatch}
                 onStartGame={handleStartGame}
                 onLeave={handleLeave}
+                onBack={() => {
+                    startNavigationProgress();
+                    router.push(backHref);
+                }}
             />
             <header className="absolute top-0 right-0 flex justify-end p-4 gap-4">
                 <GameSettings

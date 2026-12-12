@@ -60,6 +60,7 @@ type Props = {
     onWatch?: () => void;
     onStartGame?: () => void;
     onLeave?: () => void;
+    onBack?: () => void;
     enableRemoteTypingSync?: boolean;
     learningMode?: LearningMode;
     initialCueRatio?: number;
@@ -119,6 +120,7 @@ export default function GameView({
     onWatch,
     onStartGame,
     onLeave,
+    onBack,
     enableRemoteTypingSync = true,
     learningMode,
     initialCueRatio,
@@ -135,6 +137,23 @@ export default function GameView({
     onResume,
     onStop,
 }: Readonly<Props>) {
+    const roomTitle = (
+        <>
+            {onBack && (
+                <Button
+                    variant="text"
+                    aria-label="戻る"
+                    iconName="chevronLeft"
+                    padding="small"
+                    className="w-fit shrink-0"
+                    onClick={onBack}
+                />
+            )}
+            <span className="min-w-0 truncate font-bold font-mono text-lg" data-cursor="text">
+                {room?.title}
+            </span>
+        </>
+    );
     const currentTurnUser = users[currentTurn] as User | undefined;
     const isReconnecting = room !== null && connection !== null;
     const isParticipant = users.some((user) => user.id === userId);
@@ -400,6 +419,11 @@ export default function GameView({
                             セットを作成
                         </Button>
                         {resultExtraActions}
+                        {onBack && (
+                            <Button variant="text" iconName="chevronLeft" onClick={onBack}>
+                                セットへ戻る
+                            </Button>
+                        )}
                     </div>
                 </div>
             )}
@@ -542,18 +566,16 @@ export default function GameView({
 
             {soloMode ? (
                 <div
-                    className="absolute top-0 left-0 pl-4 pt-3 w-1/2 truncate line-clamp-1 font-bold font-mono text-lg"
-                    data-cursor="text"
+                    className="absolute top-0 left-0 pl-4 pt-1.5 w-1/2 flex items-center"
                 >
-                    {room?.title}
+                    {roomTitle}
                 </div>
             ) : (
                 <div className="w-full relative md:order-1 flex justify-center items-center h-full">
                     <div
-                        className="absolute top-0 left-0 pl-4 md:top-3 w-full flex truncate line-clamp-1 font-bold font-mono text-lg"
-                        data-cursor="text"
+                        className="absolute top-0 left-0 pl-4 md:top-1.5 w-1/2 md:w-full flex items-center"
                     >
-                        {room?.title}
+                        {roomTitle}
                     </div>
                     <UsersView
                         bombRef={bombRef}

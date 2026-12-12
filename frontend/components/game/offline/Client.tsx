@@ -950,6 +950,13 @@ export default function Client({
     }, [backgroundMusic]);
 
     const activeLearningPlan = currentTurnPlan;
+    const handleBack = () => {
+        captureQuit();
+        void flushPendingMemory().finally(() => {
+            startNavigationProgress();
+            router.push(getRoomPath(room));
+        });
+    };
 
     return (
         <>
@@ -995,9 +1002,7 @@ export default function Client({
                             <Button
                                 className="w-full"
                                 iconName="arrowLeft"
-                                onClick={() =>
-                                    router.push(getRoomPath(room))
-                                }
+                                onClick={handleBack}
                             >
                                 セットへ戻る
                             </Button>
@@ -1105,13 +1110,8 @@ export default function Client({
                     router.push(getSignInUrl());
                 }}
                 enableRemoteTypingSync={false}
-                onStop={() => {
-                    captureQuit();
-                    void flushPendingMemory().finally(() => {
-                        startNavigationProgress();
-                        router.push(getRoomPath(room));
-                    });
-                }}
+                onStop={handleBack}
+                onBack={handleBack}
                 resultExtraActions={
                     <Button
                         iconName="link"
