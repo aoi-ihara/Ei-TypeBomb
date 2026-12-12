@@ -250,3 +250,76 @@ test("personalized list hides old cards while external auth is reverified and re
         release();
     }
 });
+
+for (const delayed of [false, true]) {
+    test(`detail and related rooms share mastery requests (delayed: ${delayed})`, async ({ page }) => {
+        if (delayed) {
+            await page.addInitScript(() => {
+                let release!: () => void;
+                const ready = new Promise<void>(resolve => { release = resolve; });
+                window.fixtureRelatedRoomsGate = { roomId: "room-73", ready, release };
+            });
+        }
+        await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+            currentUser: { id: "viewer-a", email: null, displayName: null },
+            ownedRoomIds: [], savedRoomIds: [],
+        } }));
+        const batches: string[][] = [];
+        let releaseResponse!: () => void;
+        const responseReady = new Promise<void>(resolve => { releaseResponse = resolve; });
+        await page.route("**/api/room-mastery", async route => {
+            const { roomIds } = route.request().postDataJSON() as { roomIds: string[] };
+            batches.push(roomIds);
+            if (delayed && roomIds.includes("room-73")) await responseReady;
+            await route.fulfill({ json: {
+                userId: "viewer-a", mastery: Object.fromEntries(roomIds.map(id => [id, summary])),
+            } });
+        });
+        try {
+            await page.goto("http://127.0.0.1:3102/room-73");
+            const related = page.getByRole("region", { name: "関連するセット" });
+            if (delayed) {
+                await expect.poll(() => batches).toEqual([["room-73"]]);
+                await page.evaluate(() => window.fixtureRelatedRoomsGate?.release());
+                await expect(related.getByRole("link", { name: "セットを開く" })).toHaveCount(2);
+                releaseResponse();
+            }
+            await expect(related.getByRole("progressbar")).toHaveCount(2);
+            await expect(page.getByRole("progressbar")).toHaveCount(3);
+            expect(batches.map(batch => [...batch].sort())).toEqual(
+                delayed ? [["room-73"], ["room-74"]] : [["room-73", "room-74"]],
+            );
+        } finally {
+            releaseResponse();
+        }
+    });
+}
+
+test("returning to detail reloads progress after guest learning", async ({ page }) => {
+    let visits = 0;
+    await page.route("**/api/room-list-viewer", route => route.fulfill({ json: {
+        currentUser: null, ownedRoomIds: [], savedRoomIds: [],
+    } }));
+    await page.route("**/api/room-mastery", route => {
+        const body = route.request().postDataJSON();
+        expect(body.publicItemsOnly).toBe(true);
+        if (body.roomIds.includes("room-73")) visits++;
+        return route.fulfill({ json: { itemIdsByRoom: { "room-73": ["known", "new"] } } });
+    });
+    await page.goto("http://127.0.0.1:3102/room-73");
+    const detailBar = page.getByRole("progressbar").first();
+    const related = page.getByRole("region", { name: "関連するセット" });
+    await expect.poll(() => visits).toBe(1);
+    await expect(detailBar).toHaveCount(0);
+    await related.locator('[data-room-list-card="room-74"]').getByRole("link", { name: "セットを開く" }).click();
+    await expect(page).toHaveURL(/\/room-74$/);
+    // Model the local memory written by a completed guest review while away.
+    await page.evaluate(() => localStorage.setItem("playground-memory:guest:room-73", JSON.stringify({
+        known: { roomId: "room-73", userId: "playground-guest", itemId: "known", stability: 8,
+            difficulty: 5, reviewCount: 1, lastReviewedAt: new Date().toISOString() },
+    })));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/room-73$/);
+    await expect(detailBar).toHaveAttribute("aria-valuenow", "50");
+    expect(visits).toBe(2);
+});

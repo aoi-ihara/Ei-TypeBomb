@@ -1,9 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { usePathname } from "next/navigation";
-import { useRoomListViewer } from "@/components/rooms/RoomListViewerProvider";
-import { useRoomMastery } from "@/components/rooms/useRoomMastery";
+import { useRoomMastery } from "@/components/rooms/RoomMasteryProvider";
 import RoomMasteryBar from "@/components/rooms/RoomMasteryBar";
 import Shell from "@/components/layout/Shell";
 import { useRoomListBackHref } from "@/components/layout/RoomBrowser";
@@ -18,15 +16,7 @@ export default function RoomDetailShell({
     children: ReactNode;
 }) {
     const backHref = useRoomListBackHref();
-    const pathname = usePathname();
-    const { snapshot, authEpoch } = useRoomListViewer();
-    const mastery = useRoomMastery(
-        snapshot.currentUser?.id ?? null,
-        pathname,
-        [roomId],
-        snapshot.status === "ready",
-        authEpoch,
-    )[roomId];
+    const mastery = useRoomMastery([roomId])[roomId];
 
     return (
         <Shell
