@@ -1,22 +1,45 @@
-name: Frontend input tests
+name: Frontend CI
 
 on:
     pull_request:
-        paths:
-            - "frontend/**"
-            - ".github/workflows/frontend-input-tests.yml"
     push:
         branches: [main]
-        paths:
-            - "frontend/**"
-            - ".github/workflows/frontend-input-tests.yml"
 
 permissions:
     contents: read
 
+concurrency:
+    group: frontend-ci-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
 jobs:
-    input:
+    changes:
         runs-on: ubuntu-latest
+        outputs:
+            typecheck: ${{ steps.select.outputs.typecheck }}
+            unit: ${{ steps.select.outputs.unit }}
+            routing: ${{ steps.select.outputs.routing }}
+            browser: ${{ steps.select.outputs.browser }}
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "24"
+            - run: node --test frontend/test/ci-changes.test.mjs
+            - id: select
+              env:
+                  CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+              run: node frontend/scripts/ci-changes.mjs --ci
+
+    typecheck:
+        needs: changes
+        if: needs.changes.outputs.typecheck == 'true'
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: frontend
         steps:
             - uses: actions/checkout@v4
             - uses: actions/setup-node@v4
@@ -24,29 +47,131 @@ jobs:
                   node-version: "24"
                   cache: npm
                   cache-dependency-path: frontend/package-lock.json
-            - name: Install dependencies
-              run: npm ci
-              working-directory: frontend
-            - name: Test kana and hyphen input
-              run: npm run test:kana
-              working-directory: frontend
-            - name: Install Playwright browsers
-              run: npx playwright install --with-deps chromium webkit
-              working-directory: frontend
-            - name: Profile and room routing
-              run: npm run test:profile-routing
-              working-directory: frontend
+            - run: bash scripts/ci-timed.sh "Install dependencies" npm ci
+            - run: bash scripts/ci-timed.sh "Typecheck" npx tsc --noEmit
+
+    unit:
+        needs: changes
+        if: needs.changes.outputs.unit == 'true'
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: frontend
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "24"
+                  cache: npm
+                  cache-dependency-path: frontend/package-lock.json
+            - run: bash scripts/ci-timed.sh "Install dependencies" npm ci
+            - name: Build regression suites
+              run: |
+                  status=0
+                  for suite in import kana bot-typing editor room-cache room-list settings account feedback; do
+                      bash scripts/ci-timed.sh "$suite" npm run "test:$suite" || status=1
+                  done
+                  exit "$status"
+
+    routing:
+        needs: changes
+        if: needs.changes.outputs.routing == 'true'
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: frontend
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "24"
+                  cache: npm
+                  cache-dependency-path: frontend/package-lock.json
+            - run: bash scripts/ci-timed.sh "Install dependencies" npm ci
+            - uses: actions/cache@v4
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-${{ runner.os }}-${{ runner.arch }}-chromium-${{ hashFiles('frontend/package-lock.json') }}
+            - uses: actions/cache@v4
+              with:
+                  path: ${{ runner.temp }}/etb-profile-routes-cache
+                  key: next-routing-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/app/**', 'frontend/components/**', 'frontend/docs/**', 'frontend/lib/**', 'frontend/pages/**', 'frontend/public/**', 'frontend/type/**', 'frontend/test/**', '!frontend/test/browser/room-app/.next/**', 'frontend/*.ts', 'frontend/*.mjs', 'frontend/*.json', 'backend/shared/**', '!backend/shared/node_modules/**') }}
+                  restore-keys: |
+                      next-routing-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-
+            - run: bash scripts/ci-timed.sh "Install Chromium" npx playwright install --with-deps chromium
+            - run: bash scripts/ci-timed.sh "Production profile routing" npm run test:profile-routing
               env:
                   ETB_PROFILE_ROUTING_PRODUCTION: "1"
-            - name: Test selection keyboard interactions in browsers
-              run: npm run test:selection-browser
-              working-directory: frontend
-            - name: Typecheck
-              run: npx tsc --noEmit
-              working-directory: frontend
-            - name: Room cache regression tests
-              run: npm run test:room-cache
-              working-directory: frontend
-            - name: Room list regression tests
-              run: npm run test:room-list
-              working-directory: frontend
+                  ETB_PROFILE_ROUTING_CACHE_DIR: ${{ runner.temp }}/etb-profile-routes-cache
+
+    browser:
+        needs: changes
+        if: needs.changes.outputs.browser == 'true'
+        name: Browser tests (${{ matrix.browser }})
+        strategy:
+            fail-fast: false
+            matrix:
+                browser: [chromium, webkit]
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: frontend
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "24"
+                  cache: npm
+                  cache-dependency-path: frontend/package-lock.json
+            - run: bash scripts/ci-timed.sh "Install dependencies" npm ci
+            - uses: actions/cache@v4
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ matrix.browser }}-${{ hashFiles('frontend/package-lock.json') }}
+            - uses: actions/cache@v4
+              with:
+                  path: frontend/test/browser/room-app/.next/dev/cache/turbopack
+                  key: next-browser-v1-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/app/**', 'frontend/components/**', 'frontend/docs/**', 'frontend/lib/**', 'frontend/pages/**', 'frontend/public/**', 'frontend/type/**', 'frontend/test/**', '!frontend/test/browser/room-app/.next/**', 'frontend/*.ts', 'frontend/*.mjs', 'frontend/*.json', 'backend/shared/**', '!backend/shared/node_modules/**') }}
+                  restore-keys: |
+                      next-browser-v1-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-
+            - run: bash scripts/ci-timed.sh "Install browser" npx playwright install --with-deps ${{ matrix.browser }}
+            - run: bash scripts/ci-timed.sh "Browser tests" npm run test:selection-browser -- --project=${{ matrix.browser }}
+            - name: Upload failure diagnostics
+              if: failure()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: playwright-${{ matrix.browser }}-${{ github.run_attempt }}
+                  path: |
+                      frontend/playwright-report/
+                      frontend/test-results/
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+    input:
+        if: ${{ always() }}
+        needs: [changes, typecheck, unit, routing, browser]
+        runs-on: ubuntu-latest
+        steps:
+            - name: Require selected frontend checks to pass
+              env:
+                  PLAN: ${{ needs.changes.result }}
+                  TYPECHECK_SELECTED: ${{ needs.changes.outputs.typecheck }}
+                  TYPECHECK_RESULT: ${{ needs.typecheck.result }}
+                  UNIT_SELECTED: ${{ needs.changes.outputs.unit }}
+                  UNIT_RESULT: ${{ needs.unit.result }}
+                  ROUTING_SELECTED: ${{ needs.changes.outputs.routing }}
+                  ROUTING_RESULT: ${{ needs.routing.result }}
+                  BROWSER_SELECTED: ${{ needs.changes.outputs.browser }}
+                  BROWSER_RESULT: ${{ needs.browser.result }}
+              run: |
+                  test "$PLAN" = success
+                  check() {
+                      case "$1:$2" in
+                          true:success|false:skipped) return 0 ;;
+                          *) echo "Unexpected check outcome: $1:$2"; return 1 ;;
+                      esac
+                  }
+                  check "$TYPECHECK_SELECTED" "$TYPECHECK_RESULT"
+                  check "$UNIT_SELECTED" "$UNIT_RESULT"
+                  check "$ROUTING_SELECTED" "$ROUTING_RESULT"
+                  check "$BROWSER_SELECTED" "$BROWSER_RESULT"

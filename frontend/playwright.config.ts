@@ -3,7 +3,16 @@ export default defineConfig({
   testDir: "./test/browser",
   testMatch: "*.spec.ts",
   fullyParallel: false,
-  use: { baseURL: "http://127.0.0.1:3101" },
+  reporter: process.env.CI
+    ? [["line"], ["html", { open: "never" }]]
+    : "list",
+  use: {
+    baseURL: "http://127.0.0.1:3101",
+    ...(process.env.CI ? {
+      trace: "retain-on-failure",
+      screenshot: "only-on-failure",
+    } : {}),
+  },
   webServer: [{
     command: "node test/browser/selection-server.mjs",
     url: "http://127.0.0.1:3101",
