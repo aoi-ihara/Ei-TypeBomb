@@ -149,7 +149,10 @@ export default function GameView({
                     onClick={onBack}
                 />
             )}
-            <span className="min-w-0 truncate font-bold font-mono text-lg" data-cursor="text">
+            <span
+                className="min-w-0 truncate font-bold font-mono text-2xl"
+                data-cursor="text"
+            >
                 {room?.title}
             </span>
         </>
@@ -420,7 +423,11 @@ export default function GameView({
                         </Button>
                         {resultExtraActions}
                         {onBack && (
-                            <Button variant="text" iconName="chevronLeft" onClick={onBack}>
+                            <Button
+                                variant="text"
+                                iconName="chevronLeft"
+                                onClick={onBack}
+                            >
                                 セットへ戻る
                             </Button>
                         )}
@@ -463,7 +470,9 @@ export default function GameView({
                                                 >
                                                     <button
                                                         className={`items-center cursor-pointer font-bold ${users.length < 2 ? "opacity-50" : "active:scale-95"} bg-cyan-600 disabled:opacity-50 w-full justify-center py-2 rounded-lg text-white h-fit flex transition-all duration-(--duration-etb) ease-etb`}
-                                                        disabled={users.length < 2}
+                                                        disabled={
+                                                            users.length < 2
+                                                        }
                                                         onClick={onStartGame}
                                                     >
                                                         ゲームを開始
@@ -565,16 +574,12 @@ export default function GameView({
             </div>
 
             {soloMode ? (
-                <div
-                    className="absolute top-0 left-0 pl-4 pt-1.5 w-1/2 flex items-center"
-                >
+                <div className="absolute top-0 left-0 pl-4 pt-4 w-1/2 flex items-center">
                     {roomTitle}
                 </div>
             ) : (
                 <div className="w-full relative md:order-1 flex justify-center items-center h-full">
-                    <div
-                        className="absolute top-0 left-0 pl-4 md:top-1.5 w-1/2 md:w-full flex items-center"
-                    >
+                    <div className="absolute top-0 left-0 pl-4 md:pt-4 w-1/2 md:w-full flex items-center">
                         {roomTitle}
                     </div>
                     <UsersView
