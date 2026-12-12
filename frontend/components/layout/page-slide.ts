@@ -2,6 +2,7 @@ import {
     createPageOverlay,
     inertCopy,
     mountPageOverlay,
+    removePageOverlay,
     navigationWidth,
     place,
     rectOf,
@@ -32,7 +33,7 @@ export function capturePageSlide(viewport: HTMLElement) {
     const animations: Animation[] = [];
     let stopMotion: (() => void) | undefined;
     const dispose = () => {
-        overlay.remove();
+        removePageOverlay(overlay);
         stopMotion?.();
         stopMotion = undefined;
         for (const animation of animations) animation.cancel();

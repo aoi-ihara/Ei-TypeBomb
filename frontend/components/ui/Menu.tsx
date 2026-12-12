@@ -30,9 +30,10 @@ export type MenuProps = {
     name: string;
     button: ReactElement<TriggerProps>;
     items: MenuItem[];
+    className?: string;
 };
 
-export default function Menu({ name, button, items }: MenuProps) {
+export default function Menu({ name, button, items, className }: MenuProps) {
     const [open, setOpen] = useState(false);
     const [raised, setRaised] = useState(false);
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
@@ -188,7 +189,7 @@ export default function Menu({ name, button, items }: MenuProps) {
 
     return (
         <div
-            className={`relative inline-block shrink-0 align-middle ${raised ? "z-50" : "z-0"}`}
+            className={`relative inline-block shrink-0 align-middle ${raised ? "z-50" : "z-0"} ${className}`}
             data-picker
         >
             <div ref={setAnchor} className="invisible" aria-hidden="true" inert>
@@ -263,7 +264,9 @@ export default function Menu({ name, button, items }: MenuProps) {
                                             {showIcon && (
                                                 <div className="w-6 h-6 shrink-0">
                                                     {item.icon && (
-                                                        <Icon name={item.icon} />
+                                                        <Icon
+                                                            name={item.icon}
+                                                        />
                                                     )}
                                                 </div>
                                             )}
