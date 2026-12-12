@@ -60,6 +60,7 @@ type Props = {
     onWatch?: () => void;
     onStartGame?: () => void;
     onLeave?: () => void;
+    onBack?: () => void;
     enableRemoteTypingSync?: boolean;
     learningMode?: LearningMode;
     initialCueRatio?: number;
@@ -69,6 +70,7 @@ type Props = {
     onRecallComplete?: (observation: RecallObservation) => void;
     stopRecommended?: boolean;
     soloMode?: boolean;
+    reserveTopSpace?: boolean;
     isPaused?: boolean;
     answerMode: OfflineAnswerMode;
     choiceOptions?: string[];
@@ -119,6 +121,7 @@ export default function GameView({
     onWatch,
     onStartGame,
     onLeave,
+    onBack,
     enableRemoteTypingSync = true,
     learningMode,
     initialCueRatio,
@@ -128,6 +131,7 @@ export default function GameView({
     onRecallComplete,
     stopRecommended = false,
     soloMode = false,
+    reserveTopSpace = true,
     isPaused = false,
     answerMode,
     choiceOptions,
@@ -135,6 +139,26 @@ export default function GameView({
     onResume,
     onStop,
 }: Readonly<Props>) {
+    const roomTitle = (
+        <>
+            {onBack && (
+                <Button
+                    variant="text"
+                    aria-label="戻る"
+                    iconName="chevronLeft"
+                    padding="small"
+                    className="w-fit shrink-0"
+                    onClick={onBack}
+                />
+            )}
+            <span
+                className="min-w-0 truncate font-bold font-mono text-2xl"
+                data-cursor="text"
+            >
+                {room?.title}
+            </span>
+        </>
+    );
     const currentTurnUser = users[currentTurn] as User | undefined;
     const isReconnecting = room !== null && connection !== null;
     const isParticipant = users.some((user) => user.id === userId);
@@ -400,12 +424,21 @@ export default function GameView({
                             セットを作成
                         </Button>
                         {resultExtraActions}
+                        {onBack && (
+                            <Button
+                                variant="text"
+                                iconName="chevronLeft"
+                                onClick={onBack}
+                            >
+                                セットへ戻る
+                            </Button>
+                        )}
                     </div>
                 </div>
             )}
 
             <div
-                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 pt-17 h-full justify-end flex flex-col`}
+                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 ${reserveTopSpace ? "pt-17" : "pt-4"} h-full justify-end flex flex-col`}
             >
                 <div
                     inert={isReconnecting || isPaused}
@@ -439,7 +472,9 @@ export default function GameView({
                                                 >
                                                     <button
                                                         className={`items-center cursor-pointer font-bold ${users.length < 2 ? "opacity-50" : "active:scale-95"} bg-cyan-600 disabled:opacity-50 w-full justify-center py-2 rounded-lg text-white h-fit flex transition-all duration-(--duration-etb) ease-etb`}
-                                                        disabled={users.length < 2}
+                                                        disabled={
+                                                            users.length < 2
+                                                        }
                                                         onClick={onStartGame}
                                                     >
                                                         ゲームを開始
@@ -541,19 +576,13 @@ export default function GameView({
             </div>
 
             {soloMode ? (
-                <div
-                    className="absolute top-0 left-0 pl-4 pt-3 w-1/2 truncate line-clamp-1 font-bold font-mono text-lg"
-                    data-cursor="text"
-                >
-                    {room?.title}
+                <div className="absolute top-0 left-0 pl-4 pt-4 w-1/2 flex items-center">
+                    {roomTitle}
                 </div>
             ) : (
                 <div className="w-full relative md:order-1 flex justify-center items-center h-full">
-                    <div
-                        className="absolute top-0 left-0 pl-4 md:top-3 w-full flex truncate line-clamp-1 font-bold font-mono text-lg"
-                        data-cursor="text"
-                    >
-                        {room?.title}
+                    <div className="absolute top-0 left-0 pl-4 md:pt-4 w-1/2 md:w-full flex items-center">
+                        {roomTitle}
                     </div>
                     <UsersView
                         bombRef={bombRef}

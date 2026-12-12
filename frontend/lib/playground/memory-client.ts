@@ -1,9 +1,14 @@
 import posthog from "posthog-js";
 import { createClient } from "@/lib/db/client";
-import { syncPlaygroundMemory } from "./memory-actions";
-import { MemoryQueue } from "./memory-queue";
+import { loadPlaygroundMemory as readRemoteMemory, syncPlaygroundMemory } from "./memory-actions";
+import { MemoryQueue, readMemoryWithPending } from "./memory-queue";
 
-export { loadPlaygroundMemory } from "./memory-actions";
+export function loadPlaygroundMemory(roomId: string, itemIds: string[] = []) {
+    return readMemoryWithPending(
+        roomId, itemIds, () => localStorage,
+        () => readRemoteMemory(roomId, itemIds),
+    );
+}
 
 export function startMemorySync(userId: string, roomId: string, mode: "online" | "offline", enabled = true) {
     let unsubscribe: (() => void) | undefined;

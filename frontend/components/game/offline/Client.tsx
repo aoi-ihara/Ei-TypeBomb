@@ -10,6 +10,7 @@ import { getSignInUrl } from "@/lib/auth/sign-in-url";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
+import { waitForExitFlush } from "@/lib/playground/exit-flush";
 import { isGameSpaceKeyDown } from "@/lib/selection-shortcut";
 import type { Item, Room, User } from "@/type";
 import GameView from "@/components/game/GameView";
@@ -79,6 +80,8 @@ export default function Client({
     visibility,
 }: Readonly<Props>) {
     const router = useRouter();
+    const leavingRef = useRef(false);
+    useEffect(() => () => { leavingRef.current = false; }, []);
     const answerMode = toLearningAnswerMode(requestedAnswerMode);
 
     const { settings, ready, saving, error: settingsError, setSetting } = useUserSettings();
@@ -950,6 +953,16 @@ export default function Client({
     }, [backgroundMusic]);
 
     const activeLearningPlan = currentTurnPlan;
+    const leavePlay = (href: string) => {
+        if (leavingRef.current) return;
+        leavingRef.current = true;
+        captureQuit();
+        startNavigationProgress();
+        void waitForExitFlush(flushPendingMemory).then(() => {
+            if (leavingRef.current) router.push(href);
+        });
+    };
+    const handleBack = () => leavePlay(getRoomPath(room));
 
     return (
         <>
@@ -995,9 +1008,7 @@ export default function Client({
                             <Button
                                 className="w-full"
                                 iconName="arrowLeft"
-                                onClick={() =>
-                                    router.push(getRoomPath(room))
-                                }
+                                onClick={handleBack}
                             >
                                 セットへ戻る
                             </Button>
@@ -1105,23 +1116,13 @@ export default function Client({
                     router.push(getSignInUrl());
                 }}
                 enableRemoteTypingSync={false}
-                onStop={() => {
-                    captureQuit();
-                    void flushPendingMemory().finally(() => {
-                        startNavigationProgress();
-                        router.push(getRoomPath(room));
-                    });
-                }}
+                onStop={handleBack}
+                onBack={handleBack}
                 resultExtraActions={
                     <Button
                         iconName="link"
                         className="w-full"
-                        onClick={() => {
-                            void flushPendingMemory().finally(() => {
-                                startNavigationProgress();
-                                router.push("/");
-                            });
-                        }}
+                        onClick={() => leavePlay("/")}
                     >
                         別のセットを選択
                     </Button>

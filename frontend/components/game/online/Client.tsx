@@ -67,6 +67,7 @@ import {
 type Props = {
     clusterServers: string[];
     roomId: string;
+    backHref: string;
     visibility: RoomVisibility;
     accountDisplayName?: string | null;
 };
@@ -82,7 +83,7 @@ const MAX_CURRENT_INPUT_LENGTH = 4096;
 const ONLINE_HINT_DELAYS_MS = [1_000, 1_500, 2_000, 2_500];
 
 export default function Clinet({
-    clusterServers, roomId: analyticsRoomId, visibility, accountDisplayName = null,
+    clusterServers, roomId: analyticsRoomId, backHref, visibility, accountDisplayName = null,
 }: Props) {
     const { bombRef, explode, resetExplosion, explosionLayer } =
         useBombExplosion();
@@ -148,7 +149,8 @@ export default function Clinet({
     const [isStarted, setIsStarted] = useState<boolean>(false);
     const router = useRouter();
     const [isSpectator, setIsSpectator] = useState<boolean>(false);
-    const { settings, ready, saving, error: settingsError, setSetting } = useUserSettings();
+    const { settings, authStatus, ready, saving, error: settingsError, setSetting } = useUserSettings();
+    const showGameSettings = authStatus === "guest";
     const backgroundMusic = ready && settings.background_musics;
     const soundEffects = ready && settings.sound_effects;
     const [notice, setNotice] = useState<GameNoticeProps>();
@@ -1186,6 +1188,7 @@ export default function Clinet({
     return (
         <>
             <GameView
+                reserveTopSpace={showGameSettings}
                 room={room}
                 users={users}
                 positions={userPositions}
@@ -1363,17 +1366,24 @@ export default function Clinet({
                 onWatch={handleWatch}
                 onStartGame={handleStartGame}
                 onLeave={handleLeave}
+                onBack={() => {
+                    handleLeave();
+                    startNavigationProgress();
+                    router.push(backHref);
+                }}
             />
-            <header className="absolute top-0 right-0 flex justify-end p-4 gap-4">
-                <GameSettings
-                    backgroundMusic={backgroundMusic}
-                    soundEffects={soundEffects}
-                    onBackgroundMusicChange={(next) => void setSetting("background_musics", next)}
-                    userSettingsDisabled={!ready || saving}
-                    userSettingsError={settingsError}
-                    onSoundEffectsChange={(next) => void setSetting("sound_effects", next)}
-                />
-            </header>
+            {showGameSettings && (
+                <header className="absolute top-0 right-0 flex justify-end p-4 gap-4">
+                    <GameSettings
+                        backgroundMusic={backgroundMusic}
+                        soundEffects={soundEffects}
+                        onBackgroundMusicChange={(next) => void setSetting("background_musics", next)}
+                        userSettingsDisabled={!ready || saving}
+                        userSettingsError={settingsError}
+                        onSoundEffectsChange={(next) => void setSetting("sound_effects", next)}
+                    />
+                </header>
+            )}
         </>
     );
 }

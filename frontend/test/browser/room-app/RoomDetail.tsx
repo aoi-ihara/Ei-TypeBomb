@@ -11,21 +11,40 @@ import PlayRoom from "@/components/rooms/detail/PlayRoom";
 import FixtureRelatedRooms from "./FixtureRelatedRooms";
 import { rooms } from "./room-list";
 
-export default async function Detail({ params }: { params: Promise<{ link: string }> }) {
+export default async function Detail({
+    params,
+}: {
+    params: Promise<{ link: string }>;
+}) {
     const { link } = await params;
     const room = fixtureRoomAddress(link);
     const isPlayFixture = link === "menu-trigger-fixture";
-    const related = link === "room-73"
-        ? rooms.filter(room => ["room-73", "room-74"].includes(room.id))
-        : rooms.filter(room => ["room-70", "room-71", "room-72"].includes(link) &&
-            ["room-70", "room-71", "room-72"].includes(room.id) && room.id !== link);
+    const related =
+        link === "room-73"
+            ? rooms.filter((room) => ["room-73", "room-74"].includes(room.id))
+            : rooms.filter(
+                  (room) =>
+                      ["room-70", "room-71", "room-72"].includes(link) &&
+                      ["room-70", "room-71", "room-72"].includes(room.id) &&
+                      room.id !== link,
+              );
     const length = link === "room-0" || isPlayFixture ? 2 : 180;
     return (
         <RoomBrowser>
             <RoomDetailShell title={link} roomId={link}>
-                {room.ownerUsername && <RoomAuthorLink username={room.ownerUsername} />}
-                {link === "room-0" && <RoomShareActions roomPath={getRoomPath(room)} roomId={link} visibility="public" />}
-                {link === "room-0" && <RoomSaveAction roomId={link} visibility="public" />}
+                {room.ownerUsername && (
+                    <RoomAuthorLink username={room.ownerUsername} />
+                )}
+                {link === "room-0" && (
+                    <RoomShareActions
+                        roomPath={getRoomPath(room)}
+                        roomId={link}
+                        visibility="public"
+                    />
+                )}
+                {link === "room-0" && (
+                    <RoomSaveAction roomId={link} visibility="public" />
+                )}
                 {isPlayFixture && (
                     <PlayRoom
                         roomId={link}
@@ -41,22 +60,32 @@ export default async function Detail({ params }: { params: Promise<{ link: strin
                         isSignedIn={false}
                     />
                 )}
-                <div className="col-span-full flex flex-col gap-2" data-detail-words>
+                <div
+                    className="col-span-full flex flex-col gap-2"
+                    data-detail-words
+                >
                     {Array.from({ length }, (_, i) => (
-                        <div key={i} className="flex h-8 items-center bg-(--color-background-secondary)">
+                        <div
+                            key={i}
+                            className="flex h-8 items-center bg-(--color-background-secondary)"
+                        >
                             Word {i}
                         </div>
                     ))}
                 </div>
-                <Button href={getRoomPath(room, "edit")} prefetch={false} navigation="push" navigationScope="root">
+                <Button
+                    href={getRoomPath(room, "edit")}
+                    prefetch={false}
+                    navigation="push"
+                    navigationScope="root"
+                >
                     Edit detail
                 </Button>
                 {related.length > 0 && (
-                    <Suspense fallback={<span hidden data-related-rooms-pending />}>
-                        <FixtureRelatedRooms
-                            roomId={link}
-                            rooms={related}
-                        />
+                    <Suspense
+                        fallback={<span hidden data-related-rooms-pending />}
+                    >
+                        <FixtureRelatedRooms roomId={link} rooms={related} />
                     </Suspense>
                 )}
             </RoomDetailShell>
