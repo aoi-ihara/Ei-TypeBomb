@@ -295,6 +295,8 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
         ++saveGenerationRef.current;
         isLoadedRef.current = false;
         setEditorReady(false);
+        // A pending conflict snapshot belongs to the previous refresh only.
+        pendingLatestRoomRef.current = null;
 
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         if (maxSaveTimerRef.current) clearTimeout(maxSaveTimerRef.current);
@@ -342,6 +344,8 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             return true;
         } catch (error) {
             if (refreshSequence !== refreshSequenceRef.current) return false;
+            isLoadedRef.current = false;
+            setEditorReady(false);
             console.error("Failed to refresh room editor:", error);
             setEditorSyncError(
                 "セットの最新情報を取得できませんでした。再読み込みしてください。",
