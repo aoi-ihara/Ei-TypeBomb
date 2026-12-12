@@ -1006,7 +1006,7 @@ export default function Client({
                         <div
                             className="flex flex-col gap-4 px-2"
                             role="region"
-                            aria-labelledby="offline-instructions-title"
+                            aria-label="オフラインプレイの操作方法"
                         >
                             <div className="flex flex-col gap-4">
                                 {requestedAnswerMode === "card" ? (
@@ -1131,7 +1131,7 @@ export default function Client({
                 <Button
                     iconName="pause"
                     padding="small"
-                    aria-label="一時停止"
+                    aria-label="学習を一時停止"
                     className="w-10 shrink-0"
                     disabled={!isStarted || !currentItem || isPaused}
                     onClick={() => {

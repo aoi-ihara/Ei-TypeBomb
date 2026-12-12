@@ -5,6 +5,7 @@ import {
 import {
     useCallback,
     useEffect,
+    useId,
     useRef,
     useState,
     type ReactNode,
@@ -19,6 +20,7 @@ import {
 import KanaTypingBoxes from "@/components/recall/KanaTypingBoxes";
 import {
     decodeKanaProgress,
+    kanaCompositionLayout,
     editKanaCell,
     normalizeKanaKey,
     hasHiragana,
@@ -98,6 +100,8 @@ function TypingAttempt({
     remoteHintLength?: number;
     onHintChange?: (length: number) => void;
 }) {
+    const promptId = useId();
+    const [inputFocused, setInputFocused] = useState(false);
     // Adaptive practice must offer a genuinely unaided attempt.
     const baseHintCount = hasDuplicateMeaning && !learningMode ? 1 : 0;
     const initialCueLength = english
@@ -694,6 +698,27 @@ function TypingAttempt({
     const confirmedKana = remoteKanaProgress?.committed ?? input.join("");
     const composingKana = remoteKanaProgress?.composing ?? kanaComposing;
 
+    const activeValue = input[currentSelection];
+    const previousValue = input[currentSelection - 1];
+    const activeHint = isKanaAnswer && kanaComposing
+        ? Array.from(
+              kanaCompositionLayout(english, currentSelection, kanaComposing, hintLength)
+                  .hintRoman.slice(kanaComposing.length),
+          ).join(" ")
+        : currentSelection < hintLength
+          ? english[currentSelection]
+          : "";
+    const typingStatus = inputFocused && !isReadonly && !isPaused
+        ? [
+              !activeValue && !kanaComposing && previousValue?.trim() &&
+                  `${currentSelection}文字目、${previousValue}`,
+              `${currentSelection + 1}文字目`,
+              kanaComposing ? `ローマ字 ${Array.from(kanaComposing).join(" ")}`
+                  : activeValue?.trim() || (english[currentSelection] === " " ? "空白" : "未入力"),
+              activeHint?.trim() && `ヒント ${activeHint}`,
+          ].filter(Boolean).join("、")
+        : "";
+
     const selectKanaIndex = (index: number) => {
         if (completedRef.current || isReadonly || index < 0 || index >= english.length) return;
         if (index !== currentSelection) {
@@ -713,6 +738,7 @@ function TypingAttempt({
         <div className="flex flex-col gap-4">
             <div className="flex flex-col items-center">
                 <div
+                    id={promptId}
                     data-question-slide-width
                     className="font-bold font-serif text-xl text-center w-fit border border-(--color-border) px-2 rounded-lg py-1"
                     data-cursor="text"
@@ -721,6 +747,7 @@ function TypingAttempt({
                 </div>
             </div>
             {masteryProgress}
+            <div role="status" className="sr-only">{typingStatus}</div>
             <div className="w-full flex justify-center">
                 <div
                     data-question-slide-width
@@ -822,6 +849,9 @@ function TypingAttempt({
                                 return (
                                     <button
                                         key={index}
+                                        type="button"
+                                        aria-disabled={isReadonly || undefined}
+                                        aria-label={`${index + 1}文字目、空白`}
                                         className={`relative cursor-text z-20 font-bold font-serif w-4 h-16 active:scale-95 rounded-sm text-2xl transition-all p-1 duration-150 ease-etb ${isSelected ? "bg-(--color-border)" : ""}`}
                                         onClick={(e) => {
                                             e.stopPropagation();
@@ -836,6 +866,13 @@ function TypingAttempt({
                             return (
                                 <button
                                     key={index}
+                                    type="button"
+                                    aria-disabled={isReadonly || undefined}
+                                    aria-label={[
+                                        `${index + 1}文字目`,
+                                        displayChars?.[index] || "未入力",
+                                        index < hintLength && `ヒント ${char}`,
+                                    ].filter(Boolean).join("、")}
                                     className={`relative cursor-text z-20 font-bold font-serif w-8 h-16 rounded-sm text-3xl transition-all p-1 duration-150 ease-etb ${isSelected ? "bg-(--color-border)" : ""} ${currentInput == null ? "active:scale-95" : ""}`}
                                     data-cursor="button"
                                     data-cursor-shape={
@@ -876,7 +913,9 @@ function TypingAttempt({
                                 if (!imeActive.current && !(event.nativeEvent as InputEvent).isComposing)
                                     consumeInput(event.currentTarget);
                             }}
+                            onBlur={() => setInputFocused(false)}
                             onFocus={() => {
+                                setInputFocused(true);
                                 setTimeout(() => {
                                     inputRef.current?.scrollIntoView({
                                         behavior: "smooth",
@@ -886,8 +925,11 @@ function TypingAttempt({
                             }}
                             className="absolute inset-0 w-full h-full opacity-[0.01] z-10"
                             aria-label={
-                                isKanaAnswer ? "日本語の回答" : "英語の回答"
+                                isKanaAnswer
+                                    ? "ローマ字で日本語の回答を入力"
+                                    : "英数字で回答を入力"
                             }
+                            aria-describedby={promptId}
                             autoComplete="off"
                             autoCapitalize="off"
                             autoCorrect="off"

@@ -3,6 +3,7 @@
 import {
     useCallback,
     useEffect,
+    useId,
     useLayoutEffect,
     useRef,
     useState,
@@ -42,6 +43,7 @@ export default function Card({
     const [phase, setPhase] = useState<Phase>("hidden");
     const phaseRef = useRef<Phase>("hidden");
     const completed = useRef(false);
+    const promptId = useId();
     const questionRef = useRef<HTMLDivElement>(null);
     const nextButtonRef = useRef<HTMLDivElement>(null);
     const moveFocusToNext = useRef(false);
@@ -75,7 +77,6 @@ export default function Card({
             // WebKit can retain focus on the disabled mask after it is hidden.
             // Move focus to the replacement action only if this question owned it.
             moveFocusToNext.current =
-                unknown &&
                 questionRef.current?.contains(document.activeElement) === true;
             const next = unknown ? "unknown" : "revealed";
             phaseRef.current = next;
@@ -85,7 +86,7 @@ export default function Card({
     );
 
     useLayoutEffect(() => {
-        if (phase !== "unknown" || !moveFocusToNext.current) return;
+        if (phase === "hidden" || !moveFocusToNext.current) return;
         moveFocusToNext.current = false;
         nextButtonRef.current
             ?.querySelector<HTMLButtonElement>("button")
@@ -147,9 +148,12 @@ export default function Card({
     return (
         <div
             ref={questionRef}
+            role="group"
+            aria-labelledby={promptId}
             className="flex w-full flex-col items-center gap-4"
         >
             <div
+                id={promptId}
                 data-question-slide-width
                 className="leading-loose text-xl text-center w-fit border border-(--color-border) px-3 rounded-lg py-1 font-serif"
                 data-cursor="text"
@@ -171,6 +175,7 @@ export default function Card({
                     <button
                         type="button"
                         aria-label="解答を表示"
+                        aria-keyshortcuts="Enter"
                         aria-hidden={!hidden}
                         tabIndex={hidden ? 0 : -1}
                         disabled={disabled || !hidden}
@@ -209,14 +214,16 @@ export default function Card({
                         <div className="w-full flex gap-4">
                             <Button
                                 className="w-full"
-                                aria-label="不正解"
+                                aria-label="思い出せなかった"
+                                aria-keyshortcuts="ArrowLeft 1"
                                 iconName="x"
                                 disabled={disabled}
                                 onClick={() => finish(false)}
                             />
                             <Button
                                 className="w-full"
-                                aria-label="正解"
+                                aria-label="思い出せた"
+                                aria-keyshortcuts="ArrowRight 2"
                                 iconName="check"
                                 disabled={disabled}
                                 onClick={() => finish(true)}

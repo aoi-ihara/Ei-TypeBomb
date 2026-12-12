@@ -3,6 +3,7 @@
 import {
     useCallback,
     useEffect,
+    useId,
     useRef,
     useState,
     type ReactNode,
@@ -55,6 +56,7 @@ export default function SelectionQuestionView({
     );
     const [completed, setCompleted] = useState(false);
     const [hintUsed, setHintUsed] = useState(false);
+    const promptId = useId();
     const questionRef = useRef<HTMLDivElement>(null);
     const disabled = currentInput !== null || isPaused || completed;
     const responseClock = useRef(createActiveResponseClock());
@@ -150,6 +152,7 @@ export default function SelectionQuestionView({
         >
             <div className="flex flex-col items-center">
                 <div
+                    id={promptId}
                     data-question-slide-width
                     className="leading-loose text-xl text-center w-fit border border-(--color-border) px-3 rounded-lg py-1 font-serif"
                     data-cursor="text"
@@ -158,11 +161,17 @@ export default function SelectionQuestionView({
                 </div>
             </div>
             {masteryProgress}
-            <div data-question-slide-width className="max-w-lg w-full flex flex-col gap-4">
+            <div
+                data-question-slide-width
+                role="group"
+                aria-labelledby={promptId}
+                className="max-w-lg w-full flex flex-col gap-4"
+            >
                 {options.map((option, index) => (
                     <Button
                         key={option + ":" + index}
                         type="button"
+                        aria-keyshortcuts={String(index + 1)}
                         padding="large"
                         alignment="left"
                         className="w-full"

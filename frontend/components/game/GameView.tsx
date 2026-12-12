@@ -208,27 +208,26 @@ export default function GameView({
     // the resting question and progress bar constrained independently.
     const fullWidthQuestion =
         soloMode && isStarted && currentItem !== null && !!room && !serverError;
+    const turnNotice = currentTurnUser
+        ? currentTurnUser.id === userId
+            ? "あなたの番です"
+            : `${currentTurnUser.displayName}の番です`
+        : "";
     const questionContent =
         currentItem === null ? null : (
             <div
                 data-question-slide-content
                 className={`flex h-full ${fullWidthQuestion ? "px-4" : soloMode ? "" : "animate-appear"} items-center justify-center flex-col gap-2 w-full`}
             >
-                {soloMode ? null : currentTurnUser?.id === userId ? (
+                {!soloMode && turnNotice && (
                     <div
                         className="font-bold text-xl px-2 pt-1 pb-1 w-fit flex"
                         data-cursor="text"
+                        aria-hidden="true"
                     >
-                        あなたの番です
+                        {turnNotice}
                     </div>
-                ) : currentTurnUser ? (
-                    <div
-                        className="font-bold text-xl px-2 pt-1 pb-1 w-fit flex"
-                        data-cursor="text"
-                    >
-                        {currentTurnUser.displayName + "の番です"}
-                    </div>
-                ) : null}
+                )}
                 <ItemView
                     key={`${currentItem.id}:${currentTurn}:${itemPresentationKey}`}
                     item={currentItem}
@@ -328,6 +327,11 @@ export default function GameView({
         <div
             className={`flex flex-col ${soloMode ? "" : "md:flex-row"} w-full h-full`}
         >
+            {!soloMode && (
+                <div role="status" className="sr-only">
+                    {isStarted && currentItem ? turnNotice : ""}
+                </div>
+            )}
             {explosionLayer}
             {notice && <GameNotice {...notice} />}
 
@@ -435,12 +439,8 @@ export default function GameView({
                                                 >
                                                     <button
                                                         className={`items-center cursor-pointer font-bold ${users.length < 2 ? "opacity-50" : "active:scale-95"} bg-cyan-600 disabled:opacity-50 w-full justify-center py-2 rounded-lg text-white h-fit flex transition-all duration-(--duration-etb) ease-etb`}
-                                                        onClick={() => {
-                                                            if (
-                                                                users.length > 1
-                                                            )
-                                                                onStartGame?.();
-                                                        }}
+                                                        disabled={users.length < 2}
+                                                        onClick={onStartGame}
                                                     >
                                                         ゲームを開始
                                                     </button>
