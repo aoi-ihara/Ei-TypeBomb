@@ -7,6 +7,11 @@ on:
         paths: ["frontend/**", "supabase/migrations/*mcp_oauth*", ".github/workflows/mcp-oauth.yml"]
 permissions:
     contents: read
+
+concurrency:
+    group: mcp-oauth-${{ github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
     oauth:
         runs-on: ubuntu-latest

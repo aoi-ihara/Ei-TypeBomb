@@ -9,8 +9,8 @@ permissions:
     contents: read
 
 concurrency:
-    group: frontend-ci-${{ github.event.pull_request.number || github.ref }}
-    cancel-in-progress: true
+    group: frontend-ci-${{ github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
     changes:
@@ -88,10 +88,17 @@ jobs:
                   cache: npm
                   cache-dependency-path: frontend/package-lock.json
             - run: bash scripts/ci-timed.sh "Install dependencies" npm ci
+            # Browser revisions are tied to the installed Playwright version,
+            # not unrelated changes in the npm dependency graph.
+            - name: Resolve Playwright version
+              id: playwright
+              run: |
+                  version=$(node -p "require('@playwright/test/package.json').version")
+                  printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
             - uses: actions/cache@v4
               with:
                   path: ~/.cache/ms-playwright
-                  key: playwright-${{ runner.os }}-${{ runner.arch }}-chromium-${{ hashFiles('frontend/package-lock.json') }}
+                  key: playwright-v2-${{ runner.os }}-${{ runner.arch }}-chromium-${{ steps.playwright.outputs.version }}
             - uses: actions/cache@v4
               with:
                   path: ${{ runner.temp }}/etb-profile-routes-cache
@@ -107,11 +114,12 @@ jobs:
     browser:
         needs: changes
         if: needs.changes.outputs.browser == 'true'
-        name: Browser tests (${{ matrix.browser }})
+        name: Browser tests (${{ matrix.browser }}, shard ${{ matrix.shard }}/2)
         strategy:
             fail-fast: false
             matrix:
                 browser: [chromium, webkit]
+                shard: [1, 2]
         runs-on: ubuntu-latest
         defaults:
             run:
@@ -124,23 +132,30 @@ jobs:
                   cache: npm
                   cache-dependency-path: frontend/package-lock.json
             - run: bash scripts/ci-timed.sh "Install dependencies" npm ci
+            # Browser revisions are tied to the installed Playwright version,
+            # not unrelated changes in the npm dependency graph.
+            - name: Resolve Playwright version
+              id: playwright
+              run: |
+                  version=$(node -p "require('@playwright/test/package.json').version")
+                  printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
             - uses: actions/cache@v4
               with:
                   path: ~/.cache/ms-playwright
-                  key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ matrix.browser }}-${{ hashFiles('frontend/package-lock.json') }}
+                  key: playwright-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.browser }}-${{ steps.playwright.outputs.version }}
             - uses: actions/cache@v4
               with:
                   path: frontend/test/browser/room-app/.next/dev/cache/turbopack
-                  key: next-browser-v1-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/app/**', 'frontend/components/**', 'frontend/docs/**', 'frontend/lib/**', 'frontend/pages/**', 'frontend/public/**', 'frontend/type/**', 'frontend/test/**', '!frontend/test/browser/room-app/.next/**', 'frontend/*.ts', 'frontend/*.mjs', 'frontend/*.json', 'backend/shared/**', '!backend/shared/node_modules/**') }}
+                  key: next-browser-v2-${{ matrix.browser }}-shard-${{ matrix.shard }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/app/**', 'frontend/components/**', 'frontend/docs/**', 'frontend/lib/**', 'frontend/pages/**', 'frontend/public/**', 'frontend/type/**', 'frontend/test/**', '!frontend/test/browser/room-app/.next/**', 'frontend/*.ts', 'frontend/*.mjs', 'frontend/*.json', 'backend/shared/**', '!backend/shared/node_modules/**') }}
                   restore-keys: |
-                      next-browser-v1-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-
+                      next-browser-v2-${{ matrix.browser }}-shard-${{ matrix.shard }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-
             - run: bash scripts/ci-timed.sh "Install browser" npx playwright install --with-deps ${{ matrix.browser }}
-            - run: bash scripts/ci-timed.sh "Browser tests" npm run test:selection-browser -- --project=${{ matrix.browser }}
+            - run: bash scripts/ci-timed.sh "Browser tests" npm run test:selection-browser -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/2 --workers=2
             - name: Upload failure diagnostics
               if: failure()
               uses: actions/upload-artifact@v4
               with:
-                  name: playwright-${{ matrix.browser }}-${{ github.run_attempt }}
+                  name: playwright-${{ matrix.browser }}-shard-${{ matrix.shard }}-${{ github.run_attempt }}
                   path: |
                       frontend/playwright-report/
                       frontend/test-results/
