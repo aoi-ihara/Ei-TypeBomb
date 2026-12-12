@@ -382,9 +382,11 @@ body {
         var(--ease-etb, ease-out) both;
 }
 
-/* Outgoing Morph/slide copies must not replay the entrance animation. */
+/* Snapshots must not replay entrance animations; live cards must also
+ * avoid opacity/filter animation while the navigation owns the handoff. */
 [data-room-navigation-overlay] .room-mastery-enter,
-[data-room-navigation-overlay] .animate-appear {
+[data-room-navigation-overlay] .animate-appear,
+[data-navigation-viewport]:has(> [data-room-navigation-overlay]) .animate-appear {
     animation: none;
 }
 
