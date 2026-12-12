@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyRecallObservation, createInitialMemory, recordAnswerModeResult, type ItemMemoryState } from "../../lib/playground/memory";
-import { MemoryQueue } from "../../lib/playground/memory-queue";
+import { MemoryQueue, readMemoryWithPending } from "../../lib/playground/memory-queue";
 import { MEMORY_BATCH_SIZE, type MemorySyncResult } from "../../lib/playground/memory-sync-format";
 import { memoryStorageId } from "../../lib/playground/memory-storage-id";
 
@@ -231,4 +231,103 @@ test("storage IDs are stable and preserve the UUIDs already stored in Postgres",
     assert.equal(memoryStorageId(roomId, "old_id-1"), mapped);
     assert.notEqual(memoryStorageId(userId, "old_id-1"), mapped);
     assert.notEqual(memoryStorageId(roomId, "old_id-2"), mapped);
+});
+
+
+test("re-entry merges an older DB read with an outbox entry acknowledged before restore", async () => {
+    const f = fixture();
+    const closing = f.open();
+    const now = Date.now();
+    closing.enqueue(snapshot("a", 2, now));
+    let acknowledge!: (value: MemorySyncResult) => void;
+    f.setSend(() => new Promise(resolve => { acknowledge = resolve; }));
+    const sending = closing.flush();
+
+    let finishRead!: () => void;
+    const remoteRead = new Promise<void>(resolve => { finishRead = resolve; });
+    const loading = readMemoryWithPending(roomId, ["a"], () => f.localStorage, async () => {
+        const memoryByItem = { a: snapshot("a", 1, now - 1) };
+        await remoteRead;
+        return { userId, memoryByItem, error: null };
+    });
+
+    acknowledge(saved);
+    await sending;
+    assert.equal(f.values.size, 0);
+    finishRead();
+    const loaded = await loading;
+    const reopened = f.open();
+    reopened.restore(loaded.memoryByItem, new Set(["a"]));
+    assert.equal(loaded.memoryByItem.a.reviewCount, 2);
+    closing.stop();
+    reopened.stop();
+});
+
+test("re-entry keeps failed outbox entries and prefers newer remote state", async () => {
+    const f = fixture();
+    const queue = f.open();
+    const now = Date.now();
+    queue.enqueue(snapshot("a", 2, now));
+    queue.enqueue(snapshot("b", 2, now));
+    f.setResult({ type: "temporary" });
+    const loaded = await readMemoryWithPending(roomId, ["a", "b"], () => f.localStorage, async () => {
+        await queue.flush();
+        return { userId, memoryByItem: { a: snapshot("a", 1, now - 1), b: snapshot("b", 3, now + 1) }, error: null };
+    });
+    queue.restore(loaded.memoryByItem, new Set(["a", "b"]));
+    assert.equal(loaded.memoryByItem.a.reviewCount, 2);
+    assert.equal(loaded.memoryByItem.b.reviewCount, 3);
+    assert.ok([...f.values.keys()].some(key => key.startsWith("playground-outbox:")));
+    queue.stop();
+});
+
+test("read snapshots never merge rejected, other-user or unrelated-item entries", async () => {
+    const f = fixture();
+    const queue = f.open();
+    queue.enqueue(snapshot("rejected"));
+    queue.enqueue(snapshot("unrelated"));
+    const otherUserId = "00000000-0000-4000-8000-000000000003";
+    const otherKey = `playground-outbox:${otherUserId}:${roomId}:other`;
+    f.localStorage.setItem(otherKey, JSON.stringify({
+        key: otherKey,
+        value: { ...snapshot("other"), userId: otherUserId },
+    }));
+    f.setResult({ type: "permanent", databaseCode: "23503" });
+    const result = await readMemoryWithPending(roomId, ["rejected", "other"], () => f.localStorage, async () => {
+        await queue.flush();
+        return { userId, memoryByItem: {}, error: null };
+    });
+    assert.deepEqual(result.memoryByItem, {});
+    queue.stop();
+});
+
+
+test("re-entry retains DB state when a rejected entry cannot be rechecked", async () => {
+    for (const failure of ["storage", "getItem", "malformed"] as const) {
+        const f = fixture();
+        const queue = f.open();
+        const now = Date.now();
+        queue.enqueue(snapshot("a", 2, now));
+        const key = [...f.values.keys()].find(key => key.startsWith("playground-outbox:"))!;
+        const originalGetItem = f.localStorage.getItem;
+        let inaccessible = false;
+        f.setResult({ type: "permanent", databaseCode: "23503" });
+        const result = await readMemoryWithPending(roomId, ["a"], () => {
+            if (inaccessible && failure === "storage") throw new Error("storage denied");
+            return f.localStorage;
+        }, async () => {
+            await queue.flush();
+            assert.equal(JSON.parse(f.values.get(key)!).rejected, "23503");
+            if (failure === "getItem") {
+                f.localStorage.getItem = () => { throw new Error("read denied"); };
+            } else if (failure === "malformed") {
+                f.localStorage.setItem(key, "{");
+            }
+            inaccessible = true;
+            return { userId, memoryByItem: { a: snapshot("a", 1, now - 1) }, error: null };
+        });
+        assert.equal(result.memoryByItem.a.reviewCount, 1, failure);
+        f.localStorage.getItem = originalGetItem;
+        queue.stop();
+    }
 });

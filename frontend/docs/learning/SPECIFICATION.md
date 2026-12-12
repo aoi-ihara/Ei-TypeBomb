@@ -7,10 +7,14 @@ The `adaptive-scheduler.ts` module was removed by #648. The same scheduling poli
 for offline study and online interactions; online mode additionally interleaves bot prompts.
 
 In order: eligible retries (earliest deadline first); expired suspensions when capacity allows;
-due long-term reviews within the remaining cycle; unseen cycle items; previously seen cycle items;
+due long-term reviews across the room; unseen cycle items; previously seen cycle items;
 early-practice fillers during retry gaps; pending retry fallback; a nonempty room's uncredited
 held-word practice as a last resort. The queue is fair and bounded, not an unbounded repetition loop.
 Low predicted retention alone does not create extra retries.
+When reviews compete, every fourth user turn reserves a new-word slot unless a retry
+has reached its deadline or an expired suspension takes precedence. Short retries
+use a three-turn gap; confirmations use seven turns, capped by room size. Two
+unaided successes resolve a retry.
 
 A previously exposed word with a corrected/clean rehearsal but no confirmed
 spaced-review timestamp is held out of ordinary cycle/filler selection until
@@ -21,10 +25,12 @@ short-term relearning priority. Due unconfirmed items return with the usual
 high-priority review group; if all cards are waiting, a fair fallback keeps play
 available but never claims spaced evidence.
 
-Corrected typing errors (without a hint) still count as successful unaided
-retrieval for memory estimation, but explicitly schedule bounded short-term
-confirmation. They do not count as failed recalls for suspension/difficulty.
-Multiple consecutive clean confirmations clear that retry queue.
+Corrected typing errors (without a hint) count as successful unaided retrieval
+when independently recalled. The typing quality multiplier is bounded by
+0.85 + 0.15 * exp(-0.2 * errors); corrections alone never schedule retries.
+Unaided correct answers, including recent rehearsals with corrections, advance
+existing confirmation tasks without claiming independent spaced evidence.
+Hints and failures retain their retry and suspension rules.
 
 Retry turns, suspensions and long-term recall evidence are **independent**. A clean,
 unaided early answer now gives a small continuous stability gain proportional to

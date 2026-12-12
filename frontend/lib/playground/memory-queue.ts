@@ -5,6 +5,84 @@ import {
 } from "./memory-sync-format";
 
 type Entry = { key: string; value: unknown; legacy?: boolean; rejected?: string };
+
+function readEntry(storage: Storage, key: string): Entry | null {
+    const raw = storage.getItem(key);
+    // Only a successful lookup of a missing key can represent an ACK.
+    if (raw === null) return null;
+    const entry = JSON.parse(raw) as Entry | null;
+    if (!entry || entry.key !== key || !("value" in entry) ||
+        (entry.rejected !== undefined && typeof entry.rejected !== "string"))
+        throw new Error("Invalid outbox entry");
+    return entry;
+}
+
+function mergePending(
+    memory: Record<string, ItemMemoryState>,
+    pending: ItemMemoryState,
+    itemIds: Set<string>,
+) {
+    if (!itemIds.has(pending.itemId)) return;
+    const remote = memory[pending.itemId];
+    if (!remote || memoryTime(pending.updatedAt) > memoryTime(remote.updatedAt) ||
+        !Number.isFinite(memoryTime(remote.updatedAt))) {
+        memory[pending.itemId] = pending;
+    }
+}
+
+// Capture before issuing the DB read. An earlier queue can acknowledge and
+// remove its entry while the read is in flight; the DB result may predate
+// that write. Keep only this read's snapshot, never a long-lived ACK cache.
+export async function readMemoryWithPending<T extends {
+    userId: string | null;
+    memoryByItem: Record<string, ItemMemoryState>;
+    error: unknown;
+}>(
+    roomId: string,
+    itemIds: string[],
+    getStorage: () => Storage,
+    read: () => Promise<T>,
+): Promise<T> {
+    const before: Entry[] = [];
+    try {
+        const storage = getStorage();
+        for (let index = 0; index < storage.length; index++) {
+            const key = storage.key(index);
+            if (!key) continue;
+            const scope = /^playground-outbox:([^:]+):([^:]+):[^:]+$/.exec(key);
+            if (scope?.[2] !== roomId) continue;
+            try {
+                const entry = readEntry(storage, key);
+                if (entry && !entry.rejected) before.push(entry);
+            } catch {
+                // Skip unreadable entries without discarding other snapshots.
+            }
+        }
+    } catch {
+        // Storage may be unavailable; the normal remote read still works.
+    }
+
+    const result = await read();
+    if (result.error || !result.userId) return result;
+
+    const prefix = `playground-outbox:${result.userId}:${roomId}:`;
+    const allowedItems = new Set(itemIds);
+    for (const entry of before) {
+        // The server's authenticated identity, not browser state, determines
+        // which snapshot may be applied. Do not revive quarantined entries.
+        if (!entry.key.startsWith(prefix)) continue;
+        try {
+            if (readEntry(getStorage(), entry.key)?.rejected) continue;
+        } catch {
+            // An unreadable entry might have been quarantined during the read.
+            // Keep the DB value unless the current entry can be checked.
+            continue;
+        }
+        const parsed = normalizeMemory(entry.value, result.userId, roomId, entry.legacy);
+        if ("memory" in parsed) mergePending(result.memoryByItem, parsed.memory, allowedItems);
+    }
+    return result;
+}
 type Report = {
     batch_size: number;
     pending_count: number;
@@ -104,13 +182,7 @@ export class MemoryQueue {
     restore(memory: Record<string, ItemMemoryState>, itemIds: Set<string>) {
         for (const entry of this.entries()) {
             const parsed = this.parse(entry);
-            if ("reason" in parsed || !itemIds.has(parsed.memory.itemId)) continue;
-            const pending = parsed.memory;
-            const remote = memory[pending.itemId];
-            if (!remote || memoryTime(pending.updatedAt) > memoryTime(remote.updatedAt) ||
-                !Number.isFinite(memoryTime(remote.updatedAt))) {
-                memory[pending.itemId] = pending;
-            }
+            if ("memory" in parsed) mergePending(memory, parsed.memory, itemIds);
         }
     }
 

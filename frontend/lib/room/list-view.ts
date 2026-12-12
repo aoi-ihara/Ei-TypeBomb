@@ -5,6 +5,7 @@ type RoomListViewInput = {
     publicRooms: Room[];
     myRooms: Room[];
     savedRoomIds: readonly string[];
+    savedRooms?: readonly Room[];
     currentUserId: string | null;
 };
 
@@ -23,14 +24,15 @@ export const getEditableRoomIds = (
 
 /**
  * Shared selection/ordering rules for the website and MCP.
- * Only public rooms and rooms owned by the authenticated user may enter this
- * list. A saved ID alone never grants access to a private room.
+ * Public feeds never use saved-room summaries. The saved view uses fresh,
+ * viewer-scoped summaries, not the potentially stale public feed.
  */
 export const selectRoomsForView = ({
     view,
     publicRooms,
     myRooms,
     savedRoomIds,
+    savedRooms = [],
     currentUserId,
 }: RoomListViewInput): Room[] => {
     if (view === "latest") {
@@ -51,6 +53,17 @@ export const selectRoomsForView = ({
         );
     }
 
+    if (view === "saved") {
+        if (!currentUserId) return [];
+        const ids = new Set(savedRoomIds);
+        return savedRooms.filter((room) =>
+            ids.has(room.id) &&
+            (room.visibility === "public" ||
+                room.visibility === "unlisted" ||
+                (room.visibility === "private" && room.userId === currentUserId)),
+        );
+    }
+
     const roomsById = new Map<string, Room>();
     for (const room of publicRooms) {
         if (room.visibility === "public") roomsById.set(room.id, room);
@@ -64,10 +77,5 @@ export const selectRoomsForView = ({
         });
     }
 
-    const rooms = [...roomsById.values()];
-    if (view === "saved") {
-        const ids = new Set(savedRoomIds);
-        return rooms.filter((room) => ids.has(room.id));
-    }
-    return rooms.filter((room) => room.visibility === "public");
+    return [...roomsById.values()].filter((room) => room.visibility === "public");
 };

@@ -7,12 +7,15 @@ import {
 } from "@/lib/auth/password-recovery";
 import { validateEmail, validatePassword } from "@/lib/auth/validator";
 import { getEtbUrl } from "@/lib/config/base-url";
+import { after } from "next/server";
+import { captureAccountEvent } from "@/lib/analytics/server";
 
 export async function submitAccountForm(
     mode: string,
     email: string,
     password: string,
     captchaToken: string,
+    acceptedTerms = false,
 ): Promise<string | null> {
     if (
         ![
@@ -38,6 +41,9 @@ export async function submitAccountForm(
     }
     if ((publicOperation || mode === "password-link") && !captchaToken)
         return "ロボットではないことを確認してください。";
+
+    if (mode === "sign-up" && acceptedTerms !== true)
+        return "利用規約への同意が必要です。";
 
     const client = await createClient();
     let targetEmail = needsEmail ? email.trim() : "";
@@ -68,7 +74,10 @@ export async function submitAccountForm(
               ? await client.auth.signUp({
                     email: targetEmail,
                     password,
-                    options: { captchaToken, emailRedirectTo: callback() },
+                    options: {
+                        captchaToken,
+                        emailRedirectTo: callback() + "?type=signup",
+                    },
                 })
               : recovery
                 ? await client.auth.resetPasswordForEmail(targetEmail, {
@@ -108,6 +117,13 @@ export async function submitAccountForm(
                 return "より強力なパスワードを入力してください。";
         }
         return "操作に失敗しました。入力内容や認証、有効期限を確認して再度お試しください。";
+    }
+    if (mode === "sign-in" && "user" in result.data) {
+        const user = result.data.user;
+        if (user && typeof user === "object" && "id" in user && typeof user.id === "string") {
+            const userId = user.id;
+            after(() => captureAccountEvent("signed_in", userId));
+        }
     }
     if (mode === "password") await clearPasswordRecovery();
     return null;

@@ -1,13 +1,18 @@
 "use server";
 
+import { orderedDisabledFormats } from "../../../backend/shared/study-formats";
+import { ROOM_ITEMS_SELECT } from "../../../backend/shared/room";
 import { cache } from "react";
 import { after } from "next/server";
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
 
 import { createAdminClient } from "../db/server";
 import { getClaimedViewerId, getUser } from "../auth/session";
-import { isRoomAuthorized } from "./auth";
-import { getOwnedRoomsForUser } from "./list-queries";
+import { isPrivateRoomRevisionAuthorized } from "./auth";
+import { readRoomAccess } from "./room-access";
+import { addPublicRoomUsernames, getOwnedRoomsForUser } from "./list-queries";
+import { getRoomRouteFromLink as getRoomRouteData } from "./route-data";
+import { getRoomOwnerProfile } from "@/lib/profile/public-profiles";
 import type { Item, Room } from "@/type";
 import {
     rankPublicRooms,
@@ -44,73 +49,39 @@ type PublicRoomRpcRow = {
 };
 
 export const getRoomRouteFromLink = async (link: string) => {
-    if (!link) return null;
-
-    const supabase = await createAdminClient();
-    const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
-        .select("id, link")
-        .eq("link", link)
-        .maybeSingle();
-
-    if (error) {
-        serverError("failed to resolve room route from link", error, "DB");
-        return null;
-    }
-    if (data) {
-        return {
-            id: data.id as string,
-            link: (data.link as string | null) ?? data.id,
-        };
-    }
-
-    // Keep previously shared /<ROOM ID> URLs working during the migration.
-    if (!isUUID(link, 4)) return null;
-
-    const { data: legacyRoom, error: legacyError } = await supabase
-        .from("ei_typebomb_rooms")
-        .select("id, link")
-        .eq("id", link)
-        .maybeSingle();
-
-    if (legacyError) {
-        serverError("failed to resolve legacy room URL", legacyError, "DB");
-        return null;
-    }
-    if (!legacyRoom) return null;
-
-    return {
-        id: legacyRoom.id as string,
-        link: (legacyRoom.link as string | null) ?? legacyRoom.id,
-    };
+    const room = await getRoomRouteData(link);
+    if (!room) return null;
+    if (room.visibility === "private" && room.ownerId !== await getUser() &&
+        !(await readRoomAccess(room.id))?.has_password) return null;
+    return { id: room.id, link: room.link };
 };
 
 const ROOM_PAGE_COLUMNS =
-    "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, items, link, game_duration, visibility";
+    `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility, edit_version`;
 
 // Public and unlisted contents may be cached; private rows are always
 // resolved directly from Supabase before applying request-specific auth.
 type RoomPageRow = Omit<CacheableRoomData, "visibility"> & {
     visibility: "public" | "unlisted" | "private";
+    edit_version?: number;
 };
 
 // Request-local deduplication for metadata/page; browser reuse is Next Router Cache.
 type RoomPageData = {
     id: string;
     link: string;
-    title: string | null | undefined;
-    visibility: string;
     requiresPassword: boolean;
     authorized: boolean;
     isSignedIn: boolean;
     isOwner: boolean;
     room: Room | null;
     itemCount: number;
+    author: Awaited<ReturnType<typeof getRoomOwnerProfile>>;
 };
 
 const getCachedRoomPageDataFromLink = cache(
-    async (link: string): Promise<RoomPageData | null> => {
-        if (!link) return null;
+    async (link: string, username?: string): Promise<RoomPageData | null> => {
+        if (!link || (!username && link.startsWith("@"))) return null;
 
         // Cache only the shared room content, never owner/auth/password state.
         // Auth is evaluated on every request, including Redis hits.
@@ -119,11 +90,17 @@ const getCachedRoomPageDataFromLink = cache(
             getClaimedViewerId(),
         ]);
         let data: RoomPageRow | null = cached.room;
+        if (data) {
+            // Redis can contain content from an earlier visibility or alias.
+            const current = await getRoomRouteData(link);
+            if (current?.id !== data.id || current.visibility !== data.visibility ||
+                current.link !== (data.link ?? data.id)) data = null;
+        }
 
         if (!data) {
             const supabase = await createAdminClient();
             const { data: byLink, error } = await supabase
-                .from("ei_typebomb_rooms")
+                .from("rooms")
                 .select(ROOM_PAGE_COLUMNS)
                 .eq("link", link)
                 .maybeSingle();
@@ -136,7 +113,7 @@ const getCachedRoomPageDataFromLink = cache(
             data = byLink as RoomPageRow | null;
             if (!data && isUUID(link, 4)) {
                 const { data: legacyRoom, error: legacyError } = await supabase
-                    .from("ei_typebomb_rooms")
+                    .from("rooms")
                     .select(ROOM_PAGE_COLUMNS)
                     .eq("id", link)
                     .maybeSingle();
@@ -166,11 +143,23 @@ const getCachedRoomPageDataFromLink = cache(
         // Private content continues to require a fresh Auth lookup.
         const userId =
             data.visibility === "private" ? await getUser() : claimedViewerId;
-        const isOwner = data.user_id === userId;
-        const requiresPassword = data.visibility === "private";
-        const authorized =
-            isOwner || !requiresPassword || (await isRoomAuthorized(data.id));
-        const canViewDetails = !requiresPassword || authorized;
+        const isOwner = userId !== null && data.user_id === userId;
+        const isPrivate = data.visibility === "private";
+        const authorized = isOwner || !isPrivate || (data.edit_version !== undefined &&
+            await isPrivateRoomRevisionAuthorized(data.id, data.edit_version));
+        const requiresPassword = isPrivate && !authorized &&
+            (await readRoomAccess(data.id))?.has_password === true;
+        if (!authorized && !requiresPassword) return null;
+        const canViewDetails = authorized;
+        // Legacy password gates require no owner lookup and reveal no new URL.
+        const author = (canViewDetails || username) && data.user_id
+            ? await getRoomOwnerProfile(data.user_id)
+            : null;
+        // Only public rooms with a known owner profile may correct a wrong handle.
+        // Do not disclose canonical addresses for unlisted or private rooms.
+        if (username && author?.username !== username &&
+            (data.visibility !== "public" || !author?.username)) return null;
+
         const items = Array.isArray(data.items) ? (data.items as Item[]) : [];
 
         const room: Room | null = canViewDetails
@@ -181,6 +170,7 @@ const getCachedRoomPageDataFromLink = cache(
                   explanation: data.explanation ?? undefined,
                   maxPlayers: data.max_players ?? 2,
                   bombCount: data.bomb_count ?? null,
+                  disabledFormats: orderedDisabledFormats(data.disabled_formats),
                   gameDuration: data.game_duration ?? 20,
                   createdAt: data.created_at ?? undefined,
                   updatedAt: data.updated_at ?? undefined,
@@ -194,8 +184,6 @@ const getCachedRoomPageDataFromLink = cache(
         return {
             id: data.id,
             link: data.link ?? data.id,
-            title: canViewDetails ? data.title : undefined,
-            visibility: data.visibility,
             requiresPassword,
             authorized,
             // Viewing a room does not imply that the visitor is signed in.
@@ -203,46 +191,20 @@ const getCachedRoomPageDataFromLink = cache(
             isOwner,
             room,
             itemCount: canViewDetails ? items.length : 0,
+            author: canViewDetails ? author : null,
         };
     },
 );
 
-export const getRoomPageDataFromLink = async (link: string) =>
-    getCachedRoomPageDataFromLink(link);
-
-export const getRoomMetadataFromLink = async (link: string) => {
-    const result = await getCachedRoomPageDataFromLink(link);
-    if (!result) return null;
-
-    return {
-        title: result.title ?? null,
-        explanation: result.room?.explanation ?? null,
-        visibility: result.visibility,
-    };
-};
-
-export const getRoomFromLink = async (link: string) => {
-    const supabase = await createAdminClient();
-    const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
-        .select("id")
-        .eq("link", link)
-        .maybeSingle();
-
-    if (error) {
-        serverError("failed to fetch room from link", error, "DB");
-        return null;
-    }
-    if (!data) return null;
-    return (data.id as string) ?? null;
-};
+export const getRoomPageDataFromLink = async (link: string, username?: string) =>
+    getCachedRoomPageDataFromLink(link, username);
 
 export const getRoomStatusFromId = async (id: string) => {
     if (!isUUID(id, 4)) return null;
 
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, visibility")
         .eq("id", id)
         .maybeSingle();
@@ -293,7 +255,7 @@ export const getPublicRooms = async (
                     count: cached.rooms.length,
                 });
             }
-            return cached.rooms;
+            return addPublicRoomUsernames(cached.rooms);
         }
 
         const dbStartedAt = performance.now();
@@ -352,7 +314,7 @@ export const getPublicRooms = async (
             });
         }
 
-        return rankedRooms;
+        return addPublicRoomUsernames(rankedRooms);
     })();
 
     publicRoomsRequest = request;
@@ -375,9 +337,9 @@ export const getRoomSummaryFromId = async (id: string) => {
     const supabase = await createAdminClient();
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(
-                "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, items, link, game_duration, visibility",
+                `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility, edit_version`,
             )
             .eq("id", id)
             .maybeSingle(),
@@ -390,11 +352,11 @@ export const getRoomSummaryFromId = async (id: string) => {
     }
     if (!data) return null;
 
-    const isOwner = data.user_id === userId;
+    const isOwner = userId !== null && data.user_id === userId;
     const authorized =
         isOwner ||
         data.visibility !== "private" ||
-        (await isRoomAuthorized(id));
+        (await isPrivateRoomRevisionAuthorized(id, data.edit_version));
     if (!authorized) return null;
 
     const items = Array.isArray(data.items) ? (data.items as Item[]) : [];
@@ -405,6 +367,7 @@ export const getRoomSummaryFromId = async (id: string) => {
         explanation: data.explanation,
         maxPlayers: data.max_players,
         bombCount: data.bomb_count ?? null,
+        disabledFormats: orderedDisabledFormats(data.disabled_formats),
         gameDuration: data.game_duration ?? 20,
         createdAt: data.created_at,
         updatedAt: data.updated_at,
@@ -427,8 +390,8 @@ export const getRoomPlayInfoFromId = async (id: string) => {
     const supabase = await createAdminClient();
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
-            .select("id, title, user_id, explanation, visibility, items, link")
+            .from("rooms")
+            .select(`id, title, user_id, explanation, visibility, edit_version, ${ROOM_ITEMS_SELECT}, link`)
             .eq("id", id)
             .maybeSingle(),
         getUser(),
@@ -446,11 +409,13 @@ export const getRoomPlayInfoFromId = async (id: string) => {
         };
     }
 
-    const requiresPassword = data.visibility === "private";
-    const isOwner = data.user_id === userId;
-    const authorized =
-        isOwner || !requiresPassword || (await isRoomAuthorized(id));
-    const canViewDetails = !requiresPassword || authorized;
+    const isPrivate = data.visibility === "private";
+    const isOwner = userId !== null && data.user_id === userId;
+    const authorized = isOwner || !isPrivate || (await isPrivateRoomRevisionAuthorized(id, data.edit_version));
+    const requiresPassword = isPrivate && !authorized &&
+        (await readRoomAccess(id))?.has_password === true;
+    if (!authorized && !requiresPassword) return null;
+    const canViewDetails = authorized;
 
     return {
         exists: true,
@@ -474,8 +439,8 @@ export const getRoomMetadataFromId = async (id: string) => {
     const supabase = await createAdminClient();
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
-            .select("title, explanation, visibility, user_id")
+            .from("rooms")
+            .select("title, explanation, visibility, user_id, edit_version")
             .eq("id", id)
             .maybeSingle(),
         getUser(),
@@ -487,11 +452,13 @@ export const getRoomMetadataFromId = async (id: string) => {
     }
     if (!data) return null;
 
-    const isOwner = data.user_id === userId;
+    const isOwner = userId !== null && data.user_id === userId;
     const canViewDetails =
         data.visibility !== "private" ||
         isOwner ||
-        (await isRoomAuthorized(id));
+        (await isPrivateRoomRevisionAuthorized(id, data.edit_version));
+
+    if (!canViewDetails && !(await readRoomAccess(id))?.has_password) return null;
 
     return {
         // Never send private room details to an unauthenticated browser,
@@ -510,39 +477,23 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
 
     const supabase = await createAdminClient();
     const fields =
-        "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, items, link, game_duration, visibility";
-    const byLink = await supabase
-        .from("ei_typebomb_rooms")
+        `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
+    // Only the current link opens an editor. A UUID-shaped link is still a
+    // link, never a fallback to the room's internal ID.
+    const { data, error } = await supabase
+        .from("rooms")
         .select(fields)
         .eq("link", link)
         .eq("user_id", userId)
         .maybeSingle();
-
-    if (byLink.error) {
-        serverError("failed to fetch room", byLink.error, "DB");
+    if (error) {
+        serverError("failed to fetch room for edit", error, "DB");
         return null;
-    }
-
-    let data = byLink.data;
-    if (!data && isUUID(link, 4)) {
-        const legacy = await supabase
-            .from("ei_typebomb_rooms")
-            .select(fields)
-            .eq("id", link)
-            .eq("user_id", userId)
-            .maybeSingle();
-        if (legacy.error) {
-            serverError(
-                "failed to fetch legacy room for edit",
-                legacy.error,
-                "DB",
-            );
-            return null;
-        }
-        data = legacy.data;
     }
     if (!data) return null;
 
+    const access = data.visibility === "private" ? await readRoomAccess(data.id) : null;
+    if (data.visibility === "private" && !access) return null;
     serverLog("DB", "room fetched");
     return {
         id: data.id,
@@ -551,6 +502,7 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
         explanation: data.explanation,
         maxPlayers: data.max_players,
         bombCount: data.bomb_count ?? null,
+        disabledFormats: orderedDisabledFormats(data.disabled_formats),
         gameDuration: data.game_duration ?? 20,
         createdAt: data.created_at,
         updatedAt: data.updated_at,
@@ -559,6 +511,7 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
         itemCount: Array.isArray(data.items) ? data.items.length : 0,
         link: data.link,
         visibility: data.visibility,
+        hasPassword: access?.has_password ?? false,
     } as Room;
 });
 
@@ -567,9 +520,9 @@ export const getRoomFromId = async (id: string) => {
 
     const [{ data, error }, userId] = await Promise.all([
         supabase
-            .from("ei_typebomb_rooms")
+            .from("rooms")
             .select(
-                "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, edit_version, items, link, game_duration, visibility",
+                `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`,
             )
             .eq("id", id)
             .maybeSingle(),
@@ -588,6 +541,8 @@ export const getRoomFromId = async (id: string) => {
         return null;
     }
 
+    const access = data.visibility === "private" ? await readRoomAccess(data.id) : null;
+    if (data.visibility === "private" && !access) return null;
     serverLog("DB", "room fetched");
     return {
         id: data.id,
@@ -596,6 +551,7 @@ export const getRoomFromId = async (id: string) => {
         explanation: data.explanation,
         maxPlayers: data.max_players,
         bombCount: data.bomb_count ?? null,
+        disabledFormats: orderedDisabledFormats(data.disabled_formats),
         gameDuration: data.game_duration ?? 20,
         createdAt: data.created_at,
         updatedAt: data.updated_at,
@@ -604,6 +560,7 @@ export const getRoomFromId = async (id: string) => {
         itemCount: Array.isArray(data.items) ? data.items.length : 0,
         link: data.link,
         visibility: data.visibility,
+        hasPassword: access?.has_password ?? false,
     } as Room;
 };
 

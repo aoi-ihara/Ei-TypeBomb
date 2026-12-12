@@ -1,20 +1,24 @@
+import { reportNodeIncident } from "./lib/incidents";
+import { startPrimaryHeartbeat } from "./lib/betterStackHeartbeat";
 import express from "express";
 import { createServer } from "http";
 import { randomUUID } from "crypto";
 import { Server } from "socket.io";
 import type { Room, User } from "./type";
-import { verifyToken, verifyClientSessionToken } from "./lib/auth";
+import { requireVerifiedRoomToken, verifySignedRoomToken, verifyClientSessionToken } from "./lib/auth";
+import { AuthDiagnosticError, isRetryableAuthFailure, reportAuthDiagnostic } from "../../shared/authDiagnostics";
 import { getRoomFromId } from "./lib/get";
-import { capturePostHogEvent } from "./lib/posthog";
 import { createSocketRateLimit } from "./lib/socketRateLimit";
 import { createHealthRttProbeRateLimit } from "./lib/healthRttProbeRateLimit";
 import {
     logError,
     logEvent,
     logLocalEvent,
+    logLocalAuthFailure,
     recordLatencySample,
     setServerState,
     startConsole,
+    setConsoleSnapshotProvider,
 } from "./lib/console";
 
 import {
@@ -189,10 +193,9 @@ for (const path of ["/cluster/route", "/cluster/report"]) {
                 res.status(404).end();
                 return;
             }
-            const roomId = await verifyToken(req.body?.jwtToken);
-            if (!roomId || (req.body.roomId && req.body.roomId !== roomId)) {
-                res.status(403).end();
-                return;
+            const roomId = await requireVerifiedRoomToken(req.body?.jwtToken);
+            if (req.body.roomId && req.body.roomId !== roomId) {
+                throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
             }
             if (path.endsWith("report")) {
                 await verifyClientSessionToken(req.body.sessionToken, roomId);
@@ -229,6 +232,15 @@ for (const path of ["/cluster/route", "/cluster/report"]) {
             exposeTimings();
             res.json({ ownership: result.ownership, servers: result.servers });
         } catch (error) {
+            if (error instanceof AuthDiagnosticError) {
+                const diagnostic = reportAuthDiagnostic(error, "node", path.endsWith("report") ? "report" : "route",
+                    logLocalAuthFailure);
+                exposeTimings();
+                // Preserve the existing route status contract and fallback behavior.
+                const forbidden = error.phase === "room_token" || error.diagnosticCode === "ROOM_ACCESS_DENIED";
+                res.status(forbidden ? 403 : 503).json(diagnostic);
+                return;
+            }
             // Keep authentication errors and peer secrets out of HTTP responses.
             // Server-side diagnostics distinguish identity, connectivity and
             // missing certified checkpoints during failover experiments.
@@ -265,7 +277,7 @@ app.post(
             const data = parsePageExit(
                 typeof req.body === "string" ? JSON.parse(req.body) : req.body,
             );
-            const roomId = await verifyToken(data.jwtToken);
+            const roomId = await verifySignedRoomToken(data.jwtToken);
             if (!roomId) {
                 res.status(403).end();
                 return;
@@ -575,13 +587,6 @@ const createRoomIfNeeded = async (
                                     `${activity.event} ${roomId}`,
                                     activityMetadata,
                                 );
-                            if (activity.event !== "word_passed")
-                                capturePostHogEvent(activity.event, {
-                                    player_count: activity.playerCount,
-                                    ...(activity.reason
-                                        ? { reason: activity.reason }
-                                        : {}),
-                                });
                         }
                     }
                 },
@@ -799,16 +804,12 @@ io.on("connection", (socket) => {
     const authenticate = async (response: ClientPayloads["auth:response"]) => {
         try {
             if (!socket.connected) return;
+            if (!response?.jwtToken) throw new AuthDiagnosticError("room_token", "JWT_MISSING");
             response = validateAuthPayload(response);
-            const jwtResult = await verifyToken(response.jwtToken);
-            if (!jwtResult) {
-                throw new ClientError(
-                    "認証トークンが無効または有効期限切れです。ルームに入り直してください。",
-                );
-            }
+            const jwtResult = await requireVerifiedRoomToken(response.jwtToken);
 
             if (cluster && !response.sessionToken)
-                throw new ClientError("署名付きセッションが必要です。");
+                throw new AuthDiagnosticError("session_token", "JWT_MISSING");
             const stableId = response.sessionToken
                 ? await verifyClientSessionToken(
                       response.sessionToken,
@@ -828,7 +829,7 @@ io.on("connection", (socket) => {
             );
             if (!room) {
                 throw new ClientError(
-                    "ルーム情報を取得できませんでした。ルームを確認して再度お試しください。",
+                    "セット情報を取得できませんでした。セットを確認して再度お試しください。",
                 );
             }
             requireRoomItems(room);
@@ -862,13 +863,18 @@ io.on("connection", (socket) => {
                 userId: user.id,
                 displayName: user.displayName,
             });
-            capturePostHogEvent("room_authenticated");
             sendRoomInfo(roomId);
         } catch (error) {
+            if (error instanceof AuthDiagnosticError) {
+                const diagnostic = reportAuthDiagnostic(error, "node", "socket",
+                    logLocalAuthFailure);
+                socket.emit("error", { message: "認証に失敗しました。セットに入り直してください。", retryable: isRetryableAuthFailure(error), ...diagnostic });
+                return;
+            }
             reportError(
                 error instanceof ClientError
                     ? error.message
-                    : "認証またはルーム情報の取得に失敗しました。しばらくしてから再度お試しください。",
+                    : "認証またはセット情報の取得に失敗しました。しばらくしてから再度お試しください。",
                 error,
             );
         }
@@ -937,10 +943,11 @@ io.on("connection", (socket) => {
                 ...result.fields,
             });
     });
-    socket.on("word:success", () => {
-        const game = getGame();
-        if (isCurrentSession() && !(game instanceof DistributedRoom))
-            game?.apply({ type: "word:success", playerId: user.id });
+    socket.on("word:success", (payload) => {
+        if (getGame() instanceof DistributedRoom) return;
+        const parsed = parseClientEvent("word:success", payload);
+        if (parsed?.event === "word:success")
+            applyEvent({ type: parsed.event, playerId: user.id, submission: parsed.data });
     });
     socket.on("game:start", () => {
         const game = getGame();
@@ -1071,9 +1078,10 @@ if (config) {
         if (!cluster) return;
         void cluster
             .register()
-            .catch((error) =>
-                console.error("Cluster registration failed", error.message),
-            );
+            .catch((error) => {
+                console.error("Cluster registration failed", error.message);
+                void reportNodeIncident("cluster_registration", error);
+            });
     }
     setInterval(awaitClusterStartup, 1_000).unref();
     setInterval(() => {
@@ -1114,11 +1122,51 @@ const port = Number(process.env.PORT ?? 3001);
 void clusterReady
     .then(() =>
         httpServer.listen(port, () => {
+            const configuredServers = clusterEnv.ETB_CLUSTER_CONFIG === undefined
+                ? [] : parseETBClusterConfig(clusterEnv.ETB_CLUSTER_CONFIG);
+            setConsoleSnapshotProvider(() => {
+                const playing = new Set<string>();
+                const waiting = new Set<string>();
+                for (const room of rooms) {
+                    for (const player of room.users ?? []) {
+                        const id = liveSessions.get(sessionKey(room.id, player.id));
+                        if (id && io.sockets.sockets.has(id))
+                            (room.isStart ? playing : waiting).add(id);
+                    }
+                }
+                const authenticated = new Set([...liveSessions.values()]
+                    .filter((id) => io.sockets.sockets.has(id)));
+                const spectators = [...authenticated]
+                    .filter((id) => !playing.has(id) && !waiting.has(id)).length;
+                const connections = io.sockets.sockets.size;
+                return {
+                    role: topology.role,
+                    draining: cluster?.draining ?? false,
+                    connections,
+                    playing: playing.size,
+                    waiting: waiting.size,
+                    spectators,
+                    other: Math.max(0, connections - playing.size - waiting.size - spectators),
+                    peers: configuredServers.map((server, index) => ({
+                        url: server.endpoint,
+                        role: index === 0 ? "Primary" : index === 1 ? "Secondary" :
+                            index === 2 ? "Fallback" : `Replica ${index}`,
+                        local: server.origin === topology.publicUrl,
+                        ...(cluster?.observePeer(server.origin) ?? { connected: false }),
+                    })),
+                };
+            });
             startConsole(port);
-            console.info(`Server topology: ${topology.role}`);
+            const stopHeartbeat = startPrimaryHeartbeat(
+                topology.role,
+                process.env.BETTER_STACK_HEARTBEAT_URL,
+            );
+            httpServer.once("close", stopHeartbeat);
+            if (!process.stdout.isTTY) console.info(`Server topology: ${topology.role}`);
         }),
     )
-    .catch((error) => {
+    .catch(async (error) => {
         console.error(error.message);
         process.exitCode = 1;
+        await reportNodeIncident("startup", error);
     });

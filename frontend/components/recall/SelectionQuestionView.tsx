@@ -2,7 +2,7 @@
 
 import {
     useCallback,
-    useEffect,
+    useId,
     useRef,
     useState,
     type ReactNode,
@@ -11,23 +11,18 @@ import type { Item } from "@/type";
 import Button from "@/components/ui/Button";
 import { createChoiceOptions, getDistractorIndices } from "@/lib/answer-mode";
 import { useSelectionShortcuts } from "@/lib/use-selection-shortcuts";
-import {
-    createActiveResponseClock,
-    readActiveResponseMs,
-    setResponseClockActive,
-} from "@/lib/selection-timing";
+import { getActiveResponseMs } from "@/lib/response-clock";
+import { useResponseClock } from "@/lib/use-response-clock";
+import type { RecallAnswerHandler } from "@/lib/recall-types";
 
 type Props = {
     item: Item;
     items: Item[];
     currentInput: string | null;
-    onAnswer: (
-        correct: boolean,
-        hadMistake: boolean,
-        responseMs: number | null,
-        usedHint: boolean,
-    ) => void;
-    onSuccess: () => void;
+    onAnswer: RecallAnswerHandler;
+    onSuccess: (option: number) => void;
+    choiceOptions?: string[];
+    distractorConfig?: import("../../../backend/shared/distractors").DistractorConfig;
     isPaused?: boolean;
     allowHint?: boolean;
     masteryProgress?: ReactNode;
@@ -39,43 +34,27 @@ export default function SelectionQuestionView({
     currentInput,
     onAnswer,
     onSuccess,
+    choiceOptions,
+    distractorConfig,
     isPaused = false,
     allowHint = false,
     masteryProgress,
 }: Readonly<Props>) {
     // The component is keyed by the presented turn, so options remain stable
     // even when online room snapshots rerender the surrounding game.
-    const [options] = useState(() => createChoiceOptions(item, items));
+    const [options] = useState(() => choiceOptions ?? createChoiceOptions(item, items, Math.random, 4, distractorConfig));
     const [wrongOptions, setWrongOptions] = useState<Set<number>>(
         () => new Set(),
     );
-    const [completed, setCompleted] = useState(false);
-    const [hintUsed, setHintUsed] = useState(false);
+    const [isCompleted, setIsCompleted] = useState(false);
+    const [hasUsedHint, setHasUsedHint] = useState(false);
+    const promptId = useId();
     const questionRef = useRef<HTMLDivElement>(null);
-    const disabled = currentInput !== null || isPaused || completed;
-    const responseClock = useRef(createActiveResponseClock());
-
-    useEffect(() => {
-        const syncClock = () =>
-            setResponseClockActive(
-                responseClock.current,
-                !disabled && document.visibilityState === "visible",
-                performance.now(),
-            );
-        syncClock();
-        document.addEventListener("visibilitychange", syncClock);
-        return () => {
-            document.removeEventListener("visibilitychange", syncClock);
-            setResponseClockActive(
-                responseClock.current,
-                false,
-                performance.now(),
-            );
-        };
-    }, [disabled]);
+    const disabled = currentInput !== null || isPaused || isCompleted;
+    const responseClock = useResponseClock(!disabled);
 
     const revealHint = useCallback(() => {
-        if (!allowHint || disabled || hintUsed) return;
+        if (!allowHint || disabled || hasUsedHint) return;
         // Preserve wrong choices while disabling every remaining distractor.
         setWrongOptions((previous) => {
             const next = new Set(previous);
@@ -83,8 +62,8 @@ export default function SelectionQuestionView({
                 next.add(index);
             return next;
         });
-        setHintUsed(true);
-    }, [allowHint, disabled, hintUsed, options, item.answer]);
+        setHasUsedHint(true);
+    }, [allowHint, disabled, hasUsedHint, options, item.answer]);
 
     const choose = useCallback(
         (index: number) => {
@@ -96,21 +75,21 @@ export default function SelectionQuestionView({
             )
                 return;
 
-            const correct = options[index] === item.answer;
+            const isCorrect = options[index] === item.answer;
             // Revealed answers are not independent recognition, even if the
             // learner clicked no wrong option before requesting the hint.
-            const assisted = hintUsed || wrongOptions.size > 0;
+            const isAssisted = hasUsedHint || wrongOptions.size > 0;
             const responseMs =
-                correct && !assisted
-                    ? readActiveResponseMs(
+                isCorrect && !isAssisted
+                    ? getActiveResponseMs(
                           responseClock.current,
                           performance.now(),
                       )
                     : null;
-            onAnswer(correct, correct && assisted, responseMs, hintUsed);
-            if (correct) {
-                setCompleted(true);
-                onSuccess();
+            onAnswer(isCorrect, isCorrect && isAssisted, responseMs, hasUsedHint);
+            if (isCorrect) {
+                setIsCompleted(true);
+                onSuccess(index);
             } else {
                 // A wrong choice can never be submitted again this turn.
                 setWrongOptions((previous) => new Set(previous).add(index));
@@ -120,14 +99,15 @@ export default function SelectionQuestionView({
             disabled,
             options,
             wrongOptions,
-            hintUsed,
+            hasUsedHint,
             item.answer,
             onAnswer,
             onSuccess,
+            responseClock,
         ],
     );
 
-    const onOtherKeyDown = useCallback((event: KeyboardEvent) => {
+    const handleOtherKeyDown = useCallback((event: KeyboardEvent) => {
         if (!/^[1-4]$/.test(event.key)) return;
         const index = Number(event.key) - 1;
         if (index >= options.length || wrongOptions.has(index)) return;
@@ -136,7 +116,12 @@ export default function SelectionQuestionView({
     }, [choose, options.length, wrongOptions]);
 
     useSelectionShortcuts({
-        questionRef, disabled, allowHint, hintUsed, revealHint, onOtherKeyDown,
+        questionRef,
+        disabled,
+        allowHint,
+        hintUsed: hasUsedHint,
+        revealHint,
+        onOtherKeyDown: handleOtherKeyDown,
     });
 
     return (
@@ -146,6 +131,7 @@ export default function SelectionQuestionView({
         >
             <div className="flex flex-col items-center">
                 <div
+                    id={promptId}
                     data-question-slide-width
                     className="leading-loose text-xl text-center w-fit border border-(--color-border) px-3 rounded-lg py-1 font-serif"
                     data-cursor="text"
@@ -154,11 +140,17 @@ export default function SelectionQuestionView({
                 </div>
             </div>
             {masteryProgress}
-            <div data-question-slide-width className="max-w-lg w-full flex flex-col gap-4">
+            <div
+                data-question-slide-width
+                role="group"
+                aria-labelledby={promptId}
+                className="max-w-lg w-full flex flex-col gap-4"
+            >
                 {options.map((option, index) => (
                     <Button
                         key={option + ":" + index}
                         type="button"
+                        aria-keyshortcuts={String(index + 1)}
                         padding="large"
                         alignment="left"
                         className="w-full"
@@ -177,7 +169,7 @@ export default function SelectionQuestionView({
                         type="button"
                         className="w-full"
                         font="mono"
-                        disabled={disabled || hintUsed}
+                        disabled={disabled || hasUsedHint}
                         onClick={revealHint}
                     >
                         分からない

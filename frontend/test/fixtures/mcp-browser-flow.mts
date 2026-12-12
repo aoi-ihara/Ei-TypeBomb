@@ -50,7 +50,7 @@ const db = new Pool({ connectionString: databaseUrl });
 const migration = (
     await readFile(
         new URL(
-            "../../../supabase/migrations/20261108120000_mcp_oauth_storage.sql",
+            "../../../supabase/migrations_legacy/20261108120000_mcp_oauth_storage.sql",
             import.meta.url,
         ),
         "utf8",

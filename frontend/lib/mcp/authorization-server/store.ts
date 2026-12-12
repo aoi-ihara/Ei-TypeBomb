@@ -13,6 +13,7 @@ type Payload = Record<string, unknown>;
 type Stored = { payload: string; consumed: number | null };
 const connection = new AsyncLocalStorage<PoolClient>();
 let pool: Pool | undefined;
+let learningPool: Pool | undefined;
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 
 function database() {
@@ -41,22 +42,30 @@ function encode(model: string, id: string, payload: Payload) {
 }
 
 function decode(model: string, id: string, row: Stored): Payload {
-    const bytes = Buffer.from(row.payload, "base64url");
-    const decipher = createDecipheriv(
-        "aes-256-gcm",
-        getAuthorizationServerConfig().encryptionKey,
-        bytes.subarray(0, 12),
-    );
-    decipher.setAAD(Buffer.from(`${model}:${id}`));
-    decipher.setAuthTag(bytes.subarray(12, 28));
-    const payload = JSON.parse(
-        Buffer.concat([
-            decipher.update(bytes.subarray(28)),
-            decipher.final(),
-        ]).toString(),
-    );
-    if (row.consumed) payload.consumed = Number(row.consumed);
-    return payload;
+    const key = getAuthorizationServerConfig().encryptionKey;
+    try {
+        const bytes = Buffer.from(row.payload, "base64url");
+        const decipher = createDecipheriv(
+            "aes-256-gcm",
+            key,
+            bytes.subarray(0, 12),
+        );
+        decipher.setAAD(Buffer.from(`${model}:${id}`));
+        decipher.setAuthTag(bytes.subarray(12, 28));
+        const payload = JSON.parse(
+            Buffer.concat([
+                decipher.update(bytes.subarray(28)),
+                decipher.final(),
+            ]).toString(),
+        );
+        if (row.consumed) payload.consumed = Number(row.consumed);
+        return payload;
+    } catch {
+        // Never forward the crypto error, ciphertext, or key material.
+        throw Object.assign(new Error("OAuth stored payload could not be decoded"), {
+            code: "MCP_STORAGE_DECRYPTION_FAILED",
+        });
+    }
 }
 
 async function query(sql: string, values: unknown[]) {
@@ -216,7 +225,75 @@ export async function rateLimit(bucket: string, limit: number) {
     return rows[0].count <= limit;
 }
 
+/** Separate pool so learning admission cannot occupy OAuth grant lookup slots.
+ * The underlying database is shared; keep its extra connection budget small. */
+function learningDatabase() {
+    if (!learningPool) {
+        const { databaseUrl } = getAuthorizationServerConfig();
+        learningPool = new Pool({ ...getMcpDatabasePoolConfig(databaseUrl), max: 1,
+            connectionTimeoutMillis: 2000, statement_timeout: 2000, query_timeout: 3000 });
+    }
+    return learningPool;
+}
+
+async function reserveLearningBucket(bucket: string, limit: number) {
+    const { rows } = await learningDatabase().query(
+        `insert into etb_mcp_oauth.rate_limits (issuer,bucket,window_start,count)
+        values ($1,$2,date_trunc('minute',clock_timestamp()),1)
+        on conflict (issuer,bucket) do update set
+        count=case when etb_mcp_oauth.rate_limits.window_start=excluded.window_start
+            then etb_mcp_oauth.rate_limits.count+1 else 1 end,
+        window_start=excluded.window_start
+        where etb_mcp_oauth.rate_limits.window_start < excluded.window_start
+           or (etb_mcp_oauth.rate_limits.window_start=excluded.window_start
+               and etb_mcp_oauth.rate_limits.count < $3)
+        returning count`,
+        [getAuthorizationServerConfig().issuer, digest(bucket), limit],
+    );
+    // A stale minute or saturated counter is rejected without modifying the row.
+    return rows.length === 1;
+}
+
+// Brief bounded process-local negative cache. It stores only admission denials,
+// never learning data, and cannot grant access or bypass the shared quotas.
+const learningDenials = new Map<string, number>();
+const LEARNING_DENIAL_MS = 2_000;
+const MAX_LEARNING_DENIALS = 1024;
+const GLOBAL_LEARNING_BUCKET = "mcp-learning-global-v1";
+function learningDenied(bucket: string) {
+    const now = Date.now();
+    const until = learningDenials.get(bucket);
+    if (until === undefined) return false;
+    if (now < until) return true;
+    learningDenials.delete(bucket);
+    return false;
+}
+function rememberLearningDenial(bucket: string) {
+    if (learningDenials.size >= MAX_LEARNING_DENIALS) {
+        const oldest = learningDenials.keys().next().value;
+        if (oldest !== undefined) learningDenials.delete(oldest);
+    }
+    learningDenials.set(bucket, Date.now() + LEARNING_DENIAL_MS);
+}
+
+/** Separate from OAuth admission: shared across all MCP instances. */
+export async function reserveMcpLearningRead(userId: string) {
+    const userBucket = "mcp-learning-user-v1:" + userId;
+    if (learningDenied(GLOBAL_LEARNING_BUCKET) || learningDenied(userBucket)) return false;
+    if (!await reserveLearningBucket(userBucket, 8)) {
+        rememberLearningDenial(userBucket);
+        return false;
+    }
+    if (!await reserveLearningBucket(GLOBAL_LEARNING_BUCKET, 32)) {
+        rememberLearningDenial(GLOBAL_LEARNING_BUCKET);
+        return false;
+    }
+    return true;
+}
+
 export async function closeOAuthDatabase() {
-    await pool?.end();
+    await Promise.all([pool?.end(), learningPool?.end()]);
     pool = undefined;
+    learningPool = undefined;
+    learningDenials.clear();
 }

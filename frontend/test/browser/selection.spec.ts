@@ -250,7 +250,7 @@ test("delayed hold keydowns without repeat flags never count as a second tap", a
 test("pause blocks hints and resets the previous press", async ({ page }) => {
   const answer = await start(page);
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "一時停止", exact: true }).click();
+  await page.getByRole("button", { name: "学習を一時停止", exact: true }).click();
   await page.keyboard.press("Space");
   await page.keyboard.press("Space");
   await page.getByRole("button", { name: "再開", exact: true }).click();

@@ -1,4 +1,6 @@
 "use client";
+
+import type { WordSubmission } from "../../../backend/shared/study-formats";
 import {
     acceptsRoomRoute,
     acceptsRoomSnapshot,
@@ -290,13 +292,16 @@ export class RoutedSocket {
                 (!this.connected && event !== "word:success")
             )
                 return this;
+            const submission = event === "word:success"
+                ? (data as WordSubmission | undefined)
+                : undefined;
             const command = {
                 originRevision: this.meta.revision,
                 id: crypto.randomUUID(),
-                event: { type: event },
-                gameId: this.gameId,
-                turn: this.turn,
-                bombId: this.bombId,
+                event: { type: event, ...(submission ? { submission } : {}) },
+                gameId: submission?.gameId ?? this.gameId,
+                turn: submission?.turn ?? this.turn,
+                bombId: submission?.bombId ?? this.bombId,
             };
             if (event === "room:join") this.joinedRoom = true;
             this.pending.set(command.id, command);
@@ -346,7 +351,12 @@ export class RoutedSocket {
         try {
             this.token ??= await this.getToken();
             this.sessionToken ??= await this.getSession?.();
-            if (!this.token) throw new Error("Room authorization missing");
+            if (!this.token) {
+                connectionError("AUTH", "Room authorization missing", { code: "JWT_MISSING", phase: "room_token", attempt });
+                throw new Error("Room authorization missing");
+            }
+            if (!this.sessionToken && this.getSession)
+                connectionError("AUTH", "Client session credentials unavailable", { code: "JWT_MISSING", phase: "session_token", attempt });
             const known = [
                 ...new Set([
                     ...this.seeds,

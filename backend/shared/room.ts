@@ -1,4 +1,7 @@
+import { orderedDisabledFormats, type DisablableFormat } from "./study-formats";
 import type { Room } from "./types";
+
+export const ROOM_ITEMS_SELECT = "items:room_item_data";
 
 /** Column projection reused by each room loader to prevent schema drift. */
 export const ROOM_SELECT_COLUMNS = `
@@ -9,7 +12,7 @@ export const ROOM_SELECT_COLUMNS = `
     max_players,
     bomb_count,
     game_duration,
-    password,
+    disabled_formats,
     created_at,
     updated_at,
     items
@@ -24,7 +27,7 @@ export type RoomRow = {
     max_players: number | null;
     bomb_count?: number | null;
     game_duration: number | null;
-    password?: string | null;
+    disabled_formats?: DisablableFormat[];
     created_at: string | null;
     updated_at: string | null;
     items: Room["items"] | null;
@@ -39,7 +42,7 @@ export function roomFromRow(data: RoomRow): Room {
         maxPlayers: data.max_players ?? undefined,
         bombCount: data.bomb_count ?? null,
         gameDuration: data.game_duration ?? 20,
-        password: data.password,
+        disabledFormats: orderedDisabledFormats(data.disabled_formats),
         createdAt: data.created_at ?? undefined,
         updatedAt: data.updated_at ?? undefined,
         items: data.items ?? [],

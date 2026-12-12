@@ -1,9 +1,14 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import Button from "./Button";
 import { Icon } from "./Icon";
 import Morph from "./Morph";
+import { useMenuKeyboard } from "@/lib/ui/use-menu-keyboard";
+import {
+    observeMorphMenuLayout,
+    syncMorphMenuPosition,
+} from "@/lib/ui/morph-menu-layout";
 
 export type PickerProps = {
     name: string;
@@ -31,128 +36,28 @@ export default function Picker({
     const triggerRef = useRef<HTMLDivElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const dockRef = useRef<HTMLDivElement>(null);
-    const wasOpen = useRef(false);
 
     useLayoutEffect(() => {
         const element = sizeRef.current;
         if (!element) return;
 
-        const syncLayout = () => {
-            const rect = element.getBoundingClientRect();
-            if (triggerRef.current)
-                triggerRef.current.style.width = `${rect.width}px`;
-            const menu = menuRef.current;
-            const dock = dockRef.current;
-            if (!menu || !dock) return;
-            const viewport = window.visualViewport;
-            const left = (viewport?.offsetLeft ?? 0) + 16;
-            const top = (viewport?.offsetTop ?? 0) + 16;
-            const width = Math.max(
-                0,
-                (viewport?.width ?? window.innerWidth) - 32,
-            );
-            const height = Math.max(
-                0,
-                (viewport?.height ?? window.innerHeight) - 32,
-            );
-            menu.style.maxWidth = `${width}px`;
-            menu.style.maxHeight = `${height}px`;
-            const menuStyle = getComputedStyle(menu);
-            const menuWidth = parseFloat(menuStyle.width);
-            const menuHeight = parseFloat(menuStyle.height);
-            const centerX = rect.left + rect.width / 2;
-            const centerY = rect.top + rect.height / 2;
-            const x = Math.min(
-                Math.max(centerX, left + menuWidth / 2),
-                left + width - menuWidth / 2,
-            );
-            const y = Math.min(
-                Math.max(centerY, top + menuHeight / 2),
-                top + height - menuHeight / 2,
-            );
-
-            dock.dataset.morphCursorX = String(open ? x : centerX);
-            dock.dataset.morphCursorY = String(open ? y : centerY);
-            dock.style.transform = open
-                ? `translate(${x - centerX}px, ${y - centerY}px)`
-                : "translate(0px, 0px)";
-            window.dispatchEvent(new Event("morphcursorchange"));
-        };
-        syncLayout();
-        const observer = new ResizeObserver(syncLayout);
-        observer.observe(element);
-        if (menuRef.current) observer.observe(menuRef.current);
-        window.addEventListener("resize", syncLayout);
-        window.addEventListener("scroll", syncLayout, true);
-        window.visualViewport?.addEventListener("resize", syncLayout);
-        window.visualViewport?.addEventListener("scroll", syncLayout);
-        return () => {
-            observer.disconnect();
-            window.removeEventListener("resize", syncLayout);
-            window.removeEventListener("scroll", syncLayout, true);
-            window.visualViewport?.removeEventListener("resize", syncLayout);
-            window.visualViewport?.removeEventListener("scroll", syncLayout);
-        };
+        const syncLayout = () =>
+            syncMorphMenuPosition(element, menuRef.current, dockRef.current, open);
+        return observeMorphMenuLayout(element, menuRef.current, syncLayout);
     }, [open]);
 
-    useEffect(() => {
-        if (!open) {
-            if (wasOpen.current)
-                triggerRef.current?.querySelector("button")?.focus();
-            wasOpen.current = false;
-            return;
-        }
-        wasOpen.current = true;
-        const menu = menuRef.current;
-        (
-            menu?.querySelector<HTMLButtonElement>("[role=menuitem]") ?? menu
-        )?.focus();
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === "Escape") {
-                event.preventDefault();
-                setOpen(false);
-            }
-            if (
-                !["ArrowDown", "ArrowUp", "Home", "End", "Tab"].includes(
-                    event.key,
-                )
-            )
-                return;
-            const buttons = Array.from(
-                menu?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ??
-                    [],
-            );
-            event.preventDefault();
-            if (!buttons.length) return;
-            const index = buttons.indexOf(
-                document.activeElement as HTMLButtonElement,
-            );
-            const next =
-                event.key === "Home"
-                    ? 0
-                    : event.key === "End"
-                      ? buttons.length - 1
-                      : (index +
-                            (event.key === "ArrowUp" ||
-                            (event.key === "Tab" && event.shiftKey)
-                                ? -1
-                                : 1) +
-                            buttons.length) %
-                        buttons.length;
-            buttons[next].focus();
-        };
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = "hidden";
-        document.addEventListener("keydown", onKeyDown);
-        return () => {
-            document.body.style.overflow = previousOverflow;
-            document.removeEventListener("keydown", onKeyDown);
-        };
-    }, [open]);
+    useMenuKeyboard({
+        open,
+        setOpen,
+        menuRef,
+        triggerRef,
+        itemSelector: "[role=menuitemradio]",
+    });
 
     const label = items[selection] ?? name;
     const triggerLabel = labelPrefix ? `${labelPrefix}: ${label}` : label;
-    const showIcon = !itemIcons.every((item) => item === null || item === "");
+    const showCheck = items.some((_, index) => index === selection);
+    const showIcon = items.some((_, index) => Boolean(itemIcons[index]));
 
     return (
         <div
@@ -176,6 +81,7 @@ export default function Picker({
             <button
                 type="button"
                 aria-label="ピッカーを閉じる"
+                aria-keyshortcuts="Shift+Enter"
                 tabIndex={-1}
                 aria-hidden="true"
                 onClick={() => setOpen(false)}
@@ -188,7 +94,7 @@ export default function Picker({
             />
             <div
                 ref={dockRef}
-                className="pointer-events-none absolute left-1/2 top-1/2 flex h-0 w-0 items-center justify-center motion-reduce:transition-none!"
+                className="pointer-events-none absolute left-0 top-1/2 flex h-0 w-full items-center justify-center [container-type:inline-size] motion-reduce:transition-none!"
                 style={{
                     zIndex: 4,
                     transition:
@@ -201,7 +107,7 @@ export default function Picker({
                         if (!open) setRaised(false);
                     }}
                     first={
-                        <div ref={triggerRef} className="w-full">
+                        <div ref={triggerRef} className="w-[100cqw]">
                             <Button
                                 iconName="chevronsUpDown"
                                 className="w-full"
@@ -237,7 +143,8 @@ export default function Picker({
                                 >
                                     <button
                                         type="button"
-                                        role="menuitem"
+                                        role="menuitemradio"
+                                        aria-checked={index === selection}
                                         tabIndex={-1}
                                         onClick={() => {
                                             setOpen(false);
@@ -245,8 +152,21 @@ export default function Picker({
                                         }}
                                         className="ease-etb duration-(--duration-etb) active:scale-95 text-left font-bold cursor-pointer flex w-full min-w-0 gap-2 py-2 px-3"
                                     >
+                                        {showCheck && (
+                                            <span
+                                                aria-hidden="true"
+                                                className="w-6 h-6 shrink-0"
+                                            >
+                                                {index === selection && (
+                                                    <Icon name="check" />
+                                                )}
+                                            </span>
+                                        )}
                                         {showIcon && (
-                                            <div className="w-6 h-6 shrink-0">
+                                            <div
+                                                aria-hidden="true"
+                                                className="w-6 h-6 shrink-0"
+                                            >
                                                 {itemIcons[index] && (
                                                     <Icon
                                                         name={itemIcons[index]}

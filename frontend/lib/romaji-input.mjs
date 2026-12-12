@@ -25,10 +25,32 @@ export const normalizeHyphenInput = (expected, key) =>
         ? expected
         : key;
 
+// ASCII letters match in either case, but commit the answer's exact glyph.
+// Do not normalize unrelated Unicode letters, whitespace, or wrong keys.
+/** @param {string | undefined} expected @param {string} key */
+export const normalizeTypingInput = (expected, key) => {
+    if (
+        expected !== undefined &&
+        /^[A-Za-z]$/.test(expected) &&
+        /^[A-Za-z]$/.test(key) &&
+        expected.toLowerCase() === key.toLowerCase()
+    ) {
+        return expected;
+    }
+    return normalizeHyphenInput(expected, key);
+};
+
 /** Display Japanese long vowels as written; fullwidth hyphen-minus uses its ASCII key label. */
 /** @param {string} character */
 export const displayTypingCharacter = (character) =>
     character === "－" ? "-" : character;
+
+// Fold fullwidth roman keys only while entering a kana cell.
+export function normalizeKanaKey(key, target) {
+    return isHiragana(target) && /^[Ａ-Ｚａ-ｚ]$/u.test(key)
+        ? key.normalize("NFKC")
+        : key;
+}
 
 /** @typedef {{committed: string, composing: string}} KanaProgress */
 
@@ -46,11 +68,16 @@ export function advanceKanaInput(answer, progress, rawKey) {
     const rest = answer.slice(committed.length);
     const target = Array.from(rest)[0];
 
+    // Native IMEs can commit kana directly, replacing their roman preedit.
+    if (isHiragana(rawKey) && rawKey === target)
+        return { accepted: true, committed: committed + rawKey, composing: "" };
+
     // ASCII, spaces and hyphens retain their literal answer representation.
     if (!isHiragana(target)) {
         if (
             !composing &&
-            normalizeHyphenInput(target, key) === target?.toLowerCase()
+            target !== undefined &&
+            normalizeTypingInput(target, rawKey) === target
         ) {
             return {
                 accepted: true,
@@ -163,9 +190,25 @@ export const encodeKanaProgress = ({ committed, composing }) =>
  */
 export function decodeKanaProgress(answer, wire) {
     let i = 0;
-    while (i < answer.length && i < wire.length && answer[i] === wire[i])
+    while (
+        i < answer.length &&
+        i < wire.length &&
+        normalizeTypingInput(answer[i], wire[i]) === answer[i]
+    )
         i += 1;
-    return { committed: wire.slice(0, i), composing: wire.slice(i) };
+    const committed = answer.slice(0, i);
+    const composing = wire.slice(i);
+    // Older peers may send a roman suffix. Replay it through the same
+    // parser, preserving an unfinished or invalid suffix as received.
+    let progress = { committed, composing: "" };
+    for (const key of composing) {
+        const next = advanceKanaInput(answer, progress,
+            normalizeKanaKey(key, answer[progress.committed.length]));
+        if (!next.accepted) return { committed, composing };
+        progress = { committed: next.committed, composing: next.composing };
+    }
+    if (progress.committed.length > committed.length) return progress;
+    return { committed, composing };
 }
 
 /** @param {string} composing */
@@ -237,10 +280,12 @@ export function advanceEditableKanaAt(answer, cursor, composing, rawKey) {
     if (!isHiragana(char)) {
         return {
             accepted: true,
-            emitted: normalizeHyphenInput(char, rawKey),
+            emitted: normalizeTypingInput(char, rawKey),
             composing: "",
         };
     }
+    if (isHiragana(rawKey))
+        return { accepted: true, emitted: rawKey, composing: "" };
     if (!/^[a-z']$/.test(key)) return reject;
 
     const nextKana = answer.slice(cursor + 1);
@@ -429,7 +474,7 @@ export function shouldIgnoreIncorrectHintKey(
         return false;
     const target = answer[cursor];
     if (!isHiragana(target))
-        return normalizeHyphenInput(target, key) !== target;
+        return normalizeTypingInput(target, key) !== target;
 
     return !advanceKanaInput(
         answer,

@@ -1,18 +1,15 @@
+import { MAX_SUBMITTED_TYPING_LENGTH, type WordSubmission } from "./study-formats";
 import type { ClientGameEvent, ClientPayloads } from "./protocol";
 import type { Room } from "./types";
+import { isValidDisplayName } from "./displayName";
 export class ClientError extends Error {}
-export const MAX_DISPLAY_NAME_LENGTH = 50;
 // Selection questions may transmit longer input than the former 32-character limit.
 export const MAX_CURRENT_INPUT_LENGTH = 4096;
 const DEFAULT_DISPLAY_NAME = "プレイヤー";
 export function validateDisplayName(value: unknown): string {
     if (value === undefined || value === null || value === "")
         return DEFAULT_DISPLAY_NAME;
-    if (
-        typeof value !== "string" ||
-        value.length > MAX_DISPLAY_NAME_LENGTH ||
-        /[\p{Cc}\p{Cf}]/u.test(value)
-    ) {
+    if (!isValidDisplayName(value)) {
         throw new ClientError("表示名が不正です。");
     }
     return value;
@@ -39,10 +36,43 @@ export function requireRoomItems(room: Pick<Room, "items">): void {
         )
     ) {
         throw new ClientError(
-            "ルームに問題が設定されていません。問題を設定してから再度お試しください。",
+            "セットに問題が設定されていません。問題を設定してから再度お試しください。",
         );
     }
 }
+export function parseWordSubmission(data: unknown): WordSubmission | null {
+    if (!data || typeof data !== "object") return null;
+    const word = data as Record<string, unknown>;
+    const { gameId, bombId, turn, format, value, option } = word;
+    if (
+        typeof gameId !== "string" ||
+        gameId.length > 100 ||
+        typeof bombId !== "string" ||
+        bombId.length > 32 ||
+        typeof turn !== "number" ||
+        !Number.isSafeInteger(turn) ||
+        turn < 0
+    )
+        return null;
+    const target = { gameId, bombId, turn };
+    if (format === "flashcard") return { ...target, format };
+    if (
+        format === "typing" &&
+        typeof value === "string" &&
+        value.length <= MAX_SUBMITTED_TYPING_LENGTH
+    )
+        return { ...target, format, value };
+    if (
+        format === "multiple_choice" &&
+        typeof option === "number" &&
+        Number.isInteger(option) &&
+        option >= 0 &&
+        option < 4
+    )
+        return { ...target, format, option };
+    return null;
+}
+
 // No-payload actions intentionally ignore extra data, as the existing clients do.
 export function parseClientEvent(
     event: unknown,
@@ -52,9 +82,13 @@ export function parseClientEvent(
         case "room:join":
         case "room:leave":
         case "game:start":
-        case "word:success":
         case "ping":
             return { event, data: undefined };
+        case "word:success": {
+            if (data === undefined) return { event, data };
+            const submission = parseWordSubmission(data);
+            return submission ? { event, data: submission } : null;
+        }
         case "hint:update":
             return data &&
                 typeof data === "object" &&
@@ -85,7 +119,7 @@ export function parseClientEvent(
                 typeof data.jwtToken !== "string"
             ) {
                 throw new ClientError(
-                    "認証情報が不正です。ルームに入り直してください。",
+                    "認証情報が不正です。セットに入り直してください。",
                 );
             }
             if (
@@ -101,7 +135,7 @@ export function parseClientEvent(
                 (typeof data.expectedInstance !== "string" ||
                     data.expectedInstance.length > 100)
             )
-                throw new ClientError("ルーム識別子が不正です。");
+                throw new ClientError("セット識別子が不正です。");
             return {
                 event,
                 data: {

@@ -106,7 +106,6 @@ records every existing non-learning suite's ownership and preservation decision.
 | --- | --- | --- |
 | account-auth.test.cjs | auth/MCP; unit/integration | Maintain existing command and assertions |
 | backfill-readings.sh | room/editor; unit/integration | Maintain existing command and assertions |
-| beta-access.test.cjs | room/editor; unit/integration | Maintain existing command and assertions |
 | bot-typing.test.mjs | input/content; unit/integration | Maintain existing command and assertions |
 | editor-rebase.test.mts | room/editor; unit/integration | Maintain existing command and assertions |
 | generate-words.test.mjs | input/content; unit/integration | Maintain existing command and assertions |
@@ -119,6 +118,7 @@ records every existing non-learning suite's ownership and preservation decision.
 | mcp-oauth-discovery.test.mjs | auth/MCP; unit/integration | Maintain existing command and assertions |
 | partial-update.test.mts | room/editor; unit/integration | Maintain existing command and assertions |
 | posthog-identity.test.cjs | auth/MCP; unit/integration | Maintain existing command and assertions |
+| proxy.test.cjs | auth/room feed; unit/integration | Session refresh, routing and matcher coverage |
 | public-feed-isr.test.cjs | room/editor; unit/integration | Maintain existing command and assertions |
 | public-room-cache.test.cjs | room/editor; unit/integration | Maintain existing command and assertions |
 | romaji-input.test.mjs | input/content; unit/integration | Maintain existing command and assertions |

@@ -24,7 +24,7 @@ Ei-TypeBomb exposes a remote MCP Streamable HTTP endpoint:
 
 `https://ei-typebomb.com/api/mcp`
 
-The first version exposes room management tools and keeps the existing Ei-TypeBomb
+The first version exposes set management tools and keeps the existing Ei-TypeBomb
 frontend unchanged.
 
 ## MCP OAuth authorization server
@@ -60,7 +60,7 @@ For `ETB_BASE_URL=https://ei-typebomb.com`:
 
 The issuer is the exact canonical ETB origin. The only allowed resource and JWT
 `aud` is `${ETB_BASE_URL}/api/mcp`; the scope is `etb:rooms` (create, read, update
-only the user's own rooms). Clients must request that resource and scope at
+only the user's own sets). Clients must request that resource and scope at
 authorization. Refresh may omit `resource` and reuse the original binding, but
 cannot change it. The former production-audience exception on beta is removed.
 Production and beta tokens cannot be used interchangeably.
@@ -154,7 +154,7 @@ MCP OAuth is independent of website login; `ETB_MCP_OAUTH_ENABLED=true`
 activates the authorization server while ETB continues to use its own
 Supabase Auth browser sessions.
 `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` remain
-the existing Supabase project's values. Keep the existing MCP room API's
+the existing Supabase project's values. Keep the existing MCP set API's
 `SUPABASE_SERVICE_ROLE_KEY`; it is unrelated to the new database login.
 When MCP is disabled or missing required configuration, authorization is 503
 and MCP access fails closed. This PR does not enable MCP in a live environment.
@@ -288,7 +288,7 @@ Cookies, redirect paths, CSP and form submissions remain browser-enforced.
 Before enabling production, complete a fresh ChatGPT and Claude connection on
 the canonical preview domain with the real ETB account, confirm approve
 and deny, `initialize`/`tools/list`, refresh and disconnect. Confirm the ETB web
-login, password recovery and existing room ownership still work. Treat this deployment check as
+login, password recovery and existing set ownership still work. Treat this deployment check as
 required; local fixtures are not evidence of live interoperability. Inspect the
 consent/connection-management screens visually as well.
 
@@ -299,15 +299,25 @@ Supabase-backed login for user authentication.
 
 ## Tools
 
-- `create_room`: creates a normal Ei-TypeBomb room owned by the authenticated user.
-- `get_room`: reads an owned room by its ID or share link.
-- `update_room`: updates the supplied settings of an owned room.
+- `list_sets`: lists recommended public sets, owned sets, or the authenticated user's saved sets. Optional `query` is keyword-only in every view. For public tag search use `view: "recommended"` and `tags: {"subject/math": 1.0}` (example; see the current `tools/list` schema for exact keys and descriptions; percent and slash within a segment are escaped as %25 and %2F). Weights are 0–1 in steps of 0.1; zero and omitted tags have no ranking effect, and weights need not sum to one. Explicit keys (including zero weights) must be valid in the current master on a new search; omit zero-weight keys to keep keyword-only searches independent of master availability. Tags may be combined with keywords. MCP never calls Jev. Positive-tag searches share the existing Web search quota and return a retry error on exhaustion; keyword-only searches remain available. For any search, start at offset 0 and pass the returned `search_token` with the same query, active tags, view and `next_offset`. Rankings are retained for five minutes without another quota reservation or current tag-master lookup, and each page rechecks visibility. The non-personal tag master is cached for up to 30 seconds per server instance. Expired snapshots require restarting at offset 0. Tag-aware clients must use the tag-aware deployment for both discovery and search; pre-tag deployments cannot honor positive tag weights or resume tag-aware tokens. During rollback or mixed-version routing, refresh the tool schema and restart tag searches on a compatible deployment. Keyword-only tokens retain the original cache identity. Deleted or newly inaccessible sets leave holes rather than shifting offsets. Saved lists include public and unlisted sets and the user's own private sets; saving does not grant access to another user's private set.
+- `create_set`: creates a normal Ei-TypeBomb set owned by the authenticated user.
+- `get_set`: reads an owned set by its ID or share link.
+- `update_set`: updates the supplied settings of an owned set.
 
-All reads and writes are scoped to the OAuth token's `sub` claim. The
-service-role client is only used after JWT validation, and room queries include
-the authenticated user's `user_id`. Password hashes are never returned.
-Public and unlisted rooms have their password cleared, matching the existing
-room update behavior.
+Set `disabled_formats` on `create_set` or `update_set` to an array of `typing` and/or `multiple_choice`. Cards are always enabled. An empty array enables all formats. Omitting the field when updating preserves the set setting. `get_set` returns the saved array.
+
+All personalized reads and writes are scoped to the OAuth token's `sub` claim. The
+service-role client is only used after JWT validation. Owned-set operations
+require the authenticated user's `user_id`; saved lists are scoped to that user's
+bookmarks and current set visibility. Password hashes are never returned.
+New sets default to private when `visibility` is omitted. Private sets may be created without a password (omit `password` or pass `null`),
+or with an 8–64 character password. Without a password, only the owner can access
+the private set; the owner never needs its password. On `update_set`, omit
+`password` to preserve it, pass `null` to remove it, or pass an 8–64 character
+string to set or replace it. An empty string is not a deletion request. Public
+and unlisted sets cannot have a password; changing to either visibility clears it
+even when `password` is omitted. `get_set` and the write results expose only
+`has_password`, never the password or hash.
 
 ## Protocol
 
@@ -353,5 +363,38 @@ and `prepareToolCall()` strips the injected argument before tool execution.
 Non-empty context takes precedence (`$mcp_intent_source = "context_parameter"`).
 Omitted, empty, or whitespace-only context uses a deterministic per-tool fallback
 (`$mcp_intent_source = "inferred"`), including calls arriving before `tools/list`.
-Fallback text never includes raw arguments or room content.
+Fallback text never includes raw arguments or set content.
 See [PostHog intent documentation](https://posthog.com/docs/mcp-analytics/intent).
+
+## Optional personal learning status
+
+Set `include_learning_status: true` in `list_sets` or `get_set` to include
+`learning_status` on each returned set. Omission or false adds no memory query.
+Existing visibility rules still apply (in particular, get_set remains owner-only).
+The status uses the current authenticated account's server-synced memory only;
+guest-local or unsynced browser progress is not available to MCP.
+
+The average is the predicted probability of recall/recognition across all current
+unique items (unlearned items contribute zero; empty sets return null).
+The distribution partitions items by whether their predicted retention is at
+least 0.8 now, after three hours, or after 24 hours. The four disjoint keys are
+`after_24_hours`, `after_3_hours_only`, `now_only`, `below_threshold_now`.
+The strongest reviewed track by stability is chosen per item, with ties favoring
+recall, matching the set-list progress calculation. Learned and unlearned counts
+are reported separately. Results are evaluated at `calculated_at`, never shared
+cached, and do not modify memory. Read failures return an MCP error instead of
+a zero-filled status. Existing `etb:rooms` connections can request this field.
+
+Learning-status reads have separate shared per-minute admission budgets:
+8 requests per authenticated user and 32 per deployment issuer, using the
+existing OAuth database rate-limit table (no schema change). Each process
+allows at most four concurrent reads and one per user. The memory row cap
+is 12,800 per request. Row-limit errors advise reducing the list limit or
+omitting learning status for an oversized detail request; rate-limit errors
+advise retrying later. Neither is reported as an internal incident. Actual DB
+failures still report internal errors. Learning admission uses a dedicated
+one-connection pool with short timeouts, monotonic minute windows and a bounded
+two-second negative admission cache. The underlying database remains shared.
+Ordinary set reads without the flag do not use these budgets. The detail
+response aggregates its original item snapshot after rechecking ownership;
+list item counts reflect the actual aggregated item count.

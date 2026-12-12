@@ -58,3 +58,24 @@ of the Safari application or a Japanese IME.
 
 The test fixture is not evidence of production deployment behavior, real
 Socket.IO online play, authenticated database persistence, or native IME behavior.
+
+## CI sharding
+
+Frontend CI runs both Chromium and WebKit on two independent runners each,
+with two workers per runner. CI enables test-level parallelism; local runs keep
+file-level scheduling. Test fixtures must use test-scoped browser contexts,
+route mocks and state. Do not introduce dependencies on another test's order.
+The existing timing assertions (including real key hold delays and animation
+frame sampling) are unchanged. Each shard must pass; the existing `input` job
+aggregates the entire browser matrix. Failure artifacts include the browser
+and shard number. Browser binaries are cached by installed Playwright version,
+OS, architecture and browser; OS dependencies are still installed/verified.
+
+To reproduce a CI shard locally (from `frontend`):
+
+```sh
+CI=1 npm run test:selection-browser -- --project=webkit --shard=1/2 --workers=2
+```
+
+Compare the union of both shard inventories against the unsharded inventory
+for each browser with `--list`; the CI matrix must execute the full inventory.

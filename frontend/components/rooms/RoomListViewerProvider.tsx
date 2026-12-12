@@ -4,22 +4,26 @@ import {
     createContext,
     useCallback,
     useContext,
+    useEffect,
     useMemo,
     useRef,
     useState,
     type ReactNode,
 } from "react";
+import { RoomMasteryProvider } from "./RoomMasteryProvider";
 import { toggleSavedRoom } from "@/lib/room/save";
+import { VIEWER_AUTH_CHANGE_KEY, viewerAuthCookies } from "@/lib/auth/viewer-change";
 
 /**
  * Only viewer-specific data lives here; public room summaries remain in the
- * Vercel ISR page. The browse layout keeps this provider mounted across
+ * Vercel ISR page. The site frame keeps this provider mounted across
  * feeds and room details so the navigation retains its viewer state.
  */
 export type FeedCurrentUser = {
     id: string;
     email: string | null;
     displayName: string | null;
+    username?: string;
 };
 
 export type FeedViewerSnapshot = {
@@ -39,12 +43,12 @@ const GUEST: FeedViewerSnapshot = {
 const INITIAL: FeedViewerSnapshot = { ...GUEST, status: "idle" };
 
 type FeedViewerContext = {
-    signedInHint: boolean;
-    setSignedInHint: (signedIn: boolean) => void;
+    enterBrowse: () => () => void;
     reconcile: (viewer: Omit<FeedViewerSnapshot, "status" | "savedRoomIds"> & {
         savedRoomIds: string[] | null;
     }) => void;
     snapshot: FeedViewerSnapshot;
+    authEpoch: number;
     ensureLoaded: () => void;
     retry: () => void;
     resetToGuest: () => FeedViewerSnapshot;
@@ -78,12 +82,15 @@ const isViewerPayload = (value: unknown): value is Omit<FeedViewerSnapshot, "sta
 
 export function RoomListViewerProvider({ children }: { children: ReactNode }) {
     const [snapshot, setSnapshot] = useState<FeedViewerSnapshot>(INITIAL);
-    const [signedInHint, setSignedInHint] = useState(false);
+    const [authEpoch, setAuthEpoch] = useState(0);
+    const externalAuthChanged = useRef(false);
+    const deferredAuthChange = useRef(false);
     const snapshotRef = useRef<FeedViewerSnapshot>(INITIAL);
     const requestRef = useRef<AbortController | null>(null);
     const generationRef = useRef(0);
     const signOutRef = useRef<"pending" | "complete" | null>(null);
     const pendingSaves = useRef(new Map<string, { saved: boolean }>());
+    const activeBrowsers = useRef(0);
 
     const commit = useCallback((next: FeedViewerSnapshot) => {
         if (snapshotRef.current.currentUser?.id !== next.currentUser?.id)
@@ -108,6 +115,20 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
         requestRef.current?.abort();
         requestRef.current = null;
     }, []);
+
+    const enterBrowse = useCallback(() => {
+        activeBrowsers.current++;
+        return () => {
+            activeBrowsers.current--;
+            // Route siblings may replace each other in one commit. Keep their
+            // shared viewer, and reload it when returning from outside browse.
+            queueMicrotask(() => {
+                if (activeBrowsers.current || signOutRef.current === "pending") return;
+                cancelViewerRequest();
+                commit(INITIAL);
+            });
+        };
+    }, [cancelViewerRequest, commit]);
 
     const fetchViewer = useCallback((verifyAfterSignOut = false) => {
         if (requestRef.current || (!verifyAfterSignOut && snapshotRef.current.status !== "idle")) return;
@@ -139,37 +160,101 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
             } catch (error) {
                 if (controller.signal.aborted || generation !== generationRef.current) return;
                 console.error("Failed to load room viewer state", error);
-                // Keep the signed-out UI if a recheck fails.
-                if (!verifyAfterSignOut) commit({ ...GUEST, status: "error" });
+                // Preserve an already verified/ready viewer during a recheck,
+                // but never strand an invalidated viewer in an idle state.
+                if (!verifyAfterSignOut || snapshotRef.current.status !== "ready")
+                    commit({ ...GUEST, status: "error" });
             } finally {
                 if (requestRef.current === controller) requestRef.current = null;
             }
         })();
     }, [commit]);
 
+    const invalidateViewer = useCallback(() => {
+        // Do not lose a cross-tab change while a local sign-out is pending.
+        externalAuthChanged.current = true;
+        if (signOutRef.current === "pending") {
+            deferredAuthChange.current = true;
+            return;
+        }
+        deferredAuthChange.current = false;
+        // Invalidate even if the verified replacement is the same account.
+        // A new generation also fences any old in-flight mastery response.
+        const shouldReload = snapshotRef.current.status !== "idle" ||
+            Boolean(requestRef.current) || activeBrowsers.current > 0;
+        cancelViewerRequest();
+        setAuthEpoch(epoch => epoch + 1);
+        commit(INITIAL);
+        if (shouldReload) fetchViewer();
+    }, [cancelViewerRequest, commit, fetchViewer]);
+
+    useEffect(() => {
+        let cookieSnapshot = viewerAuthCookies(document.cookie);
+        const checkCookies = () => {
+            const next = viewerAuthCookies(document.cookie);
+            if (next === cookieSnapshot) return;
+            cookieSnapshot = next;
+            invalidateViewer();
+        };
+        const onStorage = (event: StorageEvent) => {
+            if (event.key !== VIEWER_AUTH_CHANGE_KEY) return;
+            cookieSnapshot = viewerAuthCookies(document.cookie);
+            invalidateViewer();
+        };
+        const onVisible = () => {
+            if (document.visibilityState === "visible") checkCookies();
+        };
+        // Server actions update cookies, not necessarily Supabase's client
+        // broadcast channel. Cookie Store plus an opaque cross-tab signal cover
+        // those writes; focus/visibility handles browsers without Cookie Store.
+        const cookieStore = (window as Window & { cookieStore?: EventTarget }).cookieStore;
+        cookieStore?.addEventListener("change", checkCookies);
+        window.addEventListener("storage", onStorage);
+        window.addEventListener("focus", checkCookies);
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            cookieStore?.removeEventListener("change", checkCookies);
+            window.removeEventListener("storage", onStorage);
+            window.removeEventListener("focus", checkCookies);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
+    }, [invalidateViewer]);
+
     const resetToGuest = useCallback(() => {
         const previous = snapshotRef.current;
         signOutRef.current = "pending";
         cancelViewerRequest();
+        // Disable initial personalized prop fallbacks even if browsing is
+        // re-entered before a cookie notification is delivered.
+        setAuthEpoch(epoch => epoch + 1);
         commit(GUEST);
         return previous;
     }, [cancelViewerRequest, commit]);
 
     const finishSignOut = useCallback(() => {
-        if (signOutRef.current === "pending") signOutRef.current = "complete";
-    }, []);
+        if (signOutRef.current !== "pending") return;
+        signOutRef.current = "complete";
+        if (deferredAuthChange.current) invalidateViewer();
+    }, [invalidateViewer]);
 
     const restore = useCallback((previous: FeedViewerSnapshot) => {
         signOutRef.current = null;
+        if (deferredAuthChange.current) {
+            // The old snapshot is no longer authoritative. Verify the current
+            // cookie-backed session instead of briefly restoring private data.
+            invalidateViewer();
+            return;
+        }
         cancelViewerRequest();
         commit(previous);
-    }, [cancelViewerRequest, commit]);
+    }, [cancelViewerRequest, commit, invalidateViewer]);
 
     const reconcile = useCallback((viewer: Parameters<FeedViewerContext["reconcile"]>[0]) => {
         if (signOutRef.current === "pending") return;
         const previous = snapshotRef.current;
         const sameUser = viewer.currentUser?.id === previous.currentUser?.id;
-        if (signOutRef.current === "complete" && viewer.currentUser && !sameUser) {
+        if ((externalAuthChanged.current && (previous.status !== "ready" || !sameUser)) ||
+            (signOutRef.current === "complete" && viewer.currentUser && !sameUser)) {
             // Cached personalized pages can carry an older identity after
             // sign-out. Only a fresh private lookup can restore that identity.
             fetchViewer(true);
@@ -220,9 +305,9 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
 
     const contextValue = useMemo(
         () => ({
+            enterBrowse,
             snapshot,
-            signedInHint,
-            setSignedInHint,
+            authEpoch,
             reconcile,
             ensureLoaded: fetchViewer,
             retry,
@@ -231,10 +316,20 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
             restore,
             toggleSaved,
         }),
-        [snapshot, signedInHint, reconcile, fetchViewer, retry, resetToGuest, finishSignOut, restore, toggleSaved],
+        [enterBrowse, snapshot, authEpoch, reconcile, fetchViewer, retry, resetToGuest, finishSignOut, restore, toggleSaved],
     );
 
-    return <Context.Provider value={contextValue}>{children}</Context.Provider>;
+    return (
+        <Context.Provider value={contextValue}>
+            <RoomMasteryProvider
+                userId={snapshot.currentUser?.id ?? null}
+                viewerReady={snapshot.status === "ready"}
+                authEpoch={authEpoch}
+            >
+                {children}
+            </RoomMasteryProvider>
+        </Context.Provider>
+    );
 }
 
 export function useRoomListViewer(): FeedViewerContext {

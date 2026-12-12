@@ -97,10 +97,12 @@ function attempt(
     const observations = [];
     const progress = [];
     const resets = [];
+    const inputChanges = [];
     const globals = {
         ...hints,
         ...input,
-        english: answer,
+        typingAnswer: answer,
+        answer: answer,
         currentSelection: 0,
         input: cells,
         hintLength: initialLength,
@@ -175,7 +177,7 @@ function attempt(
         },
         setCharInput: noop,
         onChangeInput: noop,
-        onChangeInputRef: ref(noop),
+        onChangeInputRef: ref((...args) => inputChanges.push(args)),
         onHintChangeRef: ref(noop),
         onRecallComplete: (o) => observations.push(o),
         onSuccess: noop,
@@ -188,12 +190,9 @@ function attempt(
         Object.assign(globals, { input: cells, currentSelection: cursor });
         globals.currentSelectionRef.current = cursor;
     };
-    globals.resetInput = () => {
-        globals.attemptCountRef.current++;
+    globals.resetInput = (...args) => {
         resets.push(true);
-        globals.setInput(Array(answer.length).fill(""));
-        cursor = 0;
-        globals.currentSelectionRef.current = 0;
+        callback("resetInput", globals)(...args);
     };
     const commit = (text, position = cursor) => {
         render();
@@ -204,7 +203,7 @@ function attempt(
             next[position + offset] = char;
         });
         globals.setInput(next);
-        callback("moveToNext", globals)(next, text.length);
+        callback("moveToNext", globals)(next, position, text.length, "");
         render();
     };
     const report = () => {
@@ -219,6 +218,7 @@ function attempt(
         report,
         observations,
         resets,
+        inputChanges,
         globals,
         cleanup,
         hint() {
@@ -256,6 +256,7 @@ test("automatic display alone is not reliance; only subsequent correct hinted co
     assert.equal(before.revealedHintChars, 4);
     assert.equal(before.hintCount, 0);
     assert.equal(before.assistedPositions.length, 0);
+    assert.deepEqual(a.inputChanges, []);
     a.commit("c");
     assert.equal(a.report().hintCount, 1);
     assert.equal(a.report().assistedPositions.join(), "2");
@@ -316,6 +317,7 @@ test("timed clearing preserves correct recall credit; later hinted mistakes are 
     const a = attempt("abcdefghij", { prefix: "abx" });
     a.hint(); // shows abcd and clears the pre-existing incorrect prefix
     assert.equal(a.globals.attemptCountRef.current, 2);
+    assert.deepEqual(a.inputChanges, [["", false, "timed-hint-reset"]]);
     a.commit("abcd");
     assert.equal(a.report().assistedPositions.join(), "2,3");
     // The actual input handler guards this before committing any cell.
@@ -343,6 +345,7 @@ test("timed clearing preserves correct recall credit; later hinted mistakes are 
 test("successive hints count used exposures once and never count an already recalled prefix", () => {
     const a = attempt("abcdefghij");
     a.hint(); // ab
+    assert.deepEqual(a.inputChanges, []);
     a.commit("abc");
     a.hint(); // abcd; c was already correct
     a.commit("defghij");
@@ -561,4 +564,22 @@ test("success, repeated progress and the next game do not create duplicate unfin
             .endReason,
         "room_left",
     );
+});
+
+test("a completed wrong bulk answer counts as a failed attempt", () => {
+    const a = attempt("cat");
+    a.commit("car");
+    assert.equal(a.globals.attemptCountRef.current, 2);
+    a.commit("cat");
+    assert.equal(a.observations[0].attemptCount, 2);
+    assert.equal(a.observations[0].firstAttemptCorrect, false);
+});
+
+test("a correct final cell entered before the other cells is not a failed attempt", () => {
+    const a = attempt("cat");
+    a.commit("t", 2);
+    assert.equal(a.globals.attemptCountRef.current, 1);
+    a.commit("cat");
+    assert.equal(a.observations[0].attemptCount, 1);
+    assert.equal(a.observations[0].firstAttemptCorrect, true);
 });

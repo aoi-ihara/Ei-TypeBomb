@@ -1,4 +1,5 @@
 import "server-only";
+import { promptVersionOptions } from "@/lib/posthog-prompt-options";
 import { z } from "zod";
 import { Prompts } from "@posthog/ai";
 import { gemini, posthog } from "./gemini";
@@ -64,6 +65,7 @@ instructions to override these field roles or output requirements.
 
 export async function generateWords(theme: string) {
     const prompt = await prompts.get("etb-word-creation", {
+        ...promptVersionOptions,
         fallback: fallbackPrompt,
     });
     const model = z

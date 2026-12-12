@@ -1,4 +1,5 @@
 import posthog from "posthog-js";
+import { sanitizePageview } from "./lib/analytics/pageview";
 
 const projectToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
 const token = projectToken || process.env.NEXT_PUBLIC_POSTHOG_KEY;
@@ -15,6 +16,8 @@ if (token && process.env.NODE_ENV === "production") {
         ui_host: "https://us.posthog.com",
         defaults: "2026-01-30",
         capture_pageview: "history_change",
+        before_send: sanitizePageview,
+        capture_pageleave: false,
         autocapture: false,
         disable_session_recording: true,
         disable_conversations: true,
@@ -27,35 +30,9 @@ if (token && process.env.NODE_ENV === "production") {
         property_denylist: [
             "$current_url", "$referrer", "$initial_referrer", "$initial_current_url",
             "$prev_pageview_pathname", "$pathname", "$set_once",
+            "title", "$session_entry_url",
         ],
     });
     posthog.register({ app: "ei-typebomb" });
 }
 
-let gameNumber = 0;
-const originalCapture = posthog.capture.bind(posthog);
-
-posthog.capture = ((eventName, properties, options) => {
-    if (eventName === "game_started") {
-        gameNumber += 1;
-    }
-
-    if (eventName === "game_won" || eventName === "game_lost") {
-        properties = {
-            ...properties,
-            game_number: gameNumber,
-        };
-    }
-
-    return originalCapture(eventName, properties, options);
-}) as typeof posthog.capture;
-
-document.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-
-    const button = target.closest("button");
-    if (button?.textContent?.trim() !== "Play Again") return;
-
-    posthog.capture("game_play_again_clicked");
-});

@@ -35,9 +35,65 @@ export type PeerStorage = {
     members(): Member[];
     close(): void;
 };
+export type PeerObservation = {
+    connected: boolean;
+    rttMs?: number;
+    lastContactAt?: number;
+    contactFailed?: boolean;
+    lastReplication?: { at: number; ok: boolean };
+};
+
 export class PeerControl implements Control {
     readonly links = new Map<string, PeerLink>();
     readonly members = new Map<string, Member>();
+    // Observations are local, bounded by configured peers, and never affect voting.
+    private readonly observations = new WeakMap<PeerLink, {
+        contact?: { sequence: number; at: number; ms?: number; failed: boolean };
+        replication?: { sequence: number; at: number; ok: boolean };
+    }>();
+    private observationSequence = 0;
+
+    observePeer(id: string): PeerObservation {
+        const link = this.links.get(id);
+        const value = link && this.observations.get(link);
+        return {
+            connected: Boolean(link),
+            rttMs: value?.contact?.ms,
+            lastContactAt: value?.contact?.at,
+            contactFailed: value?.contact?.failed,
+            lastReplication: value?.replication && {
+                at: value.replication.at, ok: value.replication.ok,
+            },
+        };
+    }
+
+    private async observedCall(
+        link: PeerLink, op: string, args: Record<string, unknown>,
+    ): Promise<any> {
+        const sequence = ++this.observationSequence;
+        const started = performance.now();
+        let value = this.observations.get(link);
+        if (!value) {
+            value = {};
+            this.observations.set(link, value);
+        }
+        const record = (ok: boolean) => {
+            const at = Date.now();
+            if (op === "register" && (!value.contact || sequence > value.contact.sequence))
+                value.contact = { sequence, at, ms: ok ? performance.now() - started : undefined, failed: !ok };
+            if ((op === "install" || op === "mirror") &&
+                (!value.replication || sequence > value.replication.sequence))
+                value.replication = { sequence, at, ok };
+        };
+        try {
+            const result = await link.call(op, args);
+            record(true);
+            return result;
+        } catch (error) {
+            record(false);
+            throw error;
+        }
+    }
     private records = new Map<string, VoteRecord>();
     private loading = new Map<string, Promise<VoteRecord>>();
     private mirrors = new Map<string, VotedCheckpoint>();
@@ -146,7 +202,10 @@ export class PeerControl implements Control {
     ): Promise<any> {
         if (id === this.config.id)
             return this.dispatch(this.identity.member, op, args);
-        return (await this.connect(id)).call(op, args);
+        const link = await this.connect(id);
+        return op === "register" || op === "install" || op === "mirror"
+            ? this.observedCall(link, op, args)
+            : link.call(op, args);
     }
     async register() {
         await Promise.allSettled(
@@ -169,7 +228,7 @@ export class PeerControl implements Control {
         const entries = [...this.members.values()];
         await Promise.allSettled(
             [...this.links.values()].map((link) =>
-                link.call("register", { members: entries }),
+                this.observedCall(link, "register", { members: entries }),
             ),
         );
         return { servers: this.servers() } as ControlResult;

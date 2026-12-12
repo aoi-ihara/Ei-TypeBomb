@@ -1,3 +1,5 @@
+import type { AuthPhase } from "./authDiagnostics";
+import type { WordSubmission } from "./study-formats";
 import type { Room, GameLoser } from "./types";
 export type ClientPayloads = {
     "game:command": import("./distributed/types").Command;
@@ -11,7 +13,7 @@ export type ClientPayloads = {
     "room:join": undefined;
     "room:leave": { requestId: string } | undefined;
     "game:start": undefined;
-    "word:success": undefined;
+    "word:success": WordSubmission | undefined;
     "item:recommend": { itemId: string };
     "hint:update": { length: number };
     currentInput: string | { input: string; failed: true };
@@ -50,7 +52,13 @@ export type ServerPayloads = {
         latencyMs: number | null;
     };
     pong: undefined;
-    error: { message: string };
+    error: {
+        message: string;
+        code?: string;
+        retryable?: boolean;
+        diagnosticId?: string;
+        phase?: AuthPhase;
+    };
 };
 type Packets<T> = { [K in keyof T]: { event: K; data: T[K] } }[keyof T];
 export type ClientGameEvent = Packets<ClientPayloads>;

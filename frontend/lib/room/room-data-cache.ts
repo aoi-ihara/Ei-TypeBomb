@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isDisabledFormats, type DisablableFormat } from "../../../backend/shared/study-formats";
 import type { Item } from "@/type";
 import { serverError } from "@/lib/server-console";
 import { unstable_rethrow } from "next/navigation";
@@ -22,6 +23,7 @@ export type CacheableRoomData = {
     explanation: string | null;
     max_players: number | null;
     bomb_count: number | null;
+    disabled_formats: DisablableFormat[];
     created_at: string | null;
     updated_at: string | null;
     items: Item[];
@@ -82,6 +84,7 @@ export function toCacheableRoomData(value: unknown): CacheableRoomData | null {
         !optionalString(row.explanation) ||
         !optionalNumber(row.max_players) ||
         !optionalNumber(row.bomb_count) ||
+        !isDisabledFormats(row.disabled_formats) ||
         !optionalString(row.created_at) ||
         !optionalString(row.updated_at) ||
         !optionalString(row.link) ||
@@ -97,6 +100,7 @@ export function toCacheableRoomData(value: unknown): CacheableRoomData | null {
         explanation: row.explanation,
         max_players: row.max_players,
         bomb_count: row.bomb_count,
+        disabled_formats: row.disabled_formats,
         created_at: row.created_at,
         updated_at: row.updated_at,
         items: row.items as Item[],
@@ -143,7 +147,11 @@ export async function readRoomDataCache(identifier: string): Promise<RoomCacheRe
             return { room: null, generation, status: "miss" };
         if (typeof encoded !== "string")
             throw new Error("Unexpected room cache entry");
-        const room = toCacheableRoomData(JSON.parse(encoded));
+        const decoded: unknown = JSON.parse(encoded);
+        // Reload pre-migration payloads from the DB under the same write fence.
+        if (decoded && typeof decoded === "object" && !("disabled_formats" in decoded))
+            return { room: null, generation, status: "miss" };
+        const room = toCacheableRoomData(decoded);
         if (!room) throw new Error("Invalid room cache contents");
         return { room, generation, status: "hit" };
     } catch (error) {

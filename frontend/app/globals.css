@@ -1,5 +1,27 @@
 @import "tailwindcss";
 
+@utility button-group {
+    display: flex;
+    flex-direction: row;
+    gap: --spacing(4);
+
+    & > [data-variant="text"] + [data-variant="text"] {
+        margin-inline-start: calc(--spacing(4) * -1);
+        margin-block-start: 0;
+    }
+}
+
+@utility button-group-col {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(4);
+
+    & > [data-variant="text"] + [data-variant="text"] {
+        margin-inline-start: 0;
+        margin-block-start: calc(--spacing(4) * -1);
+    }
+}
+
 @theme inline {
     --font-sans: var(--font-line-seed-jp), sans-serif;
     --font-mono: var(--jetbrains-mono), var(--font-line-seed-jp), monospace;
@@ -341,6 +363,36 @@ body {
             linear both;
     }
     .bomb-result-enter {
+        animation: none;
+    }
+}
+
+/* Reveal asynchronous mastery data without delaying page navigation. */
+@keyframes roomMasteryFadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.room-mastery-enter {
+    animation: roomMasteryFadeIn calc(var(--duration-etb, 400ms) * 0.5)
+        var(--ease-etb, ease-out) both;
+}
+
+/* Snapshots must not replay entrance animations; live cards must also
+ * avoid opacity/filter animation while the navigation owns the handoff. */
+[data-room-navigation-overlay] .room-mastery-enter,
+[data-room-navigation-overlay] .animate-appear,
+[data-navigation-viewport]:has(> [data-room-navigation-overlay]) .animate-appear,
+.animate-appear[data-navigation-appear-consumed] {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .room-mastery-enter {
         animation: none;
     }
 }

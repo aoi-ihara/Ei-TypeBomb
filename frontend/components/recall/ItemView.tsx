@@ -1,3 +1,9 @@
+import type {
+    InputChangeHandler,
+    RecallAnswerHandler,
+    SelectionAnswerHandler,
+} from "@/lib/recall-types";
+import type { StudyAnswer } from "../../../backend/shared/study-formats";
 import TypedRecallView from "@/components/recall/TypedRecallView";
 import SelectionQuestionView from "@/components/recall/SelectionQuestionView";
 import Card from "@/components/recall/Card";
@@ -14,8 +20,10 @@ type Props = {
     currentInput: string | null;
     bombStatus: number;
     hasDuplicatePrompt?: boolean;
-    onSuccess: () => void;
-    onChangeInput: (input: string, failed?: boolean) => void;
+    onSuccess: (answer: StudyAnswer) => void;
+    choiceOptions?: string[];
+    distractorConfig?: import("../../../backend/shared/distractors").DistractorConfig;
+    onChangeInput: InputChangeHandler;
     enableRemoteTypingSync?: boolean;
     remoteHintLength?: number;
     onHintChange?: (length: number) => void;
@@ -29,15 +37,18 @@ type Props = {
     allowSelectionHint?: boolean;
     items: Item[];
     answerMode: OfflineAnswerMode;
-    onSelectionAnswer?: (
-        correct: boolean,
-        hadMistake: boolean,
-        responseMs: number | null,
-        usedHint?: boolean,
-    ) => void;
+    onSelectionAnswer?: SelectionAnswerHandler;
 };
 
 export default function ItemView(props: Readonly<Props>) {
+    const handleSelectionAnswer: RecallAnswerHandler = (
+        isCorrect,
+        hadMistake,
+        responseMs,
+        usedHint,
+    ) =>
+        props.onSelectionAnswer?.(isCorrect, hadMistake, responseMs, usedHint);
+
     switch (props.item.type) {
         case "typed_recall": {
             if (props.answerMode === "card") {
@@ -46,10 +57,8 @@ export default function ItemView(props: Readonly<Props>) {
                         item={props.item}
                         currentInput={props.currentInput}
                         isPaused={props.isPaused}
-                        onAnswer={(correct, hadMistake, responseMs, usedHint) =>
-                            props.onSelectionAnswer?.(correct, hadMistake, responseMs, usedHint)
-                        }
-                        onSuccess={props.onSuccess}
+                        onAnswer={handleSelectionAnswer}
+                        onSuccess={() => props.onSuccess({ format: "flashcard" })}
                     />
                 );
             }
@@ -63,15 +72,10 @@ export default function ItemView(props: Readonly<Props>) {
                         item={props.item}
                         items={props.items}
                         currentInput={props.currentInput}
-                        onAnswer={(correct, hadMistake, responseMs, usedHint) =>
-                            props.onSelectionAnswer?.(
-                                correct,
-                                hadMistake,
-                                responseMs,
-                                usedHint,
-                            )
-                        }
-                        onSuccess={props.onSuccess}
+                        onAnswer={handleSelectionAnswer}
+                        onSuccess={(option) => props.onSuccess({ format: "multiple_choice", option })}
+                        choiceOptions={props.choiceOptions}
+                        distractorConfig={props.distractorConfig}
                         isPaused={props.isPaused}
                         allowHint={props.allowSelectionHint}
                     />
@@ -84,7 +88,7 @@ export default function ItemView(props: Readonly<Props>) {
                     currentInput={props.currentInput}
                     bombStatus={props.bombStatus}
                     hasDuplicatePrompt={props.hasDuplicatePrompt}
-                    onSuccess={props.onSuccess}
+                    onSuccess={(value) => props.onSuccess({ format: "typing", value })}
                     onChangeInput={props.onChangeInput}
                     enableRemoteTypingSync={props.enableRemoteTypingSync}
                     remoteHintLength={props.remoteHintLength}

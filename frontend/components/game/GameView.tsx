@@ -1,5 +1,8 @@
 "use client";
 
+import type { InputChangeHandler, SelectionAnswerHandler } from "@/lib/recall-types";
+
+import type { StudyAnswer } from "../../../backend/shared/study-formats";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import SlideTransition from "@/components/layout/SlideTransition";
 import { getQuestionSlideDistance } from "@/components/game/question-slide-distance";
@@ -14,10 +17,7 @@ import type {
     RecallObservation,
     RecallProgress,
 } from "@/lib/playground/memory";
-import {
-    toLearningAnswerMode,
-    type OfflineAnswerMode,
-} from "@/lib/answer-mode";
+import type { OfflineAnswerMode } from "@/lib/answer-mode";
 import { getRoomItems } from "@/lib/item";
 import GameNotice, { type GameNoticeProps } from "@/components/game/GameNotice";
 
@@ -50,14 +50,15 @@ type Props = {
     resultExtraActions?: ReactNode;
     preGameContent?: ReactNode;
     masteryProgress?: ReactNode;
-    onSuccess: () => void;
-    onChangeInput: (input: string, failed?: boolean) => void;
+    onSuccess: (answer: StudyAnswer) => void;
+    onChangeInput: InputChangeHandler;
     onPlayAgain: () => void;
     onCreateRoom: () => void;
     onJoin?: () => void;
     onWatch?: () => void;
     onStartGame?: () => void;
     onLeave?: () => void;
+    onBack?: () => void;
     enableRemoteTypingSync?: boolean;
     learningMode?: LearningMode;
     initialCueRatio?: number;
@@ -67,14 +68,11 @@ type Props = {
     onRecallComplete?: (observation: RecallObservation) => void;
     stopRecommended?: boolean;
     soloMode?: boolean;
+    reserveTopSpace?: boolean;
     isPaused?: boolean;
     answerMode: OfflineAnswerMode;
-    onSelectionAnswer?: (
-        correct: boolean,
-        hadMistake: boolean,
-        responseMs: number | null,
-        usedHint?: boolean,
-    ) => void;
+    choiceOptions?: string[];
+    onSelectionAnswer?: SelectionAnswerHandler;
     onResume?: () => void;
     onStop?: () => void;
 };
@@ -116,6 +114,7 @@ export default function GameView({
     onWatch,
     onStartGame,
     onLeave,
+    onBack,
     enableRemoteTypingSync = true,
     learningMode,
     initialCueRatio,
@@ -125,12 +124,34 @@ export default function GameView({
     onRecallComplete,
     stopRecommended = false,
     soloMode = false,
+    reserveTopSpace = true,
     isPaused = false,
     answerMode,
+    choiceOptions,
     onSelectionAnswer,
     onResume,
     onStop,
 }: Readonly<Props>) {
+    const roomTitle = (
+        <>
+            {onBack && (
+                <Button
+                    variant="text"
+                    aria-label="戻る"
+                    iconName="chevronLeft"
+                    padding="small"
+                    className="w-fit shrink-0"
+                    onClick={onBack}
+                />
+            )}
+            <span
+                className="min-w-0 truncate font-bold font-mono text-2xl"
+                data-cursor="text"
+            >
+                {room?.title}
+            </span>
+        </>
+    );
     const currentTurnUser = users[currentTurn] as User | undefined;
     const isReconnecting = room !== null && connection !== null;
     const isParticipant = users.some((user) => user.id === userId);
@@ -204,34 +225,33 @@ export default function GameView({
     // the resting question and progress bar constrained independently.
     const fullWidthQuestion =
         soloMode && isStarted && currentItem !== null && !!room && !serverError;
+    const turnNotice = currentTurnUser
+        ? currentTurnUser.id === userId
+            ? "あなたの番です"
+            : `${currentTurnUser.displayName}の番です`
+        : "";
     const questionContent =
         currentItem === null ? null : (
             <div
                 data-question-slide-content
                 className={`flex h-full ${fullWidthQuestion ? "px-4" : soloMode ? "" : "animate-appear"} items-center justify-center flex-col gap-2 w-full`}
             >
-                {soloMode ? null : currentTurnUser?.id === userId ? (
+                {!soloMode && turnNotice && (
                     <div
                         className="font-bold text-xl px-2 pt-1 pb-1 w-fit flex"
                         data-cursor="text"
+                        aria-hidden="true"
                     >
-                        あなたの番です
+                        {turnNotice}
                     </div>
-                ) : currentTurnUser ? (
-                    <div
-                        className="font-bold text-xl px-2 pt-1 pb-1 w-fit flex"
-                        data-cursor="text"
-                    >
-                        {currentTurnUser.displayName + "の番です"}
-                    </div>
-                ) : null}
+                )}
                 <ItemView
                     key={`${currentItem.id}:${currentTurn}:${itemPresentationKey}`}
                     item={currentItem}
                     items={getRoomItems(room)}
-                    answerMode={
-                        soloMode ? answerMode : toLearningAnswerMode(answerMode)
-                    }
+                    answerMode={answerMode}
+                    choiceOptions={choiceOptions}
+                    distractorConfig={room?.distractorConfig}
                     allowSelectionHint={soloMode}
                     onSelectionAnswer={(
                         correct,
@@ -253,10 +273,11 @@ export default function GameView({
                     hasDuplicatePrompt={hasDuplicatePrompt}
                     bombStatus={bombStatus}
                     onSuccess={onSuccess}
-                    onChangeInput={(input, failed) => {
+                    onChangeInput={(input, failed, feedback) => {
                         if (userId !== currentTurnUser?.id) return;
-                        if (failed) triggerFailAnimation();
-                        onChangeInput(input, failed);
+                        if (failed || feedback === "timed-hint-reset")
+                            triggerFailAnimation();
+                        onChangeInput(input, failed, feedback);
                     }}
                     currentInput={
                         result !== null
@@ -323,6 +344,11 @@ export default function GameView({
         <div
             className={`flex flex-col ${soloMode ? "" : "md:flex-row"} w-full h-full`}
         >
+            {!soloMode && (
+                <div role="status" className="sr-only">
+                    {isStarted && currentItem ? turnNotice : ""}
+                </div>
+            )}
             {explosionLayer}
             {notice && <GameNotice {...notice} />}
 
@@ -388,15 +414,24 @@ export default function GameView({
                             className="w-full"
                             onClick={onCreateRoom}
                         >
-                            ルームを作成
+                            セットを作成
                         </Button>
                         {resultExtraActions}
+                        {onBack && (
+                            <Button
+                                variant="text"
+                                iconName="chevronLeft"
+                                onClick={onBack}
+                            >
+                                セットへ戻る
+                            </Button>
+                        )}
                     </div>
                 </div>
             )}
 
             <div
-                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 pt-17 h-full justify-end flex flex-col`}
+                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 ${reserveTopSpace ? "pt-17" : "pt-4"} h-full justify-end flex flex-col`}
             >
                 <div
                     inert={isReconnecting || isPaused}
@@ -430,12 +465,10 @@ export default function GameView({
                                                 >
                                                     <button
                                                         className={`items-center cursor-pointer font-bold ${users.length < 2 ? "opacity-50" : "active:scale-95"} bg-cyan-600 disabled:opacity-50 w-full justify-center py-2 rounded-lg text-white h-fit flex transition-all duration-(--duration-etb) ease-etb`}
-                                                        onClick={() => {
-                                                            if (
-                                                                users.length > 1
-                                                            )
-                                                                onStartGame?.();
-                                                        }}
+                                                        disabled={
+                                                            users.length < 2
+                                                        }
+                                                        onClick={onStartGame}
                                                     >
                                                         ゲームを開始
                                                     </button>
@@ -508,7 +541,7 @@ export default function GameView({
                                             className="font-mono w-fit pl-4 font-bold"
                                             data-cursor="text"
                                         >
-                                            このルームは満員です
+                                            満員です
                                         </div>
                                     </div>
                                 )}
@@ -536,19 +569,13 @@ export default function GameView({
             </div>
 
             {soloMode ? (
-                <div
-                    className="absolute top-0 left-0 pl-4 pt-3 w-1/2 truncate line-clamp-1 font-bold font-mono text-lg"
-                    data-cursor="text"
-                >
-                    {room?.title}
+                <div className="absolute top-0 left-0 pl-4 pt-4 w-1/2 flex items-center">
+                    {roomTitle}
                 </div>
             ) : (
                 <div className="w-full relative md:order-1 flex justify-center items-center h-full">
-                    <div
-                        className="absolute top-0 left-0 pl-4 md:top-3 w-full flex truncate line-clamp-1 font-bold font-mono text-lg"
-                        data-cursor="text"
-                    >
-                        {room?.title}
+                    <div className="absolute top-0 left-0 pl-4 md:pt-4 w-1/2 md:w-full flex items-center">
+                        {roomTitle}
                     </div>
                     <UsersView
                         bombRef={bombRef}

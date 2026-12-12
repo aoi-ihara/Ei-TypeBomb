@@ -5,50 +5,97 @@ import type { Room } from "@/type";
 import isUUID from "validator/es/lib/isUUID";
 import { validatePassword } from "../auth/validator";
 import { verifyTurnstile } from "../auth/turnstile";
-import { getUser } from "../auth/session";
+import { getUser, getVerifiedSessionIdForUser } from "../auth/session";
 import { recordRoomPlay, type RoomPlayMode } from "./analytics";
 import argon2 from "argon2";
 import {
     importJWK,
     importPKCS8,
-    importSPKI,
     jwtVerify,
     SignJWT,
-    type JWK,
+    type JWTPayload,
 } from "jose";
 import { cookies } from "next/headers";
-import { createPrivateKey, createPublicKey, randomUUID } from "node:crypto";
+import { createPrivateKey, randomUUID } from "node:crypto";
+import { readRoomAccess, readRoomAccessResult } from "./room-access";
+import { assertMatchingJwtKeys, parseEtbJwk, readPublicJwtConfig, JwtConfigError } from "../../../backend/shared/jwtKeys";
+import { AuthDiagnosticError, jwtDiagnostic, jwtConfigDiagnostic, reportAuthDiagnostic, type AuthPhase, type AuthCode } from "../../../backend/shared/authDiagnostics";
 
-export const getAuthToken = async () => {
-    const cookieStore = await cookies();
-    const authToken = cookieStore.get("jwt_token")?.value;
-    return authToken;
-};
-
-export const isRoomAuthorized = async (roomId: string) => {
-    if (!isUUID(roomId, 4)) return false;
-
-    const token = await getAuthToken();
-    if (!token) return false;
+async function readRoomToken(diagnose = false) {
+    const token = (await cookies()).get("jwt_token")?.value;
+    if (!token) {
+        if (diagnose) reportAuthDiagnostic(new AuthDiagnosticError("room_token", "JWT_MISSING"), "web", "credentials");
+        return null;
+    }
 
     try {
-        const jwk = JSON.parse(process.env.JWT_PUBLIC_KEY!) as JWK;
-        const publicKey = await importJWK(jwk, "ES256");
+        const { publicKey, kid } = await getRoomVerificationKey();
         const { payload, protectedHeader } = await jwtVerify(token, publicKey, {
             algorithms: ["ES256"],
             issuer: "ei-typebomb",
             audience: "authenticated",
             requiredClaims: ["exp", "iat"],
         });
-
-        return (
-            protectedHeader.kid === process.env.JWT_KEY_ID &&
-            payload.role === "authenticated" &&
-            payload.id === roomId
-        );
-    } catch {
-        return false;
+        if (protectedHeader.kid !== kid)
+            throw new AuthDiagnosticError("room_token", "JWT_UNKNOWN_KID");
+        if (
+            payload.role !== "authenticated" ||
+            typeof payload.id !== "string" ||
+            !isUUID(payload.id, 4)
+        ) throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
+        return { token, payload, roomId: payload.id };
+    } catch (error) {
+        if (diagnose) reportAuthDiagnostic(jwtDiagnostic(error, "room_token"), "web", "credentials");
+        return null;
     }
+}
+
+async function getRoomVerificationKey() {
+    try {
+        const { jwk, kid } = readPublicJwtConfig(process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID);
+        return { publicKey: await importJWK(jwk, "ES256"), kid };
+    } catch (error) { throw jwtConfigDiagnostic(error, "room_token"); }
+}
+
+async function roomTokenIsCurrent(
+    payload: JWTPayload,
+    access: NonNullable<Awaited<ReturnType<typeof readRoomAccess>>>,
+    viewerId?: string | null,
+) {
+    if (access.visibility !== "private") return true;
+    if (access.auth_version === null || payload.room_auth_version !== access.auth_version)
+        return false;
+    if (payload.room_access === "password") return access.has_password;
+    const userId = viewerId === undefined ? await getUser() : viewerId;
+    if (!userId || access.user_id !== userId || payload.room_owner_id !== userId)
+        return false;
+    const sessionId = await getVerifiedSessionIdForUser(userId);
+    return sessionId !== null && payload.room_owner_session_id === sessionId;
+}
+
+async function getAuthorizedRoomToken(roomId?: string, diagnose = false) {
+    const auth = await readRoomToken(diagnose);
+    if (!auth || (roomId !== undefined && auth.roomId !== roomId)) return null;
+    const { access, failure } = await readRoomAccessResult(auth.roomId);
+    const authorized = access && (await roomTokenIsCurrent(auth.payload, access));
+    if (!authorized && diagnose) reportAuthDiagnostic(failure ?? new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED"), "web", "credentials");
+    return authorized ? auth : null;
+}
+
+export const getAuthToken = async () => (await getAuthorizedRoomToken(undefined, true))?.token;
+
+export const isRoomAuthorized = async (roomId: string) =>
+    Boolean(await getAuthorizedRoomToken(roomId));
+
+export const isPrivateRoomRevisionAuthorized = async (
+    roomId: string,
+    editVersion: number,
+) => {
+    const auth = await readRoomToken();
+    if (auth?.roomId !== roomId) return false;
+    const access = await readRoomAccess(roomId);
+    return access?.visibility === "private" && access.edit_version === editVersion &&
+        await roomTokenIsCurrent(auth.payload, access);
 };
 
 export const prepareRoomJoin = async (link: string) => {
@@ -56,28 +103,34 @@ export const prepareRoomJoin = async (link: string) => {
 
     const supabase = await createAdminClient();
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
-        .select("id, visibility")
+        .from("rooms")
+        .select("id")
         .eq("link", link)
         .maybeSingle();
 
     if (error) {
         console.error(error);
         return {
-            error: "ルーム情報を取得できませんでした。しばらくしてから再度お試しください。",
+            error: "セット情報を取得できませんでした。しばらくしてから再度お試しください。",
         };
     }
     if (!data) return null;
 
-    if (data.visibility !== "private") {
+    const access = await readRoomAccess(data.id);
+    if (!access) return null;
+    if (access.visibility !== "private") {
         await setAuthCookie(data.id);
         return { id: data.id, requiresPassword: false };
     }
-
-    return { id: data.id, requiresPassword: true };
+    const userId = await getUser();
+    if (userId && access.user_id === userId && access.auth_version !== null) {
+        if (!(await setOwnerAuthCookie(data.id, access.auth_version, userId))) return null;
+        return { id: data.id, requiresPassword: false };
+    }
+    return access.has_password ? { id: data.id, requiresPassword: true } : null;
 };
 
-const scheduleRoomPlayAnalytics = async (
+const recordAuthorizedRoomPlay = async (
     roomId: string,
     playMode?: RoomPlayMode,
 ) => {
@@ -86,7 +139,7 @@ const scheduleRoomPlayAnalytics = async (
         await recordRoomPlay(roomId, playMode);
     } catch (error) {
         // Analytics errors must not block a successful game join.
-        console.error("Failed to schedule room play analytics:", error);
+        console.error("Failed to record authorized room play:", error);
     }
 };
 
@@ -95,78 +148,72 @@ export const signInToRoom = async (
     turnstileToken?: string,
     playMode?: RoomPlayMode,
 ) => {
-    if (!isUUID(room.id, 4)) return "ルームIDが正しくありません。";
+    if (!isUUID(room.id, 4)) return "セットIDが正しくありません。";
 
-    if (room.password) {
-        if (validatePassword(room.password))
-            return "パスワードが正しくありません。";
+    const access = await readRoomAccess(room.id);
+    if (!access) return "セットが見つかりません。";
 
-        if (!turnstileToken) return "ロボットではないことを確認してください。";
-        const turnstileResult = await verifyTurnstile(turnstileToken);
-        if (!turnstileResult)
-            return "ロボットではないことの確認に失敗しました。もう一度お試しください。";
-
-        const supabase = await createAdminClient();
-        const { data, error } = await supabase
-            .from("ei_typebomb_rooms")
-            .select("password")
-            .eq("id", room.id)
-            .maybeSingle();
-
-        if (error) {
-            console.error(error);
-            return "ルーム情報を取得できませんでした。しばらくしてから再度お試しください。";
-        }
-        if (!data?.password)
-            return "ルームのパスワードを確認できませんでした。";
-
-        const isValid = await argon2.verify(data.password, room.password);
-        if (!isValid) return "パスワードが正しくありません。";
-
+    if (access.visibility !== "private") {
         await setAuthCookie(room.id);
     } else {
-        const supabase = await createAdminClient();
-        const { data, error } = await supabase
-            .from("ei_typebomb_rooms")
-            .select("id, visibility, user_id")
-            .eq("id", room.id)
-            .maybeSingle();
+        const userId = await getUser();
+        const authVersion = access.auth_version;
+        if (authVersion === null) return "セットの認証情報を取得できませんでした。";
 
-        if (error) {
-            console.error(error);
-            return "ルーム情報を取得できませんでした。しばらくしてから再度お試しください。";
-        }
-        if (!data) return "ルームが見つかりません。";
-        if (data.visibility === "private") {
-            const userId = await getUser();
-            const isOwner = Boolean(userId) && data.user_id === userId;
-            if (!isOwner) {
-                if (await isRoomAuthorized(room.id)) {
-                    await scheduleRoomPlayAnalytics(room.id, playMode);
-                    return null;
-                }
+        if (userId && access.user_id === userId) {
+            if (!(await setOwnerAuthCookie(room.id, authVersion, userId))) {
+                return "アカウントにサインインし直してください。";
+            }
+        } else if (!access.has_password) {
+            return "セットが見つかりません。";
+        } else if (!room.password) {
+            const current = await readRoomToken();
+            if (current?.roomId !== room.id || !(await roomTokenIsCurrent(current.payload, access, userId))) {
                 return "パスワードを入力してください。";
             }
-        }
+        } else {
+            if (validatePassword(room.password)) return "パスワードが正しくありません。";
+            if (!turnstileToken) return "ロボットではないことを確認してください。";
+            if (!(await verifyTurnstile(turnstileToken))) {
+                return "ロボットではないことの確認に失敗しました。もう一度お試しください。";
+            }
 
-        await setAuthCookie(room.id);
+            const supabase = await createAdminClient();
+            const { data, error } = await supabase
+                .rpc("read_room_password_hash", { p_room_id: room.id });
+
+            if (error || typeof data !== "string" || !data) {
+                return "セットのパスワードを確認できませんでした。";
+            }
+            if (!(await argon2.verify(data, room.password))) return "パスワードが正しくありません。";
+
+            // Sign the generation read before verification. A concurrent
+            // privacy/password change makes this credential unusable.
+            await setAuthCookie(room.id, { room_auth_version: authVersion, room_access: "password" });
+        }
     }
 
-    // Schedule analytics on the server after authorization, without a second
-    // client-to-server Server Action round trip or a blocking database write.
-    await scheduleRoomPlayAnalytics(room.id, playMode);
+    // Persist the entry after authorization in the same server action.
+    await recordAuthorizedRoomPlay(room.id, playMode);
     return null;
 };
 
-const setAuthCookie = async (id: string) => {
-    const privateKey = await getSigningKey();
+async function setOwnerAuthCookie(roomId: string, authVersion: number, userId: string) {
+    const sessionId = await getVerifiedSessionIdForUser(userId);
+    if (!sessionId) return false;
+    await setAuthCookie(roomId, {
+        room_auth_version: authVersion,
+        room_owner_id: userId,
+        room_owner_session_id: sessionId,
+    });
+    return true;
+}
 
-    const kid = process.env.JWT_KEY_ID;
-    if (!kid) {
-        throw new Error("JWT_KEY_ID is not configured");
-    }
+const setAuthCookie = async (id: string, accessClaims?: JWTPayload) => {
+    const { privateKey, kid } = await getSigningKey("room_issue");
 
     const token = await new SignJWT({
+        ...accessClaims,
         id,
         role: "authenticated",
     })
@@ -179,7 +226,7 @@ const setAuthCookie = async (id: string) => {
         .setAudience("authenticated")
         .setIssuedAt()
         .setExpirationTime("4h")
-        .sign(privateKey);
+        .sign(privateKey).catch(() => { throw reportIssueFailure("room_issue", "JWT_ISSUE_FAILED"); });
 
     const cookieStore = await cookies();
 
@@ -198,34 +245,12 @@ const setAuthCookie = async (id: string) => {
  * Caller holds this token in memory and reuses it across socket reconnects.
  */
 export const getClientSessionToken = async (): Promise<string> => {
-    const roomJwt = await getAuthToken();
-    if (!roomJwt) throw new Error("Room authorization is required");
-    const pem = process.env.JWT_PRIVATE_KEY?.replace(/\\n/g, "\n");
-    const kid = process.env.JWT_KEY_ID;
-    if (!pem || !kid) throw new Error("JWT signing configuration is missing");
-    const publicPem = createPublicKey(pem)
-        .export({ type: "spki", format: "pem" })
-        .toString();
-    const key = await importSPKI(publicPem, "ES256");
-    const { payload, protectedHeader } = await jwtVerify(roomJwt, key, {
-        algorithms: ["ES256"],
-        issuer: "ei-typebomb",
-        audience: "authenticated",
-        requiredClaims: ["exp", "iat"],
-    });
-    if (
-        protectedHeader.kid !== kid ||
-        payload.role !== "authenticated" ||
-        typeof payload.id !== "string" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-            payload.id,
-        )
-    ) {
-        throw new Error("Room authorization is invalid");
-    }
+    const auth = await readRoomToken(true);
+    if (!auth) throw new Error("Room authorization is required");
+    const { privateKey, kid } = await getSigningKey("session_issue");
     return new SignJWT({
         role: "client_session",
-        roomId: payload.id,
+        roomId: auth.roomId,
         sessionId: randomUUID(),
     })
         .setProtectedHeader({ alg: "ES256", kid, typ: "JWT" })
@@ -233,20 +258,39 @@ export const getClientSessionToken = async (): Promise<string> => {
         .setAudience("ei-typebomb:client-session")
         .setIssuedAt()
         .setExpirationTime("4h")
-        .sign(await getSigningKey());
+        .sign(privateKey)
+        .catch(() => { throw reportIssueFailure("session_issue", "JWT_ISSUE_FAILED"); });
 };
 
-async function getSigningKey() {
-    const pem = process.env.JWT_PRIVATE_KEY;
-    if (!pem) {
-        throw new Error("JWT_PRIVATE_KEY is not configured");
+function reportIssueFailure(phase: AuthPhase, code: AuthCode) {
+    const diagnostic = reportAuthDiagnostic(new AuthDiagnosticError(phase, code), "web", "issue");
+    return new Error(`Authentication credentials could not be issued (${diagnostic.diagnosticId})`);
+}
+
+async function getSigningKey(phase: AuthPhase) {
+    try {
+        const { jwk: publicJwk, kid } = readPublicJwtConfig(
+            process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID,
+        );
+        const raw = process.env.JWT_PRIVATE_KEY;
+        if (!raw?.trim()) throw new JwtConfigError("JWT_CONFIG_PRIVATE_KEY_MISSING");
+
+        if (raw.trimStart().startsWith("{")) {
+            const jwk = parseEtbJwk(raw, "private");
+            assertMatchingJwtKeys(jwk, publicJwk, kid);
+            return { privateKey: await importJWK(jwk, "ES256"), kid };
+        }
+
+        // Existing deployments may still use a PEM private key.
+        if (!raw.trimStart().startsWith("-----BEGIN "))
+            throw new JwtConfigError("JWT_CONFIG_PRIVATE_FORMAT_INVALID");
+        const normalizedPem = raw.replace(/\\n/g, "\n");
+        const key = createPrivateKey(normalizedPem);
+        const jwk = parseEtbJwk(JSON.stringify(key.export({ format: "jwk" })), "private");
+        assertMatchingJwtKeys(jwk, publicJwk, kid);
+        const pkcs8 = key.export({ type: "pkcs8", format: "pem" }).toString();
+        return { privateKey: await importPKCS8(pkcs8, "ES256"), kid };
+    } catch (error) {
+        throw reportIssueFailure(phase, jwtConfigDiagnostic(error, phase, "JWT_CONFIG_PRIVATE_IMPORT_FAILED").diagnosticCode);
     }
-
-    const normalizedPem = pem.replace(/\\n/g, "\n");
-
-    const pkcs8 = createPrivateKey(normalizedPem)
-        .export({ type: "pkcs8", format: "pem" })
-        .toString();
-
-    return importPKCS8(pkcs8, "ES256");
 }

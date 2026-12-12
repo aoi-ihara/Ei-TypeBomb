@@ -1,10 +1,14 @@
 import posthog from "posthog-js";
-import { BETA_ACTION_DENIED } from "@/lib/auth/beta-action";
 import { createClient } from "@/lib/db/client";
-import { syncPlaygroundMemory } from "./memory-actions";
-import { MemoryQueue } from "./memory-queue";
+import { loadPlaygroundMemory as readRemoteMemory, syncPlaygroundMemory } from "./memory-actions";
+import { MemoryQueue, readMemoryWithPending } from "./memory-queue";
 
-export { loadPlaygroundMemory } from "./memory-actions";
+export function loadPlaygroundMemory(roomId: string, itemIds: string[] = []) {
+    return readMemoryWithPending(
+        roomId, itemIds, () => localStorage,
+        () => readRemoteMemory(roomId, itemIds),
+    );
+}
 
 export function startMemorySync(userId: string, roomId: string, mode: "online" | "offline", enabled = true) {
     let unsubscribe: (() => void) | undefined;
@@ -13,16 +17,7 @@ export function startMemorySync(userId: string, roomId: string, mode: "online" |
         roomId,
         storage: () => localStorage,
         online: () => enabled && navigator.onLine,
-        async send(rows) {
-            try {
-                return await syncPlaygroundMemory(roomId, userId, rows);
-            } catch (error) {
-                // The beta gate can refuse the request before the action runs.
-                if (error instanceof Error && error.message === BETA_ACTION_DENIED)
-                    return { type: "auth_required" };
-                throw error;
-            }
-        },
+        send: rows => syncPlaygroundMemory(roomId, userId, rows),
         async runExclusive(name, task) {
             if (!navigator.locks) return task();
             let started = false;
@@ -63,7 +58,7 @@ export function startMemorySync(userId: string, roomId: string, mode: "online" |
             if (!metrics.error_type && Math.random() >= 0.1) return;
             try {
                 posthog.capture(metrics.error_type
-                    ? "playground_memory_sync_failed" : "playground_memory_sync_succeeded",
+                    ? "memory_sync_failed" : "memory_sync_succeeded",
                     { ...metrics, mode, sample_rate: metrics.error_type ? 1 : 0.1 });
             } catch {}
         },

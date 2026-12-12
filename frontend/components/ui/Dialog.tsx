@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect } from "react";
+import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 
 type DialogProps = {
     open: boolean;
@@ -25,7 +26,8 @@ export default function Dialog({
         if (!open) return;
 
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === "Escape") {
+            if (matchesShortcut(event, "Enter", true)) {
+                event.preventDefault();
                 onClose();
             }
         };
@@ -69,6 +71,7 @@ export default function Dialog({
                 <button
                     type="button"
                     aria-label="ダイアログを閉じる"
+                    aria-keyshortcuts="Shift+Enter"
                     onClick={onClose}
                     className={`absolute inset-0 cursor-default transition-all duration-(--duration-etb) ease-etb`}
                 />
@@ -96,7 +99,7 @@ export default function Dialog({
 
                         {children && (
                             <div
-                                className={`mt-4 flex items-center justify-end gap-4 ${alignment === "vertical" && "flex-col"}`}
+                                className={`mt-4 items-center justify-end ${alignment === "vertical" ? "button-group-col" : "button-group"}`}
                             >
                                 {children}
                             </div>

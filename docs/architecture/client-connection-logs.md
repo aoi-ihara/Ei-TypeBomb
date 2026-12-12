@@ -42,3 +42,36 @@ checkpoint. Check the adjacent `[CONNECTION]` lines for routing failures.
 The logging change does not modify the existing quorum, election, rejoin grace
 period, or checkpoint safety rules. If a user copies console logs into a bug
 report, confirm they have not manually added secrets from the Network panel.
+
+## Authentication diagnostics
+
+For a rejected route, report or socket authentication, inspect the Console's
+`diagnosticId` and `phase` (room_token, session_token, room_access). Search for the
+same ID in Node's existing structured server.log (collected by Vector/Better
+Stack) or Worker logs. Vercel logs separately record credential issuance and
+cookie validation failures. A browser session-action failure can be redacted
+by Next.js, so use the matching time and phase in Vercel logs for those failures.
+
+Server records contain an allowlisted `diagnosticCode`, e.g. JWT_EXPIRED,
+JWT_INVALID_SIGNATURE, JWT_UNKNOWN_KID, JWT_INVALID_ISSUER, JWT_INVALID_AUDIENCE,
+JWT_CONFIG_INVALID, ROOM_ACCESS_DENIED or ROOM_ACCESS_HTTP_ERROR. For Supabase
+HTTP failures the server record also contains the HTTP status and an allowlisted
+PostgREST code. In particular the room JWT (not the tab session JWT) is forwarded
+as the Bearer credential to Supabase's playable_rooms view; a successful local
+signature check does not prove the database accepts that JWT.
+
+Detailed causes stay in trusted server logs; public responses retain AUTH_FAILED
+and contain only the phase and a random diagnostic ID. No JWT, signing key,
+claim values, room/player IDs or arbitrary upstream error text are added to
+these records. Existing routing statuses and quorum/election rules are unchanged;
+Worker socket authentication now explicitly reports terminal credential failures
+like the Node runtime instead of waiting indefinitely. No new telemetry vendor
+or logging dependency is required.
+
+On Node's interactive dashboard, authentication failures are red ERROR rows
+with the safe cause, phase, operation and upstream HTTP/code when available.
+Adjacent events with the same context and displayed cause are grouped as xN;
+the timestamp and diagnostic ID are the latest occurrence. Different causes
+or intervening visible events start a new row. The persistent JSON log still
+contains every occurrence with its own ID and ERROR level; expected auth
+rejections do not trigger automatic incident reporting.

@@ -38,7 +38,7 @@ export function useSelectionShortcuts({
     }, [hintUsed]);
 
     useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
+        const handleKeyDown = (event: KeyboardEvent) => {
             if (
                 event.isComposing ||
                 event.altKey ||
@@ -128,7 +128,7 @@ export function useSelectionShortcuts({
             if (event.key === "Enter" && isInteractive) return;
             onOtherKeyDown(event);
         };
-        const onKeyUp = (event: KeyboardEvent) => {
+        const handleKeyUp = (event: KeyboardEvent) => {
             if (!isSpaceKey(event)) {
                 // A dual-role Space/Shift mapper can emit Shift keyup after
                 // a short Space keydown. Do not mistake unrelated Shift use
@@ -155,7 +155,7 @@ export function useSelectionShortcuts({
         const resetSequence = () => {
             lastKeyWasSpaceRef.current = false;
         };
-        const onFocusIn = (event: FocusEvent) => {
+        const handleFocusIn = (event: FocusEvent) => {
             // Focus moving between controls within the active question is
             // still the same interaction; entering an editor or a control
             // outside the question cancels a partially armed shortcut.
@@ -168,7 +168,7 @@ export function useSelectionShortcuts({
             spaceKeyDownRef.current = false;
             spaceKeyHandledRef.current = false;
         };
-        const onBlur = () => {
+        const handleBlur = () => {
             resetSequence();
             spaceKeyDownRef.current = false;
             spaceKeyHandledRef.current = false;
@@ -176,17 +176,17 @@ export function useSelectionShortcuts({
 
         // A click/focus change starts a new interaction. In particular, do not
         // carry half a shortcut through an editor, a dialog, or another tab.
-        window.addEventListener("blur", onBlur);
-        window.addEventListener("focusin", onFocusIn);
+        window.addEventListener("blur", handleBlur);
+        window.addEventListener("focusin", handleFocusIn);
         window.addEventListener("pointerdown", resetSequence, true);
-        window.addEventListener("keydown", onKeyDown, true);
-        window.addEventListener("keyup", onKeyUp, true);
+        window.addEventListener("keydown", handleKeyDown, true);
+        window.addEventListener("keyup", handleKeyUp, true);
         return () => {
-            window.removeEventListener("blur", onBlur);
-            window.removeEventListener("focusin", onFocusIn);
+            window.removeEventListener("blur", handleBlur);
+            window.removeEventListener("focusin", handleFocusIn);
             window.removeEventListener("pointerdown", resetSequence, true);
-            window.removeEventListener("keydown", onKeyDown, true);
-            window.removeEventListener("keyup", onKeyUp, true);
+            window.removeEventListener("keydown", handleKeyDown, true);
+            window.removeEventListener("keyup", handleKeyUp, true);
         };
     }, [disabled, allowHint, hintUsed, revealHint, onOtherKeyDown, questionRef]);
 }
