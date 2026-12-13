@@ -1403,6 +1403,12 @@ test(
             await expect(page).toHaveURL(
                 origin + path + "/offline?answerMode=card",
             );
+            const start = page.getByRole("button", { name: "ゲームを開始" });
+            await expect(start).toBeEnabled();
+            await expect(
+                page.getByRole("button", { name: "解答を表示" }),
+            ).toHaveCount(0);
+            await start.click();
             await expect(
                 page.getByRole("button", { name: "解答を表示" }),
             ).toBeEnabled();
@@ -1973,7 +1979,7 @@ test(
 );
 
 test(
-    "format toggles save, and a card-only room starts directly and blocks disabled URLs",
+    "format toggles save, and a card-only room requires explicit start and blocks disabled URLs",
     { timeout: 60_000 },
     async () => {
         const originalRoom = { ...unlistedRoom };
@@ -2071,12 +2077,13 @@ test(
             await expect(guest).toHaveURL(
                 origin + detail + "/offline?answerMode=card",
             );
-            await expect(
-                guest.getByRole("button", { name: "解答を表示" }),
-            ).toBeEnabled();
-            await expect(
-                guest.getByRole("button", { name: "ゲームを開始" }),
-            ).toHaveCount(0);
+            const start = guest.getByRole("button", { name: "ゲームを開始" });
+            const reveal = guest.getByRole("button", { name: "解答を表示" });
+            await expect(start).toBeEnabled();
+            await expect(reveal).toHaveCount(0);
+            await start.click();
+            await expect(reveal).toBeEnabled();
+            await expect(start).toHaveCount(0);
         } finally {
             await browser.close();
             Object.assign(unlistedRoom, originalRoom);

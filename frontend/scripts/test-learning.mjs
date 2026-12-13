@@ -17,6 +17,7 @@ const groups = {
     ],
     game: [
         "test/playground.test.cjs",
+        "test/game-instructions.test.mts",
         "test/online-memory.test.cjs",
         "test/retry-gap.test.cjs",
         "test/automatic-hint-evidence.test.cjs",
