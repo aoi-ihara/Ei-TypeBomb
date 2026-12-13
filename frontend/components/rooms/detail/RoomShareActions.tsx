@@ -5,6 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import posthog from "posthog-js";
 import type { RoomVisibility } from "@/type";
 import Button from "@/components/ui/Button";
+import Menu from "@/components/ui/Menu";
 import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 
 export default function RoomShareActions({
@@ -42,30 +43,44 @@ export default function RoomShareActions({
         setTimeout(() => setIsCopied(false), 3000);
     };
 
+    const handleShowQrCode = () => {
+        if (!showQrCode)
+            posthog.capture("room_qr_opened", {
+                room_id: roomId,
+                visibility,
+            });
+        setShowQrCode(true);
+    };
+
     return (
         <>
-            <div className="flex gap-4 w-full">
-                <Button
-                    onClick={() => {
-                        if (!showQrCode)
-                            posthog.capture("room_qr_opened", {
-                                room_id: roomId,
-                                visibility,
-                            });
-                        setShowQrCode(true);
-                    }}
-                    iconName="qrCode"
-                    className="w-full"
-                >
-                    QRコード
-                </Button>
-                <Button
-                    onClick={handleCopy}
-                    iconName={isCopied ? "check" : "copy"}
-                    className="w-full"
-                >
-                    リンク
-                </Button>
+            <div className="grid min-w-0 flex-1">
+                <Menu
+                    name="共有"
+                    button={
+                        <Button
+                            iconName={isCopied ? "check" : "share"}
+                            className="w-full"
+                        >
+                            共有
+                        </Button>
+                    }
+                    items={[
+                        {
+                            label: "リンク",
+                            icon: "copy",
+                            onClick: handleCopy,
+                        },
+                        {
+                            label: "QRコード",
+                            icon: "qrCode",
+                            onClick: handleShowQrCode,
+                        },
+                    ]}
+                />
+                <span className="sr-only" role="status">
+                    {isCopied ? "リンクをコピーしました" : ""}
+                </span>
             </div>
 
             <div

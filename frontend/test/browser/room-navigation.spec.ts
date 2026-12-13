@@ -725,12 +725,13 @@ test("Escape uses the Shell back control and Return dismisses the QR overlay", a
     await finish(page, roomPath(0), "morph");
     const back = page.getByRole("link", { name: "戻る", exact: true });
     await expect(back).toHaveAttribute("aria-keyshortcuts", "Escape");
-    const qrButton = page.getByRole("button", {
-        name: "QRコード",
-        exact: true,
-    });
+    const share = page.getByRole("button", { name: "共有", exact: true });
+    const openQr = async () => {
+        await share.click();
+        await page.getByRole("menuitem", { name: "QRコード" }).click();
+    };
     const qrDialog = page.getByRole("dialog", { name: "セットのQRコード" });
-    await qrButton.click();
+    await openQr();
     await expect(qrDialog).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(qrDialog).toHaveCount(0);
@@ -755,7 +756,7 @@ test("Escape uses the Shell back control and Return dismisses the QR overlay", a
         );
     });
     await expect(page).toHaveURL(/\/room-0$/);
-    await qrButton.click();
+    await openQr();
     await page.keyboard.press("Escape");
     await finish(page, "/latest", "morph");
     await expectCentered(page, 0);
@@ -791,7 +792,16 @@ test("direct room details load the viewer's saved state", async ({ page }) => {
     ).toBeEnabled();
 });
 
-test("direct room details show save for an unsaved room", async ({ page }) => {
+test("direct room details show save and share side by side", async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, "clipboard", {
+            value: {
+                writeText: async (text: string) => {
+                    document.body.dataset.copiedRoom = text;
+                },
+            },
+        });
+    });
     await page.route("**/api/room-list-viewer", (route) =>
         route.fulfill({
             json: {
@@ -802,9 +812,36 @@ test("direct room details show save for an unsaved room", async ({ page }) => {
         }),
     );
     await page.goto(roomUrl(0));
-    await expect(
-        page.getByRole("button", { name: "セットを保存", exact: true }),
-    ).toBeEnabled();
+    const save = page.getByRole("button", {
+        name: "セットを保存",
+        exact: true,
+    });
+    const share = page.getByRole("button", { name: "共有", exact: true });
+    await expect(save).toBeEnabled();
+    await expect(share).toHaveAttribute("aria-expanded", "false");
+    await expect
+        .poll(async () => {
+            const saveBox = (await save.boundingBox())!;
+            const shareBox = (await share.boundingBox())!;
+            return (
+                Math.abs(saveBox.y - shareBox.y) <= 1 &&
+                shareBox.x >= saveBox.x + saveBox.width
+            );
+        })
+        .toBe(true);
+
+    await share.click();
+    const menu = page.getByRole("menu", { name: "共有" });
+    await expect(menu.getByRole("menuitem")).toHaveCount(2);
+    const link = menu.getByRole("menuitem", { name: "リンク", exact: true });
+    await expect(link).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toHaveAttribute(
+        "data-copied-room",
+        /\/room-0$/,
+    );
+    await expect(page.getByText("リンクをコピーしました")).toHaveCount(1);
+    await expect(share).toHaveAttribute("aria-expanded", "false");
 });
 
 test("direct room details hide saving for a guest", async ({ page }) => {
@@ -832,6 +869,12 @@ test("direct room details hide saving for a guest", async ({ page }) => {
     await expect(
         page.getByRole("button", { name: "保存を解除", exact: true }),
     ).toHaveCount(0);
+    const share = page.getByRole("button", { name: "共有", exact: true });
+    await expect(share).toHaveAttribute("aria-expanded", "false");
+    await share.click();
+    await expect(page.getByRole("menuitem", { name: "リンク" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(share).toBeFocused();
 });
 
 test("mobile browse navigation keeps the same sidebar DOM and horizontal offset", async ({

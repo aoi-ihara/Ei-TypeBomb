@@ -36,14 +36,14 @@ export default async function Detail({
                     <RoomAuthorLink username={room.ownerUsername} />
                 )}
                 {link === "room-0" && (
-                    <RoomShareActions
-                        roomPath={getRoomPath(room)}
-                        roomId={link}
-                        visibility="public"
-                    />
-                )}
-                {link === "room-0" && (
-                    <RoomSaveAction roomId={link} visibility="public" />
+                    <div className="flex w-full items-start gap-4">
+                        <RoomSaveAction roomId={link} visibility="public" />
+                        <RoomShareActions
+                            roomPath={getRoomPath(room)}
+                            roomId={link}
+                            visibility="public"
+                        />
+                    </div>
                 )}
                 {isPlayFixture && (
                     <PlayRoom
