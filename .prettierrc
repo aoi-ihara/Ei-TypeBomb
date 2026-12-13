@@ -1,0 +1,20 @@
+{
+    "tabWidth": 4,
+    "useTabs": false,
+    "trailingComma": "all",
+    "overrides": [
+        {
+            "files": [
+                "**/.zed/*.json",
+                "**/.vscode/*.json",
+                "**/tsconfig*.json",
+                "**/jsconfig*.json",
+                "**/*.jsonc"
+            ],
+            "options": {
+                "parser": "jsonc",
+                "trailingComma": "all"
+            }
+        }
+    ]
+}
