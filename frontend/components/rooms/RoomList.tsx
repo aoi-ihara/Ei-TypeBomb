@@ -170,7 +170,6 @@ function RoomListContent({
             if (!controller.signal.aborted) setSearching(false);
         }
     };
-    // Keep typing responsive even when many rooms match the search.
     const deferredKeyword = useDeferredValue(keyword);
     const { snapshot, authEpoch, ensureLoaded, reconcile, toggleSaved } =
         useRoomListViewer();

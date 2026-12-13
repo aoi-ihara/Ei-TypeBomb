@@ -661,8 +661,7 @@ export const chooseBotItem = (
         return ties[Math.floor(random() * ties.length)];
     }
 
-    // Before the user has answered anything, keep the old behavior: skip the
-    // BOT turn rather than reveal a learning target at session start.
+    // Skip the BOT turn rather than reveal a learning target at session start.
     const hasUserHistory = Object.values(state.userAnswered).some(
         (count) => count > 0,
     );

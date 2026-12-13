@@ -972,9 +972,8 @@ export class RoomDO extends DurableObject<Env> {
             return;
         }
         if (this.game && !this.game.room.isStart) {
-            // Standalone Worker sessions previously lingered for 20 seconds
-            // even in the lobby. Remove the participant immediately, and
-            // keep the room only if a spectator or another socket remains.
+            // Remove lobby participants immediately; keep the room only
+            // if a spectator or another socket remains.
             delete this.pendingLeaves[session.id];
             await this.ctx.storage.put("pendingLeaves", this.pendingLeaves);
             await this.apply({

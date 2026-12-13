@@ -263,7 +263,6 @@ export const updateRoomFromId = async (
                   room.link,
               ),
     ]);
-    // Also expires old aliases and lists in the calling browser after a commit.
     revalidateRoomContent();
 
     const posthog = getPostHogClient();

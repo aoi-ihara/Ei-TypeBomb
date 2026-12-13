@@ -208,7 +208,6 @@ const getCachedRoomPageDataFromLink = cache(
             link: data.link ?? data.id,
             requiresPassword,
             authorized,
-            // Viewing a room does not imply that the visitor is signed in.
             isSignedIn: userId !== null,
             isOwner,
             room,

@@ -72,7 +72,6 @@ export const deleteRoom = async (roomId: string) => {
             ? invalidateRoomDataCache(data.link)
             : Promise.resolve(),
     ]);
-    // Also expires old aliases and lists in the calling browser after a commit.
     revalidateRoomContent();
 
     const posthog = getPostHogClient();
