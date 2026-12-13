@@ -239,7 +239,7 @@ export default function PostHogEventTracker() {
                         document.querySelectorAll(".text-red-500"),
                     ).find((element) =>
                         element.textContent?.includes(
-                            "単語の生成に失敗しました",
+                            "問題の生成に失敗しました",
                         ),
                     );
 

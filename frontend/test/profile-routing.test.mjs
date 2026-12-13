@@ -1997,7 +1997,7 @@ test(
                 exact: true,
             });
             const typing = formats.getByRole("button", {
-                name: "入力",
+                name: "タイピング",
                 exact: true,
             });
             const choice = formats.getByRole("button", {
@@ -2006,7 +2006,7 @@ test(
             });
             await expect(formats).toHaveCount(0);
             await expect(
-                page.getByRole("button", { name: "入力", exact: true }),
+                page.getByRole("button", { name: "タイピング", exact: true }),
             ).toHaveCount(0);
             await expect(
                 page.getByRole("button", { name: "選択", exact: true }),
@@ -2066,7 +2066,7 @@ test(
             await expect(offline).toBeEnabled();
             await offline.click();
             await expect(
-                guest.getByRole("dialog", { name: "出題形式" }),
+                guest.getByRole("menu", { name: "学習形式" }),
             ).toHaveCount(0);
             await expect(guest).toHaveURL(
                 origin + detail + "/offline?answerMode=card",
