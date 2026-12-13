@@ -19,7 +19,7 @@ function Instruction({
     );
 }
 
-export default function GameInstructions({
+export function GameInstructions({
     formats,
     online = false,
     showSync = false,

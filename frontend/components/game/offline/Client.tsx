@@ -62,7 +62,7 @@ import {
     loadPlaygroundMemory,
     startMemorySync,
 } from "@/lib/playground/memory-client";
-import GameInstructions from "@/components/game/GameInstructions";
+import { GameInstructions } from "@/components/game/GameInstructions";
 import {
     getOfflineItemMode,
     getTypingAnswer,

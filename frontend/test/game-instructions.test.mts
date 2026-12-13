@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import GameInstructions from "../components/game/GameInstructions";
+import { GameInstructions } from "../components/game/GameInstructions";
 import type { OfflineAnswerMode } from "../lib/answer-mode";
 
 function instructions(

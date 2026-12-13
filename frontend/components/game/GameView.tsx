@@ -30,7 +30,7 @@ import {
 } from "@/lib/answer-mode";
 import { getRoomItems } from "@/lib/item";
 import GameNotice, { type GameNoticeProps } from "@/components/game/GameNotice";
-import GameInstructions from "@/components/game/GameInstructions";
+import { GameInstructions } from "@/components/game/GameInstructions";
 
 type Props = {
     room: Room | null;
