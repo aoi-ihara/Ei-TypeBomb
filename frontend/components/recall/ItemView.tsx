@@ -39,6 +39,7 @@ type Props = {
     onRecallComplete?: (observation: RecallObservation) => void;
     isPaused?: boolean;
     allowSelectionHint?: boolean;
+    choiceVariant?: "default" | "primary";
     items: Item[];
     answerMode: OfflineAnswerMode;
     onSelectionAnswer?: SelectionAnswerHandler;
@@ -88,6 +89,7 @@ export default function ItemView(props: Readonly<Props>) {
                         distractorConfig={props.distractorConfig}
                         isPaused={props.isPaused}
                         allowHint={props.allowSelectionHint}
+                        choiceVariant={props.choiceVariant}
                     />
                 );
             }
