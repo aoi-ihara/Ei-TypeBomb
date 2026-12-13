@@ -2,6 +2,7 @@
 
 Use snake_case, resource_action. Do not use UI text as a game lifecycle signal.
 All game events require mode, format, visibility and room_id. Online format is always typing; offline input/selection/card map to typing/choice/card.
+
 - game_started: a participating player begins a game, once per online game ID or offline practice visit.
 - game_finished: online only, authoritative game end.
 - game_won / game_lost: online only, exactly one outcome following game_finished.

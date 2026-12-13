@@ -3,7 +3,10 @@ import "server-only";
 import { createAdminClient } from "@/lib/db/server";
 import { serverError, serverLog } from "@/lib/server-console";
 import type { Room } from "@/type";
-import { getRoomOwnerProfile, getUsernamesByUserId } from "@/lib/profile/public-profiles";
+import {
+    getRoomOwnerProfile,
+    getUsernamesByUserId,
+} from "@/lib/profile/public-profiles";
 
 const ROOM_LIST_FIELDS =
     "id, title, user_id, explanation, max_players, bomb_count, created_at, updated_at, item_count, link, game_duration, visibility";
@@ -106,19 +109,29 @@ export const getSavedRoomsForUser = async (
             serverError("failed to load saved room summaries", error, "DB");
             return null;
         }
-        rows.push(...data.filter((row) =>
-            row.user_id === userId ||
-            row.visibility === "public" ||
-            row.visibility === "unlisted"
-        ));
+        rows.push(
+            ...data.filter(
+                (row) =>
+                    row.user_id === userId ||
+                    row.visibility === "public" ||
+                    row.visibility === "unlisted",
+            ),
+        );
     }
 
-    const usernames = await getUsernamesByUserId(rows.map((row) => row.user_id));
-    const roomsById = new Map(rows.map((row) => [row.id, {
-        ...toRoomSummary(row),
-        userId: row.user_id,
-        ownerUsername: usernames.get(row.user_id),
-    }]));
+    const usernames = await getUsernamesByUserId(
+        rows.map((row) => row.user_id),
+    );
+    const roomsById = new Map(
+        rows.map((row) => [
+            row.id,
+            {
+                ...toRoomSummary(row),
+                userId: row.user_id,
+                ownerUsername: usernames.get(row.user_id),
+            },
+        ]),
+    );
     return savedRoomIds.flatMap((id) => {
         const room = roomsById.get(id);
         return room ? [room] : [];
@@ -145,7 +158,11 @@ export const getOwnedRoomIdsForUser = async (
 };
 
 // Only a verified owner may query non-public rooms. Return card fields only.
-export async function getRoomsForProfile(userId: string, username: string, viewerId: string | null): Promise<Room[]> {
+export async function getRoomsForProfile(
+    userId: string,
+    username: string,
+    viewerId: string | null,
+): Promise<Room[]> {
     const supabase = await createAdminClient();
     const isOwner = viewerId === userId;
     const rooms: Room[] = [];
@@ -155,15 +172,22 @@ export async function getRoomsForProfile(userId: string, username: string, viewe
             .from("rooms")
             .select(ROOM_LIST_FIELDS)
             .eq("user_id", userId);
-        const { data, error } = await (isOwner ? query : query.eq("visibility", "public"))
+        const { data, error } = await (
+            isOwner ? query : query.eq("visibility", "public")
+        )
             .order("updated_at", { ascending: false })
             .order("id")
             .range(offset, offset + pageSize - 1);
-        if (error) throw new Error("Failed to load rooms for profile", { cause: error });
-        rooms.push(...data.map((row) => ({
-            ...toRoomSummary(row),
-            ownerUsername: username,
-        })));
+        if (error)
+            throw new Error("Failed to load rooms for profile", {
+                cause: error,
+            });
+        rooms.push(
+            ...data.map((row) => ({
+                ...toRoomSummary(row),
+                ownerUsername: username,
+            })),
+        );
         if (data.length < pageSize) return rooms;
     }
 }
@@ -180,7 +204,10 @@ export async function addPublicRoomUsernames(rooms: Room[]): Promise<Room[]> {
             .from("rooms")
             .select("id, user_id")
             .eq("visibility", "public")
-            .in("id", rooms.slice(offset, offset + 100).map(({ id }) => id));
+            .in(
+                "id",
+                rooms.slice(offset, offset + 100).map(({ id }) => id),
+            );
         if (error) {
             serverError("failed to load public room owners", error, "DB");
             continue;
@@ -203,14 +230,22 @@ export async function getPublicRoomsByIds(ids: string[]): Promise<Room[]> {
         .select(ROOM_LIST_FIELDS)
         .eq("visibility", "public")
         .in("id", ids);
-    if (error || !data) throw new Error("Failed to load related room summaries");
-    const usernames = await getUsernamesByUserId(data.map(row => row.user_id));
-    const byId = new Map(data.map(row => [row.id, {
-        ...toRoomSummary(row),
-        userId: row.user_id,
-        ownerUsername: usernames.get(row.user_id),
-    }]));
-    return ids.flatMap(id => {
+    if (error || !data)
+        throw new Error("Failed to load related room summaries");
+    const usernames = await getUsernamesByUserId(
+        data.map((row) => row.user_id),
+    );
+    const byId = new Map(
+        data.map((row) => [
+            row.id,
+            {
+                ...toRoomSummary(row),
+                userId: row.user_id,
+                ownerUsername: usernames.get(row.user_id),
+            },
+        ]),
+    );
+    return ids.flatMap((id) => {
         const room = byId.get(id);
         return room ? [room] : [];
     });

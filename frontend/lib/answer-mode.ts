@@ -16,8 +16,10 @@ export const toLearningAnswerMode = (mode: OfflineAnswerMode): AnswerMode =>
     mode === "card" ? "selection" : mode;
 
 // Self-assessment remains a meaningful binary choice even without distractors.
-export const getRecognitionChoiceCount = (mode: OfflineAnswerMode, distinctAnswers: number): number =>
-    mode === "card" ? Math.max(2, distinctAnswers) : distinctAnswers;
+export const getRecognitionChoiceCount = (
+    mode: OfflineAnswerMode,
+    distinctAnswers: number,
+): number => (mode === "card" ? Math.max(2, distinctAnswers) : distinctAnswers);
 
 // ItemView falls back to selection for answers that cannot be typed.
 // Keep progress calculations in sync with the mode actually rendered.
@@ -41,23 +43,35 @@ export const normalizeAnswerMode = (
     value: unknown,
     options: readonly AnswerModeOption[],
 ): OfflineAnswerMode =>
-    options.find((option) => option.value === value)?.value ?? options[0]?.value ?? "card";
+    options.find((option) => option.value === value)?.value ??
+    options[0]?.value ??
+    "card";
 
-export function getAnswerModeOptions(items: Item[], disabled: readonly DisablableFormat[] = []) {
+export function getAnswerModeOptions(
+    items: Item[],
+    disabled: readonly DisablableFormat[] = [],
+) {
     const typing = !disabled.includes("typing") && items.some(getTypingAnswer);
     let firstAnswer: string | undefined;
-    const choice = !disabled.includes("multiple_choice") && items.some(({ answer }) => {
-        if (!answer.trim()) return false;
-        firstAnswer ??= answer;
-        return answer !== firstAnswer;
-    });
-    return ANSWER_MODE_OPTIONS.filter(({ value }) =>
-        value === "card" || (value === "input" ? typing : choice),
+    const choice =
+        !disabled.includes("multiple_choice") &&
+        items.some(({ answer }) => {
+            if (!answer.trim()) return false;
+            firstAnswer ??= answer;
+            return answer !== firstAnswer;
+        });
+    return ANSWER_MODE_OPTIONS.filter(
+        ({ value }) =>
+            value === "card" || (value === "input" ? typing : choice),
     );
 }
 
 export const answerModeFromFormat = (format: StudyFormat): OfflineAnswerMode =>
-    format === "typing" ? "input" : format === "multiple_choice" ? "selection" : "card";
+    format === "typing"
+        ? "input"
+        : format === "multiple_choice"
+          ? "selection"
+          : "card";
 
 export function getOfflineItemMode(
     item: Item,
@@ -66,7 +80,9 @@ export function getOfflineItemMode(
     disabled: readonly DisablableFormat[] = [],
 ): OfflineAnswerMode {
     if (requested === "card") return "card";
-    return answerModeFromFormat(getStudyFormat(item, items, disabled, requested === "input"));
+    return answerModeFromFormat(
+        getStudyFormat(item, items, disabled, requested === "input"),
+    );
 }
 
 // All distractors disappear in offline "I don't know" hint mode.

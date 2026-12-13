@@ -11,7 +11,10 @@ test("pageviews retain sanitized standard URL properties and exclude private nav
         hash: "#private-fragment",
     };
     // Client instrumentation reads the browser pathname at capture time.
-    Object.defineProperty(globalThis, "window", { configurable: true, value: { location } });
+    Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: { location },
+    });
     t.after(() => Reflect.deleteProperty(globalThis, "window"));
 
     const event = {
@@ -19,16 +22,18 @@ test("pageviews retain sanitized standard URL properties and exclude private nav
         uuid: "pageview",
         properties: {
             distinct_id: "visitor",
-            "$session_id": "session",
-            "$current_url": "https://example.com/account?code=fixture#fragment",
-            "$pathname": "/@alice/private-set",
-            "$host": "untrusted.example.com",
-            "$referrer": "https://example.com/@alice/private-set",
-            "$prev_pageview_pathname": "/@alice/private-set",
+            $session_id: "session",
+            $current_url: "https://example.com/account?code=fixture#fragment",
+            $pathname: "/@alice/private-set",
+            $host: "untrusted.example.com",
+            $referrer: "https://example.com/@alice/private-set",
+            $prev_pageview_pathname: "/@alice/private-set",
             token: "fixture-token",
             title: "Private set title",
         },
-        $set_once: { "$initial_current_url": "https://example.com/@alice/private-set" },
+        $set_once: {
+            $initial_current_url: "https://example.com/@alice/private-set",
+        },
     };
     for (const [path, route] of [
         ["/account", "/account"],
@@ -44,12 +49,12 @@ test("pageviews retain sanitized standard URL properties and exclude private nav
         const result = sanitizePageview(event);
         assert.deepEqual(result?.properties, {
             distinct_id: "visitor",
-            "$session_id": "session",
+            $session_id: "session",
             app: "ei-typebomb",
             page_route: route,
-            "$pathname": route,
-            "$current_url": `https://example.com${route}`,
-            "$host": "example.com",
+            $pathname: route,
+            $current_url: `https://example.com${route}`,
+            $host: "example.com",
             token: "fixture-token",
         });
         assert.equal(result?.$set_once, undefined);

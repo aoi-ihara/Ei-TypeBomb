@@ -6,7 +6,13 @@ import type { RoomVisibility } from "@/type";
 import Button from "@/components/ui/Button";
 import { useRoomListViewer } from "@/components/rooms/RoomListViewerProvider";
 
-export default function RoomSaveAction({ roomId, visibility }: { roomId: string; visibility: RoomVisibility }) {
+export default function RoomSaveAction({
+    roomId,
+    visibility,
+}: {
+    roomId: string;
+    visibility: RoomVisibility;
+}) {
     const { snapshot, ensureLoaded, retry, toggleSaved } = useRoomListViewer();
     const { currentUser, status, savedRoomIds } = snapshot;
     const [pending, setPending] = useState(false);
@@ -30,7 +36,8 @@ export default function RoomSaveAction({ roomId, visibility }: { roomId: string;
                 return;
             }
             posthog.capture("room_saved_toggled", {
-                room_id: roomId, visibility,
+                room_id: roomId,
+                visibility,
                 saved: result.saved,
             });
         } catch (error) {

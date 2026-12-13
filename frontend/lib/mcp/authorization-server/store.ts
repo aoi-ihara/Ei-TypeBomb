@@ -62,9 +62,12 @@ function decode(model: string, id: string, row: Stored): Payload {
         return payload;
     } catch {
         // Never forward the crypto error, ciphertext, or key material.
-        throw Object.assign(new Error("OAuth stored payload could not be decoded"), {
-            code: "MCP_STORAGE_DECRYPTION_FAILED",
-        });
+        throw Object.assign(
+            new Error("OAuth stored payload could not be decoded"),
+            {
+                code: "MCP_STORAGE_DECRYPTION_FAILED",
+            },
+        );
     }
 }
 
@@ -230,8 +233,13 @@ export async function rateLimit(bucket: string, limit: number) {
 function learningDatabase() {
     if (!learningPool) {
         const { databaseUrl } = getAuthorizationServerConfig();
-        learningPool = new Pool({ ...getMcpDatabasePoolConfig(databaseUrl), max: 1,
-            connectionTimeoutMillis: 2000, statement_timeout: 2000, query_timeout: 3000 });
+        learningPool = new Pool({
+            ...getMcpDatabasePoolConfig(databaseUrl),
+            max: 1,
+            connectionTimeoutMillis: 2000,
+            statement_timeout: 2000,
+            query_timeout: 3000,
+        });
     }
     return learningPool;
 }
@@ -279,12 +287,13 @@ function rememberLearningDenial(bucket: string) {
 /** Separate from OAuth admission: shared across all MCP instances. */
 export async function reserveMcpLearningRead(userId: string) {
     const userBucket = "mcp-learning-user-v1:" + userId;
-    if (learningDenied(GLOBAL_LEARNING_BUCKET) || learningDenied(userBucket)) return false;
-    if (!await reserveLearningBucket(userBucket, 8)) {
+    if (learningDenied(GLOBAL_LEARNING_BUCKET) || learningDenied(userBucket))
+        return false;
+    if (!(await reserveLearningBucket(userBucket, 8))) {
         rememberLearningDenial(userBucket);
         return false;
     }
-    if (!await reserveLearningBucket(GLOBAL_LEARNING_BUCKET, 32)) {
+    if (!(await reserveLearningBucket(GLOBAL_LEARNING_BUCKET, 32))) {
         rememberLearningDenial(GLOBAL_LEARNING_BUCKET);
         return false;
     }

@@ -16,7 +16,9 @@ import {
  */
 const configuredTtl = Number(process.env.PUBLIC_ROOM_CACHE_TTL_SECONDS ?? 3600);
 const TTL_SECONDS =
-    Number.isSafeInteger(configuredTtl) && configuredTtl >= 60 && configuredTtl <= 86400
+    Number.isSafeInteger(configuredTtl) &&
+    configuredTtl >= 60 &&
+    configuredTtl <= 86400
         ? configuredTtl
         : 3600;
 let lastWarningAt = 0;
@@ -35,8 +37,7 @@ const warn = (error: unknown) => {
 };
 
 const generationKey = () => getPrefix() + ":generation";
-const dataKey = (generation: string) =>
-    getPrefix() + ":list:" + generation;
+const dataKey = (generation: string) => getPrefix() + ":list:" + generation;
 
 // Read generation and its matching payload atomically in one Upstash request.
 const READ_SCRIPT = [
@@ -91,7 +92,11 @@ export async function readPublicRoomsCache(): Promise<CacheRead> {
 
     try {
         const result = await command<[string | number, string | null]>([
-            "EVAL", READ_SCRIPT, 1, generationKey(), getPrefix() + ":list:",
+            "EVAL",
+            READ_SCRIPT,
+            1,
+            generationKey(),
+            getPrefix() + ":list:",
         ]);
         if (!Array.isArray(result) || result.length !== 2)
             throw new Error("Invalid public-room cache read");
@@ -128,7 +133,13 @@ export async function writePublicRoomsCache(
         // The generation is captured BEFORE querying Supabase. A concurrent
         // room edit increments it, so late writers cannot repopulate the
         // currently active cache key after an invalidation.
-        await command(["SET", dataKey(generation), JSON.stringify(summaries), "EX", TTL_SECONDS]);
+        await command([
+            "SET",
+            dataKey(generation),
+            JSON.stringify(summaries),
+            "EX",
+            TTL_SECONDS,
+        ]);
     } catch (error) {
         // Preserve Next.js control-flow exceptions such as dynamic rendering.
         unstable_rethrow(error);

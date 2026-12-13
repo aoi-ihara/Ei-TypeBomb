@@ -1,12 +1,6 @@
 "use client";
 
-import {
-    useCallback,
-    useId,
-    useRef,
-    useState,
-    type ReactNode,
-} from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import type { Item } from "@/type";
 import Button from "@/components/ui/Button";
 import { createChoiceOptions, getDistractorIndices } from "@/lib/answer-mode";
@@ -42,7 +36,11 @@ export default function SelectionQuestionView({
 }: Readonly<Props>) {
     // The component is keyed by the presented turn, so options remain stable
     // even when online room snapshots rerender the surrounding game.
-    const [options] = useState(() => choiceOptions ?? createChoiceOptions(item, items, Math.random, 4, distractorConfig));
+    const [options] = useState(
+        () =>
+            choiceOptions ??
+            createChoiceOptions(item, items, Math.random, 4, distractorConfig),
+    );
     const [wrongOptions, setWrongOptions] = useState<Set<number>>(
         () => new Set(),
     );
@@ -86,7 +84,12 @@ export default function SelectionQuestionView({
                           performance.now(),
                       )
                     : null;
-            onAnswer(isCorrect, isCorrect && isAssisted, responseMs, hasUsedHint);
+            onAnswer(
+                isCorrect,
+                isCorrect && isAssisted,
+                responseMs,
+                hasUsedHint,
+            );
             if (isCorrect) {
                 setIsCompleted(true);
                 onSuccess(index);
@@ -107,13 +110,16 @@ export default function SelectionQuestionView({
         ],
     );
 
-    const handleOtherKeyDown = useCallback((event: KeyboardEvent) => {
-        if (!/^[1-4]$/.test(event.key)) return;
-        const index = Number(event.key) - 1;
-        if (index >= options.length || wrongOptions.has(index)) return;
-        event.preventDefault();
-        choose(index);
-    }, [choose, options.length, wrongOptions]);
+    const handleOtherKeyDown = useCallback(
+        (event: KeyboardEvent) => {
+            if (!/^[1-4]$/.test(event.key)) return;
+            const index = Number(event.key) - 1;
+            if (index >= options.length || wrongOptions.has(index)) return;
+            event.preventDefault();
+            choose(index);
+        },
+        [choose, options.length, wrongOptions],
+    );
 
     useSelectionShortcuts({
         questionRef,

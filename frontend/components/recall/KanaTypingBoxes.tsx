@@ -120,14 +120,19 @@ export default function KanaTypingBoxes({
                                             }
                                             onClick={() => onSelect?.(index)}
                                             tabIndex={-1}
-                                            aria-disabled={readonly || undefined}
+                                            aria-disabled={
+                                                readonly || undefined
+                                            }
                                             className={`relative h-16 w-8 shrink-0 cursor-text rounded-sm p-1 font-serif text-3xl font-bold transition-colors duration-150 ease-etb ${isActive && slot === composing.length ? "bg-(--color-border)" : ""}`}
                                             aria-label={[
                                                 `${index + 1}文字目のローマ字、${slot + 1}キー目`,
                                                 composing[slot] || "未入力",
-                                                !composing[slot] && layout.hintRoman[slot] &&
+                                                !composing[slot] &&
+                                                    layout.hintRoman[slot] &&
                                                     `ヒント ${layout.hintRoman[slot]}`,
-                                            ].filter(Boolean).join("、")}
+                                            ]
+                                                .filter(Boolean)
+                                                .join("、")}
                                         >
                                             {layout.hintRoman[slot] &&
                                                 !composing[slot] && (
@@ -154,9 +159,18 @@ export default function KanaTypingBoxes({
                                 aria-disabled={readonly || undefined}
                                 aria-label={[
                                     `${index + 1}文字目`,
-                                    char === " " ? "空白" : surfaceText || values[index] || "未入力",
-                                    surfaceText === undefined && char !== " " && index < hintLength && `ヒント ${char}`,
-                                ].filter(Boolean).join("、")}
+                                    char === " "
+                                        ? "空白"
+                                        : surfaceText ||
+                                          values[index] ||
+                                          "未入力",
+                                    surfaceText === undefined &&
+                                        char !== " " &&
+                                        index < hintLength &&
+                                        `ヒント ${char}`,
+                                ]
+                                    .filter(Boolean)
+                                    .join("、")}
                             >
                                 {surfaceText === undefined &&
                                     index < hintLength && (

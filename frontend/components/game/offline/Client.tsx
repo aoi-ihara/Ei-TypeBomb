@@ -3,8 +3,19 @@
 import { getRoomPath } from "@/lib/room/urls";
 import { createSpeechLanguageResolver } from "@/lib/speech-language";
 import { getMasteryGraph } from "@/lib/playground/mastery-graph";
-import { GUEST_MEMORY_USER_ID, loadGuestMemory, mergeGuestMemory, saveGuestMemory } from "@/lib/playground/guest-memory";
-import { LEARNING_DIAGNOSTICS_ENABLED, captureDecision, diagnosticJSON, type CapturedDecision, type AnswerEvent } from "@/lib/playground/diagnostics";
+import {
+    GUEST_MEMORY_USER_ID,
+    loadGuestMemory,
+    mergeGuestMemory,
+    saveGuestMemory,
+} from "@/lib/playground/guest-memory";
+import {
+    LEARNING_DIAGNOSTICS_ENABLED,
+    captureDecision,
+    diagnosticJSON,
+    type CapturedDecision,
+    type AnswerEvent,
+} from "@/lib/playground/diagnostics";
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -52,7 +63,13 @@ import {
     startMemorySync,
 } from "@/lib/playground/memory-client";
 import { Icon } from "@/components/ui/Icon";
-import { getOfflineItemMode, getTypingAnswer, getRecognitionChoiceCount, toLearningAnswerMode, type OfflineAnswerMode } from "@/lib/answer-mode";
+import {
+    getOfflineItemMode,
+    getTypingAnswer,
+    getRecognitionChoiceCount,
+    toLearningAnswerMode,
+    type OfflineAnswerMode,
+} from "@/lib/answer-mode";
 
 type Props = {
     room: Room;
@@ -81,10 +98,21 @@ export default function Client({
 }: Readonly<Props>) {
     const router = useRouter();
     const leavingRef = useRef(false);
-    useEffect(() => () => { leavingRef.current = false; }, []);
+    useEffect(
+        () => () => {
+            leavingRef.current = false;
+        },
+        [],
+    );
     const answerMode = toLearningAnswerMode(requestedAnswerMode);
 
-    const { settings, ready, saving, error: settingsError, setSetting } = useUserSettings();
+    const {
+        settings,
+        ready,
+        saving,
+        error: settingsError,
+        setSetting,
+    } = useUserSettings();
     const backgroundMusic = ready && settings.background_musics;
     const soundEffects = ready && settings.sound_effects;
     const voiceSettingsReady = ready;
@@ -99,30 +127,71 @@ export default function Client({
         [sourceRoom],
     );
     const items = useMemo(() => room.items ?? [], [room.items]);
-    const getSpeechLanguage = useMemo(() => createSpeechLanguageResolver(items), [items]);
-    const itemFormats = useMemo(() => Object.fromEntries(items.map((item) => [
-        item.id, getOfflineItemMode(item, items, requestedAnswerMode, room.disabledFormats),
-    ])), [items, requestedAnswerMode, room.disabledFormats]);
-    const itemModes = useMemo(() => Object.fromEntries(Object.entries(itemFormats).map(
-        ([id, mode]) => [id, toLearningAnswerMode(mode)],
-    )), [itemFormats]);
+    const getSpeechLanguage = useMemo(
+        () => createSpeechLanguageResolver(items),
+        [items],
+    );
+    const itemFormats = useMemo(
+        () =>
+            Object.fromEntries(
+                items.map((item) => [
+                    item.id,
+                    getOfflineItemMode(
+                        item,
+                        items,
+                        requestedAnswerMode,
+                        room.disabledFormats,
+                    ),
+                ]),
+            ),
+        [items, requestedAnswerMode, room.disabledFormats],
+    );
+    const itemModes = useMemo(
+        () =>
+            Object.fromEntries(
+                Object.entries(itemFormats).map(([id, mode]) => [
+                    id,
+                    toLearningAnswerMode(mode),
+                ]),
+            ),
+        [itemFormats],
+    );
     // The input bar measures recall, not recognition from fallback questions.
     // The scheduler still uses the effective format for every item.
-    const masteryItemIds = useMemo(() => items
-        .filter(item => answerMode !== "input" || itemModes[item.id] === "input")
-        .map(item => item.id), [items, answerMode, itemModes]);
-    const choiceCount = useMemo(() => getRecognitionChoiceCount(
-        Object.values(itemFormats).includes("card") ? "card" : requestedAnswerMode,
-        new Set(items.map(item => item.answer).filter((answer) => answer.trim())).size,
-    ), [items, itemFormats, requestedAnswerMode]);
-
+    const masteryItemIds = useMemo(
+        () =>
+            items
+                .filter(
+                    (item) =>
+                        answerMode !== "input" ||
+                        itemModes[item.id] === "input",
+                )
+                .map((item) => item.id),
+        [items, answerMode, itemModes],
+    );
+    const choiceCount = useMemo(
+        () =>
+            getRecognitionChoiceCount(
+                Object.values(itemFormats).includes("card")
+                    ? "card"
+                    : requestedAnswerMode,
+                new Set(
+                    items
+                        .map((item) => item.answer)
+                        .filter((answer) => answer.trim()),
+                ).size,
+            ),
+        [items, itemFormats, requestedAnswerMode],
+    );
 
     const [memoryByItem, setMemoryByItem] = useState<
         Record<string, ItemMemoryState>
     >({});
     const memoryByItemRef = useRef<Record<string, ItemMemoryState>>({});
     const [masteryNow, setMasteryNow] = useState(() => Date.now());
-    const memorySyncRef = useRef<ReturnType<typeof startMemorySync> | null>(null);
+    const memorySyncRef = useRef<ReturnType<typeof startMemorySync> | null>(
+        null,
+    );
     const flushPendingMemory = useCallback(async () => {
         await memorySyncRef.current?.queue.flush();
     }, []);
@@ -148,7 +217,9 @@ export default function Client({
 
     const sessionTurnNumberRef = useRef(0);
     const [itemPresentationKey, setItemPresentationKey] = useState(0);
-    const [slidePresentationKey, setSlidePresentationKey] = useState<number | null>(null);
+    const [slidePresentationKey, setSlidePresentationKey] = useState<
+        number | null
+    >(null);
     const recallProgressRef = useRef<RecallProgress | null>(null);
     const [isSignedIn, setIsSignedIn] = useState(false);
     const userReviewCountRef = useRef(0);
@@ -157,7 +228,12 @@ export default function Client({
     const captureQuit = useCallback(() => {
         if (!initialGameStartedRef.current || quitCaptured.current) return;
         quitCaptured.current = true;
-        captureGame("game_quited", { mode: "offline", format: gameFormat(requestedAnswerMode), room_id: room.id, visibility });
+        captureGame("game_quited", {
+            mode: "offline",
+            format: gameFormat(requestedAnswerMode),
+            room_id: room.id,
+            visibility,
+        });
     }, [requestedAnswerMode, room.id, visibility]);
     useEffect(() => {
         window.addEventListener("pagehide", captureQuit);
@@ -200,7 +276,12 @@ export default function Client({
 
             const fallbackMemory: Record<string, ItemMemoryState> = {};
             if (userId) {
-                memorySyncRef.current = startMemorySync(userId, room.id, "offline", false);
+                memorySyncRef.current = startMemorySync(
+                    userId,
+                    room.id,
+                    "offline",
+                    false,
+                );
                 memorySyncRef.current.queue.restore(fallbackMemory, itemIdSet);
                 schedulerRef.current =
                     loadSchedulerState(
@@ -291,7 +372,12 @@ export default function Client({
                         "今回の進捗は端末に保存されます。データベースの更新後に同期されます。",
                 });
             }
-            memorySyncRef.current = startMemorySync(loaded.userId, room.id, "offline", !legacySchema);
+            memorySyncRef.current = startMemorySync(
+                loaded.userId,
+                room.id,
+                "offline",
+                !legacySchema,
+            );
             memorySyncRef.current.queue.restore(loaded.memoryByItem, itemIdSet);
             memoryByItemRef.current = loaded.memoryByItem;
             schedulerRef.current =
@@ -315,29 +401,34 @@ export default function Client({
         };
     }, [room.id, items, answerMode]);
 
-    const setTrackedItem = useCallback((item: Item | null, slide = false) => {
-        currentItemRef.current = item;
-        setCurrentItem(item);
-        recallProgressRef.current = null;
-        if (!item) return;
+    const setTrackedItem = useCallback(
+        (item: Item | null, slide = false) => {
+            currentItemRef.current = item;
+            setCurrentItem(item);
+            recallProgressRef.current = null;
+            if (!item) return;
 
-        sessionTurnNumberRef.current += 1;
-        setItemPresentationKey(sessionTurnNumberRef.current);
-        setSlidePresentationKey(slide ? sessionTurnNumberRef.current : null);
-        const memory = memoryByItemRef.current[item.id];
-        predictedRetrievabilityAtPromptRef.current =
-            memory && memory.reviewCount > 0 && memory.lastReviewedAt
-                ? getRetrievability(memory)
-                : null;
-        exposureGapAtStartRef.current = getExposureGap(
-            memory,
-            itemModes[item.id] ?? answerMode,
-            Date.now(),
-        );
-        expectedTypingAtStartRef.current =
-            (getTypingAnswer(item)?.length ?? item.answer.length) *
-            userTypingDelayRef.current;
-    }, [answerMode, itemModes]);
+            sessionTurnNumberRef.current += 1;
+            setItemPresentationKey(sessionTurnNumberRef.current);
+            setSlidePresentationKey(
+                slide ? sessionTurnNumberRef.current : null,
+            );
+            const memory = memoryByItemRef.current[item.id];
+            predictedRetrievabilityAtPromptRef.current =
+                memory && memory.reviewCount > 0 && memory.lastReviewedAt
+                    ? getRetrievability(memory)
+                    : null;
+            exposureGapAtStartRef.current = getExposureGap(
+                memory,
+                itemModes[item.id] ?? answerMode,
+                Date.now(),
+            );
+            expectedTypingAtStartRef.current =
+                (getTypingAnswer(item)?.length ?? item.answer.length) *
+                userTypingDelayRef.current;
+        },
+        [answerMode, itemModes],
+    );
 
     const chooseItemForTurn = useCallback(() => {
         const scheduler =
@@ -352,11 +443,20 @@ export default function Client({
             Date.now(),
             answerMode,
             itemModes,
-            LEARNING_DIAGNOSTICS_ENABLED ? trace => {
-                try {
-                    decisionRef.current = captureDecision(trace, memoryByItemRef.current, itemModes, answerDiagnosticRef.current);
-                } catch { decisionRef.current = null; }
-            } : undefined,
+            LEARNING_DIAGNOSTICS_ENABLED
+                ? (trace) => {
+                      try {
+                          decisionRef.current = captureDecision(
+                              trace,
+                              memoryByItemRef.current,
+                              itemModes,
+                              answerDiagnosticRef.current,
+                          );
+                      } catch {
+                          decisionRef.current = null;
+                      }
+                  }
+                : undefined,
         )?.itemId;
         if (!memoryReadFailedRef.current) {
             saveSchedulerState(
@@ -374,13 +474,13 @@ export default function Client({
         if (!item) {
             setNextReviewAt(
                 schedulerRef.current
-                    ? nextMemoryReviewAt(
+                    ? (nextMemoryReviewAt(
                           schedulerRef.current,
                           memoryByItemRef.current,
                           Date.now(),
                           answerMode,
                           itemModes,
-                      ) ?? nextSuspendedReviewAt(schedulerRef.current)
+                      ) ?? nextSuspendedReviewAt(schedulerRef.current))
                     : null,
             );
             setIsStarted(false);
@@ -419,10 +519,27 @@ export default function Client({
 
         initialGameStartedRef.current = true;
         setShowInstructions(false);
-        captureGame("game_started", { mode: "offline", format: gameFormat(requestedAnswerMode), room_id: room.id, visibility }, { player_count: users.length });
+        captureGame(
+            "game_started",
+            {
+                mode: "offline",
+                format: gameFormat(requestedAnswerMode),
+                room_id: room.id,
+                visibility,
+            },
+            { player_count: users.length },
+        );
 
         startGame();
-    }, [items.length, memoryReady, room.id, startGame, users.length, requestedAnswerMode, visibility]);
+    }, [
+        items.length,
+        memoryReady,
+        room.id,
+        startGame,
+        users.length,
+        requestedAnswerMode,
+        visibility,
+    ]);
 
     useEffect(() => {
         if (!autoStart || !memoryReady) return;
@@ -441,10 +558,7 @@ export default function Client({
         }
 
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (
-                initialGameStartedRef.current ||
-                !isGameSpaceKeyDown(event)
-            ) {
+            if (initialGameStartedRef.current || !isGameSpaceKeyDown(event)) {
                 return;
             }
 
@@ -517,8 +631,7 @@ export default function Client({
                 });
             }
             const freshestMemory =
-                authenticatedUserIdRef.current ||
-                memoryReadFailedRef.current
+                authenticatedUserIdRef.current || memoryReadFailedRef.current
                     ? memoryByItemRef.current
                     : mergeGuestMemory(
                           memoryByItemRef.current,
@@ -535,23 +648,41 @@ export default function Client({
                 itemId: item.id,
             });
 
-            if (LEARNING_DIAGNOSTICS_ENABLED) answerDiagnosticRef.current = {
-                at: Date.now(), itemId: item.id, mode: "input", evaluation,
-                evidence: { success: evidence.success, firstAttemptCorrect: evidence.firstAttemptCorrect,
-                    hintCount: evidence.hintCount, answerWasFullyRevealed: evidence.answerWasFullyRevealed,
-                    incorrectInputCount: evidence.incorrectInputCount, elapsedMs: evidence.elapsedMs,
-                    exposureGapMs: evidence.elapsedSincePresentationMs, initialCueRatio: evidence.initialCueRatio,
-                    finalCueRatio: evidence.finalCueRatio, recallLatencyMs: evidence.recallLatencyMs,
-                    expectedTypingMs: evidence.expectedTypingMs },
-                before: freshestMemory[item.id], after: nextMemory,
-                schedulerAfter: scheduler ? structuredClone(scheduler) : null,
-            };
+            if (LEARNING_DIAGNOSTICS_ENABLED)
+                answerDiagnosticRef.current = {
+                    at: Date.now(),
+                    itemId: item.id,
+                    mode: "input",
+                    evaluation,
+                    evidence: {
+                        success: evidence.success,
+                        firstAttemptCorrect: evidence.firstAttemptCorrect,
+                        hintCount: evidence.hintCount,
+                        answerWasFullyRevealed: evidence.answerWasFullyRevealed,
+                        incorrectInputCount: evidence.incorrectInputCount,
+                        elapsedMs: evidence.elapsedMs,
+                        exposureGapMs: evidence.elapsedSincePresentationMs,
+                        initialCueRatio: evidence.initialCueRatio,
+                        finalCueRatio: evidence.finalCueRatio,
+                        recallLatencyMs: evidence.recallLatencyMs,
+                        expectedTypingMs: evidence.expectedTypingMs,
+                    },
+                    before: freshestMemory[item.id],
+                    after: nextMemory,
+                    schedulerAfter: scheduler
+                        ? structuredClone(scheduler)
+                        : null,
+                };
             let nextMemoryByItem = {
                 ...freshestMemory,
                 [item.id]: nextMemory,
             };
 
-            if (authenticatedUserIdRef.current && memorySyncRef.current && !memoryReadFailedRef.current) {
+            if (
+                authenticatedUserIdRef.current &&
+                memorySyncRef.current &&
+                !memoryReadFailedRef.current
+            ) {
                 memorySyncRef.current.queue.enqueue(nextMemory);
             } else if (
                 !authenticatedUserIdRef.current &&
@@ -567,7 +698,9 @@ export default function Client({
             userReviewCountRef.current += 1;
 
             posthog.capture("item_answered", {
-                mode: "offline", format: "typing", visibility,
+                mode: "offline",
+                format: "typing",
+                visibility,
                 room_id: room.id,
                 item_id: item.id,
                 success: observation.success,
@@ -632,8 +765,7 @@ export default function Client({
                     ? SESSION_MEMORY_USER_ID
                     : GUEST_MEMORY_USER_ID);
             const freshestMemory =
-                authenticatedUserIdRef.current ||
-                memoryReadFailedRef.current
+                authenticatedUserIdRef.current || memoryReadFailedRef.current
                     ? memoryByItemRef.current
                     : mergeGuestMemory(
                           memoryByItemRef.current,
@@ -654,19 +786,35 @@ export default function Client({
                 choiceCount,
                 exposureGapMs,
             });
-            if (LEARNING_DIAGNOSTICS_ENABLED && mode === "selection") answerDiagnosticRef.current = {
-                at: Date.now(), itemId: item.id, mode,
-                evidence: { success, firstAttemptCorrect: success, hintCount: usedHint ? 1 : 0,
-                    elapsedMs: responseMs ?? undefined, exposureGapMs, choiceCount },
-                evaluation: evaluateRecognition(!success, exposureGapMs),
-                before: freshestMemory[item.id], after: updated,
-                schedulerAfter: schedulerRef.current ? structuredClone(schedulerRef.current) : null,
-            };
+            if (LEARNING_DIAGNOSTICS_ENABLED && mode === "selection")
+                answerDiagnosticRef.current = {
+                    at: Date.now(),
+                    itemId: item.id,
+                    mode,
+                    evidence: {
+                        success,
+                        firstAttemptCorrect: success,
+                        hintCount: usedHint ? 1 : 0,
+                        elapsedMs: responseMs ?? undefined,
+                        exposureGapMs,
+                        choiceCount,
+                    },
+                    evaluation: evaluateRecognition(!success, exposureGapMs),
+                    before: freshestMemory[item.id],
+                    after: updated,
+                    schedulerAfter: schedulerRef.current
+                        ? structuredClone(schedulerRef.current)
+                        : null,
+                };
             let nextMemoryByItem = {
                 ...freshestMemory,
                 [item.id]: updated,
             };
-            if (authenticatedUserIdRef.current && memorySyncRef.current && !memoryReadFailedRef.current) {
+            if (
+                authenticatedUserIdRef.current &&
+                memorySyncRef.current &&
+                !memoryReadFailedRef.current
+            ) {
                 memorySyncRef.current.queue.enqueue(updated);
             } else if (
                 !authenticatedUserIdRef.current &&
@@ -737,9 +885,14 @@ export default function Client({
             const scheduler = schedulerRef.current;
             if (scheduler) {
                 if (choiceCount < 2) scheduler.current = null;
-                else recordRecognitionAnswer(
-                    scheduler, item.id, hadMistake, Date.now(), exposureGapAtStartRef.current,
-                );
+                else
+                    recordRecognitionAnswer(
+                        scheduler,
+                        item.id,
+                        hadMistake,
+                        Date.now(),
+                        exposureGapAtStartRef.current,
+                    );
                 if (!memoryReadFailedRef.current) {
                     saveSchedulerState(
                         "playground",
@@ -761,12 +914,24 @@ export default function Client({
                 exposureGapAtStartRef.current,
             );
             posthog.capture("item_answered", {
-                mode: "offline", format: gameFormat(requestedAnswerMode), visibility,
-                room_id: room.id, item_id: item.id,
-                correct: !hadMistake, hint_used: usedHint, duration_ms: responseMs,
+                mode: "offline",
+                format: gameFormat(requestedAnswerMode),
+                visibility,
+                room_id: room.id,
+                item_id: item.id,
+                correct: !hadMistake,
+                hint_used: usedHint,
+                duration_ms: responseMs,
             });
         },
-        [isPaused, room.id, updateAnswerModeMemory, choiceCount, requestedAnswerMode, visibility],
+        [
+            isPaused,
+            room.id,
+            updateAnswerModeMemory,
+            choiceCount,
+            requestedAnswerMode,
+            visibility,
+        ],
     );
 
     const handleSuccess = useCallback(() => {
@@ -795,7 +960,11 @@ export default function Client({
             const utterance = new SpeechSynthesisUtterance(
                 presentedItem.answer,
             );
-            utterance.lang = getSpeechLanguage(presentedItem.answer, "answer", window.navigator?.language);
+            utterance.lang = getSpeechLanguage(
+                presentedItem.answer,
+                "answer",
+                window.navigator?.language,
+            );
             answerSpeechRef.current = utterance;
             const finishAnswerSpeech = () => {
                 if (answerSpeechRef.current !== utterance) return;
@@ -811,14 +980,12 @@ export default function Client({
         previousInputAtRef.current = null;
         previousInputLengthRef.current = 0;
         setTrackedItem(resolveTurnWithItem(), true);
-
     }, [
         isPaused,
         soundEffects,
         readAnswer,
         getSpeechLanguage,
         resolveTurnWithItem,
-        room.id,
         setTrackedItem,
     ]);
 
@@ -852,7 +1019,11 @@ export default function Client({
         synthesis.cancel();
 
         const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = getSpeechLanguage(text, "prompt", window.navigator?.language);
+        utterance.lang = getSpeechLanguage(
+            text,
+            "prompt",
+            window.navigator?.language,
+        );
         synthesis.speak(utterance);
 
         // Do not cancel the answer utterance when the item changes.
@@ -989,7 +1160,8 @@ export default function Client({
                                 すべての単語が復習待ちです
                             </p>
                             <p>
-                                新しい単語の導入を止め、復習期限を待っています。 次の復習は
+                                新しい単語の導入を止め、復習期限を待っています。
+                                次の復習は
                                 {new Date(nextReviewAt).toLocaleString(
                                     "ja-JP",
                                     {
@@ -1053,7 +1225,9 @@ export default function Client({
                                             </span>
                                             <span data-cursor="text">
                                                 オフラインプレイの場合は、
-                                                <strong>スペースキーを2回押す</strong>
+                                                <strong>
+                                                    スペースキーを2回押す
+                                                </strong>
                                                 と解答を見ることができます。
                                             </span>
                                         </div>
@@ -1094,7 +1268,11 @@ export default function Client({
                 result={null}
                 soloMode
                 isPaused={isPaused}
-                answerMode={currentItem ? itemFormats[currentItem.id] : requestedAnswerMode}
+                answerMode={
+                    currentItem
+                        ? itemFormats[currentItem.id]
+                        : requestedAnswerMode
+                }
                 masteryProgress={
                     <OfflineMasteryProgress
                         key={answerMode}
@@ -1150,37 +1328,68 @@ export default function Client({
                         getDiagnostic={() => {
                             let latestDiagnostic: unknown = null;
                             try {
-                                const latest = diagnosticJSON(decisionRef.current, masteryGraph, items.map(({ id }) => id));
-                                if (latest) latestDiagnostic = JSON.parse(latest);
+                                const latest = diagnosticJSON(
+                                    decisionRef.current,
+                                    masteryGraph,
+                                    items.map(({ id }) => id),
+                                );
+                                if (latest)
+                                    latestDiagnostic = JSON.parse(latest);
                             } catch {
                                 // An oversized replay must not prevent copying the export.
                             }
 
-                            return JSON.stringify({
-                                schemaVersion: 2,
-                                roomId: room.id,
-                                items: items.map(({ id, prompt, answer }) => ({ id, prompt, answer })),
-                                memoryModelVersion: MEMORY_MODEL_VERSION,
-                                persistenceFailed: false,
-                                study: [],
-                                latestDiagnostic,
-                            }, null, 2);
+                            return JSON.stringify(
+                                {
+                                    schemaVersion: 2,
+                                    roomId: room.id,
+                                    items: items.map(
+                                        ({ id, prompt, answer }) => ({
+                                            id,
+                                            prompt,
+                                            answer,
+                                        }),
+                                    ),
+                                    memoryModelVersion: MEMORY_MODEL_VERSION,
+                                    persistenceFailed: false,
+                                    study: [],
+                                    latestDiagnostic,
+                                },
+                                null,
+                                2,
+                            );
                         }}
                     />
                 )}
                 <GameSettings
-                    getLearningDiagnostic={LEARNING_DIAGNOSTICS_ENABLED ? () =>
-                        diagnosticJSON(decisionRef.current, masteryGraph, items.map(item => item.id)) : undefined}
+                    getLearningDiagnostic={
+                        LEARNING_DIAGNOSTICS_ENABLED
+                            ? () =>
+                                  diagnosticJSON(
+                                      decisionRef.current,
+                                      masteryGraph,
+                                      items.map((item) => item.id),
+                                  )
+                            : undefined
+                    }
                     backgroundMusic={backgroundMusic}
                     soundEffects={soundEffects}
                     readQuestion={readQuestion}
                     readAnswer={readAnswer}
-                    onReadQuestionChange={(next) => void setSetting("read_question_aloud", next)}
-                    onReadAnswerChange={(next) => void setSetting("read_answer_aloud", next)}
-                    onBackgroundMusicChange={(next) => void setSetting("background_musics", next)}
+                    onReadQuestionChange={(next) =>
+                        void setSetting("read_question_aloud", next)
+                    }
+                    onReadAnswerChange={(next) =>
+                        void setSetting("read_answer_aloud", next)
+                    }
+                    onBackgroundMusicChange={(next) =>
+                        void setSetting("background_musics", next)
+                    }
                     userSettingsDisabled={!ready || saving}
                     userSettingsError={settingsError}
-                    onSoundEffectsChange={(next) => void setSetting("sound_effects", next)}
+                    onSoundEffectsChange={(next) =>
+                        void setSetting("sound_effects", next)
+                    }
                 />
             </header>
         </>

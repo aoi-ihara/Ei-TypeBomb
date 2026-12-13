@@ -13,20 +13,39 @@ export default function RoomWordList({ words }: { words: RoomWord[] }) {
     return (
         <section className="order-3 flex w-full flex-col gap-4 rounded-lg bg-(--color-background-secondary) px-4 py-4">
             {words.length ? (
-                words.slice(0, visibleCount).map(([id, prompt, answer], index) => (
-                    <div
-                        key={id}
-                        className={`grid font-serif grid-cols-2 ${index > 0 ? "border-t border-(--color-border) pt-4" : ""}`}
-                    >
-                        <span className="w-full line-clamp-1" data-cursor="text">{prompt}</span>
-                        <span className="w-full line-clamp-1" data-cursor="text">{answer}</span>
-                    </div>
-                ))
+                words
+                    .slice(0, visibleCount)
+                    .map(([id, prompt, answer], index) => (
+                        <div
+                            key={id}
+                            className={`grid font-serif grid-cols-2 ${index > 0 ? "border-t border-(--color-border) pt-4" : ""}`}
+                        >
+                            <span
+                                className="w-full line-clamp-1"
+                                data-cursor="text"
+                            >
+                                {prompt}
+                            </span>
+                            <span
+                                className="w-full line-clamp-1"
+                                data-cursor="text"
+                            >
+                                {answer}
+                            </span>
+                        </div>
+                    ))
             ) : (
-                <p className="opacity-50 italic" data-cursor="text">単語なし</p>
+                <p className="opacity-50 italic" data-cursor="text">
+                    単語なし
+                </p>
             )}
             {visibleCount < words.length && (
-                <Button iconName="chevronDown" onClick={() => setVisibleCount(count => count + PAGE_SIZE)}>
+                <Button
+                    iconName="chevronDown"
+                    onClick={() =>
+                        setVisibleCount((count) => count + PAGE_SIZE)
+                    }
+                >
                     単語をさらに表示
                 </Button>
             )}

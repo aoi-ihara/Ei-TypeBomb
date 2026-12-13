@@ -10,7 +10,9 @@ export default async function Page({
 }) {
     const params = await searchParams;
     const updateRequested = params.update === "true";
-    const update = updateRequested && await hasPasswordRecovery((await createClient()).auth);
+    const update =
+        updateRequested &&
+        (await hasPasswordRecovery((await createClient()).auth));
     return (
         <Shell title="パスワードをリセット">
             {(params.error || (updateRequested && !update)) && (

@@ -9,7 +9,8 @@ import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 
 export default function RoomShareActions({
     roomPath,
-    roomId, visibility,
+    roomId,
+    visibility,
 }: {
     roomPath: string;
     roomId: string;
@@ -48,7 +49,8 @@ export default function RoomShareActions({
                     onClick={() => {
                         if (!showQrCode)
                             posthog.capture("room_qr_opened", {
-                                room_id: roomId, visibility,
+                                room_id: roomId,
+                                visibility,
                             });
                         setShowQrCode(true);
                     }}

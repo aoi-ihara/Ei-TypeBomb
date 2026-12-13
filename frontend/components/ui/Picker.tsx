@@ -42,7 +42,12 @@ export default function Picker({
         if (!element) return;
 
         const syncLayout = () =>
-            syncMorphMenuPosition(element, menuRef.current, dockRef.current, open);
+            syncMorphMenuPosition(
+                element,
+                menuRef.current,
+                dockRef.current,
+                open,
+            );
         return observeMorphMenuLayout(element, menuRef.current, syncLayout);
     }, [open]);
 

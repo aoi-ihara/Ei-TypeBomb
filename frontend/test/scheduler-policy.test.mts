@@ -175,7 +175,10 @@ test("early recalled typing never resets the spaced memory anchor", () => {
             elapsedSincePresentationMs: hour,
             schedulerReason: "early_practice",
         },
-        userId: "u", roomId: "r", itemId: "typed", now: new Date(time),
+        userId: "u",
+        roomId: "r",
+        itemId: "typed",
+        now: new Date(time),
     });
     assert(updated.stability > previous.stability);
     assert(updated.stability - previous.stability < 0.02);
@@ -201,7 +204,10 @@ test("even normal correct recalls cannot strengthen an unduly recent anchor", ()
             elapsedSincePresentationMs: hour,
             schedulerReason: "long_term_due",
         },
-        userId: "u", roomId: "r", itemId: "typed", now: new Date(time),
+        userId: "u",
+        roomId: "r",
+        itemId: "typed",
+        now: new Date(time),
     });
     assert(updated.stability > previous.stability);
     assert(updated.stability - previous.stability < 0.02);
@@ -276,7 +282,10 @@ test("an actually due typing recall can strengthen memory when spaced", () => {
             elapsedSincePresentationMs: 4 * hour,
             schedulerReason: "long_term_due",
         },
-        userId: "u", roomId: "r", itemId: "due", now: new Date(time),
+        userId: "u",
+        roomId: "r",
+        itemId: "due",
+        now: new Date(time),
     });
     assert(updated.stability > previous.stability);
     assert.equal(updated.lastReviewedAt, new Date(time).toISOString());
@@ -302,7 +311,10 @@ test("an overdue card cannot gain stability after very recent extra practice", (
             elapsedSincePresentationMs: 5 * 60_000,
             schedulerReason: "long_term_due",
         },
-        userId: "u", roomId: "r", itemId: "overdue", now: new Date(time),
+        userId: "u",
+        roomId: "r",
+        itemId: "overdue",
+        now: new Date(time),
     });
     assert(updated.stability > previous.stability);
     assert(updated.stability - previous.stability < 0.002);
@@ -336,18 +348,23 @@ test("overdue recognition does not gain stability from a recent exposure", () =>
     );
     assert(
         updated.answerModeStats!.recognition.stability! >
-        first.answerModeStats!.recognition.stability!,
+            first.answerModeStats!.recognition.stability!,
     );
     assert(
         updated.answerModeStats!.recognition.stability! -
-        first.answerModeStats!.recognition.stability! < 0.002,
+            first.answerModeStats!.recognition.stability! <
+            0.002,
     );
 });
 
 test("switching modes immediately never creates a new recall memory anchor", () => {
     const recognized = recordAnswerModeResult({
-        memory: undefined, userId: "u", roomId: "r", itemId: "switch",
-        mode: "selection", success: true,
+        memory: undefined,
+        userId: "u",
+        roomId: "r",
+        itemId: "switch",
+        mode: "selection",
+        success: true,
         now: new Date(time - 5_000),
     });
     const typed = applyRecallObservation({
@@ -365,7 +382,10 @@ test("switching modes immediately never creates a new recall memory anchor", () 
             elapsedSincePresentationMs: 5_000,
             schedulerReason: "cycle",
         },
-        userId: "u", roomId: "r", itemId: "switch", now: new Date(time),
+        userId: "u",
+        roomId: "r",
+        itemId: "switch",
+        now: new Date(time),
     });
     assert.equal(typed.lastReviewedAt, null);
     assert.equal(typed.stability, recognized.stability);
@@ -373,16 +393,30 @@ test("switching modes immediately never creates a new recall memory anchor", () 
     const initial = applyRecallObservation({
         memory: undefined,
         observation: {
-            success: true, answerLength: 3, firstAttemptCorrect: true,
-            attemptCount: 1, hintCount: 0, revealedHintChars: 0,
-            maxCorrectPrefixLength: 3, recallLatencyMs: 700,
-            elapsedMs: 1300, schedulerReason: "cycle",
+            success: true,
+            answerLength: 3,
+            firstAttemptCorrect: true,
+            attemptCount: 1,
+            hintCount: 0,
+            revealedHintChars: 0,
+            maxCorrectPrefixLength: 3,
+            recallLatencyMs: 700,
+            elapsedMs: 1300,
+            schedulerReason: "cycle",
         },
-        userId: "u", roomId: "r", itemId: "typed", now: new Date(time - 5_000),
+        userId: "u",
+        roomId: "r",
+        itemId: "typed",
+        now: new Date(time - 5_000),
     });
     const chosen = recordAnswerModeResult({
-        memory: initial, userId: "u", roomId: "r", itemId: "typed",
-        mode: "selection", success: true, now: new Date(time),
+        memory: initial,
+        userId: "u",
+        roomId: "r",
+        itemId: "typed",
+        mode: "selection",
+        success: true,
+        now: new Date(time),
         exposureGapMs: 5_000,
     });
     assert.equal(chosen.answerModeStats?.recognition.lastReviewedAt, null);
@@ -419,7 +453,10 @@ test("a recalled word stays eligible when switching to recognition", () => {
     state.userAnswered.switched = 2;
     state.cycleQueue = [];
     const selected = choose(
-        state, { switched: reviewed("switched", 3, 1) }, time, "selection",
+        state,
+        { switched: reviewed("switched", 3, 1) },
+        time,
+        "selection",
     );
     assert.equal(selected?.itemId, "switched");
     assert.equal(selected?.reason, "cycle");
@@ -579,7 +616,8 @@ test("legacy recognition stability is interpreted consistently on the first new 
             { legacy: updated },
             time,
             "selection",
-        )! > dueBefore! + 60_000,
+        )! >
+            dueBefore! + 60_000,
     );
 });
 
@@ -607,16 +645,32 @@ test("recovered selection mistakes earn stability at the first genuine spaced re
     state.userAnswered.relearn = 3;
     const starting = new Date(time - 90_000);
     const failed = recordAnswerModeResult({
-        memory: undefined, userId: "u", roomId: "r", itemId: "relearn",
-        mode: "selection", success: false, usedHint: true, now: starting,
+        memory: undefined,
+        userId: "u",
+        roomId: "r",
+        itemId: "relearn",
+        mode: "selection",
+        success: false,
+        usedHint: true,
+        now: starting,
     });
     const first = recordAnswerModeResult({
-        memory: failed, userId: "u", roomId: "r", itemId: "relearn",
-        mode: "selection", success: true, now: new Date(time - 60_000),
+        memory: failed,
+        userId: "u",
+        roomId: "r",
+        itemId: "relearn",
+        mode: "selection",
+        success: true,
+        now: new Date(time - 60_000),
     });
     const second = recordAnswerModeResult({
-        memory: first, userId: "u", roomId: "r", itemId: "relearn",
-        mode: "selection", success: true, now: new Date(time - 30_000),
+        memory: first,
+        userId: "u",
+        roomId: "r",
+        itemId: "relearn",
+        mode: "selection",
+        success: true,
+        now: new Date(time - 30_000),
     });
     assert.equal(second.answerModeStats?.recognition.correctStreak, 2);
     assert.equal(second.answerModeStats?.recognition.lastReviewedAt, null);
@@ -626,21 +680,44 @@ test("recovered selection mistakes earn stability at the first genuine spaced re
     assert.equal(selected?.itemId, "relearn");
     assert.equal(selected?.reason, "long_term_due");
     const reviewedMemory = recordAnswerModeResult({
-        memory: second, userId: "u", roomId: "r", itemId: "relearn",
-        mode: "selection", success: true, now: new Date(reviewAt),
+        memory: second,
+        userId: "u",
+        roomId: "r",
+        itemId: "relearn",
+        mode: "selection",
+        success: true,
+        now: new Date(reviewAt),
     });
-    assert.equal(reviewedMemory.answerModeStats?.recognition.lastReviewedAt, new Date(reviewAt).toISOString());
+    assert.equal(
+        reviewedMemory.answerModeStats?.recognition.lastReviewedAt,
+        new Date(reviewAt).toISOString(),
+    );
     assert.ok(reviewedMemory.answerModeStats!.recognition.stability! > 0.12);
 });
 
 test("recall evidence is continuous and answer-length independent", () => {
-    const base = { success: true, firstAttemptCorrect: true, attemptCount: 1,
-        hintCount: 0, revealedHintChars: 0, maxCorrectPrefixLength: 4,
-        recallLatencyMs: 700, elapsedMs: 4000 };
+    const base = {
+        success: true,
+        firstAttemptCorrect: true,
+        attemptCount: 1,
+        hintCount: 0,
+        revealedHintChars: 0,
+        maxCorrectPrefixLength: 4,
+        recallLatencyMs: 700,
+        elapsedMs: 4000,
+    };
     const fast = getRecallQuality({ ...base, answerLength: 4 });
     const long = getRecallQuality({ ...base, answerLength: 14 });
-    const slower = getRecallQuality({ ...base, answerLength: 4, recallLatencyMs: 2700 });
-    const hinted = getRecallQuality({ ...base, answerLength: 14, finalCueRatio: 0.2 });
+    const slower = getRecallQuality({
+        ...base,
+        answerLength: 4,
+        recallLatencyMs: 2700,
+    });
+    const hinted = getRecallQuality({
+        ...base,
+        answerLength: 14,
+        finalCueRatio: 0.2,
+    });
     assert.equal(fast, long);
     assert(fast > slower && slower > 0);
     assert(fast > hinted && hinted > 0);
@@ -650,8 +727,13 @@ test("a saturated retry queue reserves a periodic new-word slot", () => {
     const state = createScheduler(["a", "b", "c", "d", "new"], () => 0.5);
     state.turn = 3;
     for (const id of ["a", "b", "c", "d"])
-        state.retries[id] = { itemId: id, earliestTurn: 4, latestTurn: 8,
-            reason: "failed_recall", successCount: 0 };
+        state.retries[id] = {
+            itemId: id,
+            earliestTurn: 4,
+            latestTurn: 8,
+            reason: "failed_recall",
+            successCount: 0,
+        };
     assert.equal(choose(state)?.itemId, "new");
     assert.equal(Object.keys(state.retries).length, 4);
 });
@@ -660,7 +742,9 @@ test("due suspension is not displaced by an introduction slot", () => {
     const state = createScheduler(["held", "new"], () => 0.5);
     state.turn = 3;
     state.struggles.held = {
-        consecutiveFailures: 0, firstFailureAt: null, suspensionLevel: 1,
+        consecutiveFailures: 0,
+        firstFailureAt: null,
+        suspensionLevel: 1,
         suspendedUntil: time,
     };
     const selected = choose(state, {}, time);
@@ -672,8 +756,13 @@ test("due suspension is not displaced by an introduction slot", () => {
 test("an expiring retry beats an introduction slot", () => {
     const state = createScheduler(["retry", "new"], () => 0.5);
     state.turn = 3;
-    state.retries.retry = { itemId: "retry", earliestTurn: 4,
-        latestTurn: 4, reason: "failed_recall", successCount: 0 };
+    state.retries.retry = {
+        itemId: "retry",
+        earliestTurn: 4,
+        latestTurn: 4,
+        reason: "failed_recall",
+        successCount: 0,
+    };
     assert.equal(choose(state)?.itemId, "retry");
 });
 

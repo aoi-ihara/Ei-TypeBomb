@@ -102,7 +102,11 @@ function TypingAttempt({
     // Adaptive practice must offer a genuinely unaided attempt.
     const baseHintCount = hasDuplicatePrompt && !learningMode ? 1 : 0;
     const initialCueLength = typingAnswer
-        ? getInitialCueLength(typingAnswer.length, initialCueRatio, baseHintCount)
+        ? getInitialCueLength(
+              typingAnswer.length,
+              initialCueRatio,
+              baseHintCount,
+          )
         : baseHintCount;
     const [timedHintCount, setTimedHintCount] = useState(0);
     const timedHintIndexRef = useRef(0);
@@ -203,7 +207,13 @@ function TypingAttempt({
         revealedHintLengthRef.current = initialCueLength;
         lastCorrectProgressAtRef.current = getActiveElapsedMs();
         lastHintAtRef.current = 0;
-    }, [typingAnswer, initialCueLength, isReadonly, questionKey, getActiveElapsedMs]);
+    }, [
+        typingAnswer,
+        initialCueLength,
+        isReadonly,
+        questionKey,
+        getActiveElapsedMs,
+    ]);
 
     useEffect(() => {
         if (isReadonly || !typingAnswer || isPaused) return;
@@ -405,8 +415,17 @@ function TypingAttempt({
             ? Math.max(0, Math.min(typingAnswer?.length ?? 0, remoteHintLength))
             : localHintLength;
 
-    const requestHint = (cells = input, cursor = currentSelection, pending = kanaComposing) => {
-        if (!manualHints || !typingAnswer || answerRevealed || completedRef.current)
+    const requestHint = (
+        cells = input,
+        cursor = currentSelection,
+        pending = kanaComposing,
+    ) => {
+        if (
+            !manualHints ||
+            !typingAnswer ||
+            answerRevealed ||
+            completedRef.current
+        )
             return;
         hintEventsRef.current.push({
             kind: "answer",
@@ -414,7 +433,8 @@ function TypingAttempt({
             atMs: getActiveElapsedMs(),
             position: null,
             correctBefore: cells.filter(
-                (char, i) => char === typingAnswer[i] && typingAnswer[i] !== " ",
+                (char, i) =>
+                    char === typingAnswer[i] && typingAnswer[i] !== " ",
             ).length,
         });
         lastKeyWasSpaceRef.current = false;
@@ -476,7 +496,12 @@ function TypingAttempt({
 
     if (!typingAnswer) return null;
 
-    const moveToNext = (next: string[], cursor: number, advance: number, pendingRoman: string) => {
+    const moveToNext = (
+        next: string[],
+        cursor: number,
+        advance: number,
+        pendingRoman: string,
+    ) => {
         if (completedRef.current) return;
         if (!manualHints)
             recordAutomaticHintInput(
@@ -488,10 +513,7 @@ function TypingAttempt({
             );
         // Kana combinations such as ちゃ may confirm two cells at once.
         for (let offset = 0; offset < advance; offset++) {
-            if (
-                next[cursor + offset] !==
-                typingAnswer[cursor + offset]
-            )
+            if (next[cursor + offset] !== typingAnswer[cursor + offset])
                 incorrectInputCountRef.current += 1;
         }
         const nextIndex = cursor + advance;
@@ -616,9 +638,12 @@ function TypingAttempt({
                 } else {
                     // Reaching the last cell out of order does not constitute
                     // a complete attempt when other answer cells are blank.
-                    const complete = typingAnswer.split("").every(
-                        (character, index) => character === " " || Boolean(next[index]),
-                    );
+                    const complete = typingAnswer
+                        .split("")
+                        .every(
+                            (character, index) =>
+                                character === " " || Boolean(next[index]),
+                        );
                     if (complete) resetInput(next, pendingRoman);
                     else resetInput([], "");
                 }
@@ -636,25 +661,44 @@ function TypingAttempt({
         let pending = kanaComposing;
         for (const character of text) {
             const key = normalizeKanaKey(character, typingAnswer[cursor]);
-            if (shouldIgnoreNonSpaceAtSpace(typingAnswer, cursor, key)) continue;
+            if (shouldIgnoreNonSpaceAtSpace(typingAnswer, cursor, key))
+                continue;
             if (manualHints) {
                 if (key === " " && lastKeyWasSpaceRef.current) {
                     requestHint(cells, cursor, pending);
                     return;
                 }
                 lastKeyWasSpaceRef.current = key === " ";
-                if (key === " " && isKanaAnswer && typingAnswer[cursor] !== " ") continue;
+                if (key === " " && isKanaAnswer && typingAnswer[cursor] !== " ")
+                    continue;
             }
 
             const hint = manualHints
-                ? (answerRevealed ? typingAnswer.length : 0)
+                ? answerRevealed
+                    ? typingAnswer.length
+                    : 0
                 : Math.max(hintLength, revealedHintLengthRef.current);
-            if (shouldIgnoreIncorrectHintKey(typingAnswer, cursor, pending, key, hint)) continue;
+            if (
+                shouldIgnoreIncorrectHintKey(
+                    typingAnswer,
+                    cursor,
+                    pending,
+                    key,
+                    hint,
+                )
+            )
+                continue;
             firstKeyAtRef.current ??= getActiveElapsedMs();
 
             let advance = 1;
             if (isKanaAnswer) {
-                const edit = editKanaCell(typingAnswer, cells, cursor, pending, key);
+                const edit = editKanaCell(
+                    typingAnswer,
+                    cells,
+                    cursor,
+                    pending,
+                    key,
+                );
                 if (!edit.accepted) {
                     resetInput(cells, pending);
                     return;
@@ -697,27 +741,47 @@ function TypingAttempt({
 
     const activeValue = input[currentSelection];
     const previousValue = input[currentSelection - 1];
-    const activeHint = isKanaAnswer && kanaComposing
-        ? Array.from(
-              kanaCompositionLayout(typingAnswer, currentSelection, kanaComposing, hintLength)
-                  .hintRoman.slice(kanaComposing.length),
-          ).join(" ")
-        : currentSelection < hintLength
-          ? typingAnswer[currentSelection]
-          : "";
-    const typingStatus = inputFocused && !isReadonly && !isPaused
-        ? [
-              !activeValue && !kanaComposing && previousValue?.trim() &&
-                  `${currentSelection}文字目、${previousValue}`,
-              `${currentSelection + 1}文字目`,
-              kanaComposing ? `ローマ字 ${Array.from(kanaComposing).join(" ")}`
-                  : activeValue?.trim() || (typingAnswer[currentSelection] === " " ? "空白" : "未入力"),
-              activeHint?.trim() && `ヒント ${activeHint}`,
-          ].filter(Boolean).join("、")
-        : "";
+    const activeHint =
+        isKanaAnswer && kanaComposing
+            ? Array.from(
+                  kanaCompositionLayout(
+                      typingAnswer,
+                      currentSelection,
+                      kanaComposing,
+                      hintLength,
+                  ).hintRoman.slice(kanaComposing.length),
+              ).join(" ")
+            : currentSelection < hintLength
+              ? typingAnswer[currentSelection]
+              : "";
+    const typingStatus =
+        inputFocused && !isReadonly && !isPaused
+            ? [
+                  !activeValue &&
+                      !kanaComposing &&
+                      previousValue?.trim() &&
+                      `${currentSelection}文字目、${previousValue}`,
+                  `${currentSelection + 1}文字目`,
+                  kanaComposing
+                      ? `ローマ字 ${Array.from(kanaComposing).join(" ")}`
+                      : activeValue?.trim() ||
+                        (typingAnswer[currentSelection] === " "
+                            ? "空白"
+                            : "未入力"),
+                  activeHint?.trim() && `ヒント ${activeHint}`,
+              ]
+                  .filter(Boolean)
+                  .join("、")
+            : "";
 
     const selectKanaIndex = (index: number) => {
-        if (completedRef.current || isReadonly || index < 0 || index >= typingAnswer.length) return;
+        if (
+            completedRef.current ||
+            isReadonly ||
+            index < 0 ||
+            index >= typingAnswer.length
+        )
+            return;
         if (index !== currentSelection) {
             setCurrentSelection(index);
             // The roman prefix belongs to its original cell. Changing the
@@ -744,7 +808,9 @@ function TypingAttempt({
                 </div>
             </div>
             {masteryProgress}
-            <div role="status" className="sr-only">{typingStatus}</div>
+            <div role="status" className="sr-only">
+                {typingStatus}
+            </div>
             <div className="w-full flex justify-center">
                 <div
                     data-question-slide-width
@@ -753,7 +819,8 @@ function TypingAttempt({
                         if (!isReadonly) inputRef.current?.focus();
                     }}
                     onKeyDown={(e) => {
-                        if (imeActive.current || e.nativeEvent.isComposing) return;
+                        if (imeActive.current || e.nativeEvent.isComposing)
+                            return;
                         if (completedRef.current) return;
                         if (isKanaAnswer) {
                             if (
@@ -869,7 +936,9 @@ function TypingAttempt({
                                         `${index + 1}文字目`,
                                         displayChars?.[index] || "未入力",
                                         index < hintLength && `ヒント ${char}`,
-                                    ].filter(Boolean).join("、")}
+                                    ]
+                                        .filter(Boolean)
+                                        .join("、")}
                                     className={`relative cursor-text z-20 font-bold font-serif w-8 h-16 rounded-sm text-3xl transition-all p-1 duration-150 ease-etb ${isSelected ? "bg-(--color-border)" : ""} ${currentInput == null ? "active:scale-95" : ""}`}
                                     data-cursor="button"
                                     data-cursor-shape={
@@ -901,13 +970,19 @@ function TypingAttempt({
                     {!isReadonly && (
                         <input
                             ref={inputRef}
-                            onCompositionStart={() => { imeActive.current = true; }}
+                            onCompositionStart={() => {
+                                imeActive.current = true;
+                            }}
                             onCompositionEnd={(event) => {
                                 imeActive.current = false;
                                 consumeInput(event.currentTarget);
                             }}
                             onChange={(event) => {
-                                if (!imeActive.current && !(event.nativeEvent as InputEvent).isComposing)
+                                if (
+                                    !imeActive.current &&
+                                    !(event.nativeEvent as InputEvent)
+                                        .isComposing
+                                )
                                     consumeInput(event.currentTarget);
                             }}
                             onBlur={() => setInputFocused(false)}

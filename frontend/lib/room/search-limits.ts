@@ -10,9 +10,16 @@ export function beginRoomSearch(requester: string): (() => void) | null {
     for (const [id, timestamp] of lastRequest) {
         if (now - timestamp >= cooldownMs) lastRequest.delete(id);
     }
-    if (pendingUsers.has(requester) || lastRequest.has(requester) ||
-        pendingUsers.size >= maxTrackedUsers || lastRequest.size >= maxTrackedUsers) return null;
+    if (
+        pendingUsers.has(requester) ||
+        lastRequest.has(requester) ||
+        pendingUsers.size >= maxTrackedUsers ||
+        lastRequest.size >= maxTrackedUsers
+    )
+        return null;
     pendingUsers.add(requester);
     lastRequest.set(requester, now);
-    return () => { pendingUsers.delete(requester); };
+    return () => {
+        pendingUsers.delete(requester);
+    };
 }

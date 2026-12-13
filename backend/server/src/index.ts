@@ -5,8 +5,16 @@ import { createServer } from "http";
 import { randomUUID } from "crypto";
 import { Server } from "socket.io";
 import type { Room, User } from "./type";
-import { requireVerifiedRoomToken, verifySignedRoomToken, verifyClientSessionToken } from "./lib/auth";
-import { AuthDiagnosticError, isRetryableAuthFailure, reportAuthDiagnostic } from "../../shared/authDiagnostics";
+import {
+    requireVerifiedRoomToken,
+    verifySignedRoomToken,
+    verifyClientSessionToken,
+} from "./lib/auth";
+import {
+    AuthDiagnosticError,
+    isRetryableAuthFailure,
+    reportAuthDiagnostic,
+} from "../../shared/authDiagnostics";
 import { getRoomFromId } from "./lib/get";
 import { createSocketRateLimit } from "./lib/socketRateLimit";
 import { createHealthRttProbeRateLimit } from "./lib/healthRttProbeRateLimit";
@@ -195,7 +203,10 @@ for (const path of ["/cluster/route", "/cluster/report"]) {
             }
             const roomId = await requireVerifiedRoomToken(req.body?.jwtToken);
             if (req.body.roomId && req.body.roomId !== roomId) {
-                throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
+                throw new AuthDiagnosticError(
+                    "room_token",
+                    "JWT_INVALID_CLAIMS",
+                );
             }
             if (path.endsWith("report")) {
                 await verifyClientSessionToken(req.body.sessionToken, roomId);
@@ -233,11 +244,17 @@ for (const path of ["/cluster/route", "/cluster/report"]) {
             res.json({ ownership: result.ownership, servers: result.servers });
         } catch (error) {
             if (error instanceof AuthDiagnosticError) {
-                const diagnostic = reportAuthDiagnostic(error, "node", path.endsWith("report") ? "report" : "route",
-                    logLocalAuthFailure);
+                const diagnostic = reportAuthDiagnostic(
+                    error,
+                    "node",
+                    path.endsWith("report") ? "report" : "route",
+                    logLocalAuthFailure,
+                );
                 exposeTimings();
                 // Preserve the existing route status contract and fallback behavior.
-                const forbidden = error.phase === "room_token" || error.diagnosticCode === "ROOM_ACCESS_DENIED";
+                const forbidden =
+                    error.phase === "room_token" ||
+                    error.diagnosticCode === "ROOM_ACCESS_DENIED";
                 res.status(forbidden ? 403 : 503).json(diagnostic);
                 return;
             }
@@ -420,77 +437,87 @@ const createRoomIfNeeded = async (
                 !initial
             )
                 return null;
-            const game = new DistributedRoom(roomId, cluster, (result) => {
-                const index = rooms.findIndex((room) => room.id === roomId);
-                const previous = index < 0 ? undefined : rooms[index];
-                if (index < 0) rooms.push(result.state.room);
-                else rooms[index] = result.state.room;
-                // Distributed checkpoints do not go through NodeGameAdapter's
-                // state/activity callbacks. Keep the server console in sync
-                // without refreshing on every typing/input checkpoint.
-                const oldPlayers = previous?.users.map((user) => user.id) ?? [];
-                const newPlayers = result.state.room.users.map(
-                    (user) => user.id,
-                );
-                const membershipChanged =
-                    oldPlayers.length !== newPlayers.length ||
-                    oldPlayers.some((id, i) => id !== newPlayers[i]);
-                const gameChanged =
-                    previous?.isStart !== result.state.room.isStart ||
-                    previous?.gameId !== result.state.room.gameId;
-                const bombChanged =
-                    previous?.bombHolder !== result.state.room.bombHolder ||
-                    JSON.stringify(
-                        previous?.bombs?.map((bomb) => bomb.holder) ?? [],
-                    ) !==
+            const game = new DistributedRoom(
+                roomId,
+                cluster,
+                (result) => {
+                    const index = rooms.findIndex((room) => room.id === roomId);
+                    const previous = index < 0 ? undefined : rooms[index];
+                    if (index < 0) rooms.push(result.state.room);
+                    else rooms[index] = result.state.room;
+                    // Distributed checkpoints do not go through NodeGameAdapter's
+                    // state/activity callbacks. Keep the server console in sync
+                    // without refreshing on every typing/input checkpoint.
+                    const oldPlayers =
+                        previous?.users.map((user) => user.id) ?? [];
+                    const newPlayers = result.state.room.users.map(
+                        (user) => user.id,
+                    );
+                    const membershipChanged =
+                        oldPlayers.length !== newPlayers.length ||
+                        oldPlayers.some((id, i) => id !== newPlayers[i]);
+                    const gameChanged =
+                        previous?.isStart !== result.state.room.isStart ||
+                        previous?.gameId !== result.state.room.gameId;
+                    const bombChanged =
+                        previous?.bombHolder !== result.state.room.bombHolder ||
                         JSON.stringify(
-                            result.state.room.bombs?.map(
-                                (bomb) => bomb.holder,
-                            ) ?? [],
-                        );
-                if (
-                    membershipChanged ||
-                    gameChanged ||
-                    bombChanged ||
-                    index < 0
-                ) {
-                    refreshServerState();
-                    for (const id of newPlayers.filter(
-                        (id) => !oldPlayers.includes(id),
-                    ))
-                        logEvent("ROOM", `joined ${roomId}`, {
-                            roomId,
-                            playerId: id,
-                        });
-                    for (const id of oldPlayers.filter(
-                        (id) => !newPlayers.includes(id),
-                    ))
-                        logEvent("ROOM", `left ${roomId}`, {
-                            roomId,
-                            playerId: id,
-                        });
-                    if (gameChanged && previous)
-                        logEvent("GAME", `state changed ${roomId}`, {
-                            roomId,
-                            isStart: result.state.room.isStart,
-                        });
-                }
-                for (const effect of result.effects)
+                            previous?.bombs?.map((bomb) => bomb.holder) ?? [],
+                        ) !==
+                            JSON.stringify(
+                                result.state.room.bombs?.map(
+                                    (bomb) => bomb.holder,
+                                ) ?? [],
+                            );
                     if (
-                        effect.type === "broadcast" &&
-                        effect.packet.event !== "room:broadcast"
+                        membershipChanged ||
+                        gameChanged ||
+                        bombChanged ||
+                        index < 0
                     ) {
-                        const emit = io.to(roomId).emit.bind(io.to(roomId)) as (
-                            event: string,
-                            data?: unknown,
-                        ) => boolean;
-                        emit(effect.packet.event, effect.packet.data);
+                        refreshServerState();
+                        for (const id of newPlayers.filter(
+                            (id) => !oldPlayers.includes(id),
+                        ))
+                            logEvent("ROOM", `joined ${roomId}`, {
+                                roomId,
+                                playerId: id,
+                            });
+                        for (const id of oldPlayers.filter(
+                            (id) => !newPlayers.includes(id),
+                        ))
+                            logEvent("ROOM", `left ${roomId}`, {
+                                roomId,
+                                playerId: id,
+                            });
+                        if (gameChanged && previous)
+                            logEvent("GAME", `state changed ${roomId}`, {
+                                roomId,
+                                isStart: result.state.room.isStart,
+                            });
                     }
-                io.to(roomId).emit("room:broadcast", game.snapshot());
-            }, Date.now, Math.random, (message, metadata) => {
-                if (process.env.ETB_ONLINE_LEARNING_DIAGNOSTICS === "1")
-                    logLocalEvent("GAME", message, metadata);
-            });
+                    for (const effect of result.effects)
+                        if (
+                            effect.type === "broadcast" &&
+                            effect.packet.event !== "room:broadcast"
+                        ) {
+                            const emit = io
+                                .to(roomId)
+                                .emit.bind(io.to(roomId)) as (
+                                event: string,
+                                data?: unknown,
+                            ) => boolean;
+                            emit(effect.packet.event, effect.packet.data);
+                        }
+                    io.to(roomId).emit("room:broadcast", game.snapshot());
+                },
+                Date.now,
+                Math.random,
+                (message, metadata) => {
+                    if (process.env.ETB_ONLINE_LEARNING_DIAGNOSTICS === "1")
+                        logLocalEvent("GAME", message, metadata);
+                },
+            );
             const openStartedAt = performance.now();
             try {
                 await game.open(initial ?? undefined);
@@ -622,7 +649,9 @@ const createRoomIfNeeded = async (
                         rejectedRecommendedItemId:
                             selection.rejectedRecommendedIndex === undefined
                                 ? null
-                                : (currentRoom.items[selection.rejectedRecommendedIndex]?.id ?? null),
+                                : (currentRoom.items[
+                                      selection.rejectedRecommendedIndex
+                                  ]?.id ?? null),
                         itemIndex: selection.itemIndex,
                         source: selection.source,
                         trigger: event.type,
@@ -804,7 +833,8 @@ io.on("connection", (socket) => {
     const authenticate = async (response: ClientPayloads["auth:response"]) => {
         try {
             if (!socket.connected) return;
-            if (!response?.jwtToken) throw new AuthDiagnosticError("room_token", "JWT_MISSING");
+            if (!response?.jwtToken)
+                throw new AuthDiagnosticError("room_token", "JWT_MISSING");
             response = validateAuthPayload(response);
             const jwtResult = await requireVerifiedRoomToken(response.jwtToken);
 
@@ -866,9 +896,17 @@ io.on("connection", (socket) => {
             sendRoomInfo(roomId);
         } catch (error) {
             if (error instanceof AuthDiagnosticError) {
-                const diagnostic = reportAuthDiagnostic(error, "node", "socket",
-                    logLocalAuthFailure);
-                socket.emit("error", { message: "認証に失敗しました。セットに入り直してください。", retryable: isRetryableAuthFailure(error), ...diagnostic });
+                const diagnostic = reportAuthDiagnostic(
+                    error,
+                    "node",
+                    "socket",
+                    logLocalAuthFailure,
+                );
+                socket.emit("error", {
+                    message: "認証に失敗しました。セットに入り直してください。",
+                    retryable: isRetryableAuthFailure(error),
+                    ...diagnostic,
+                });
                 return;
             }
             reportError(
@@ -947,7 +985,11 @@ io.on("connection", (socket) => {
         if (getGame() instanceof DistributedRoom) return;
         const parsed = parseClientEvent("word:success", payload);
         if (parsed?.event === "word:success")
-            applyEvent({ type: parsed.event, playerId: user.id, submission: parsed.data });
+            applyEvent({
+                type: parsed.event,
+                playerId: user.id,
+                submission: parsed.data,
+            });
     });
     socket.on("game:start", () => {
         const game = getGame();
@@ -1076,12 +1118,10 @@ if (config) {
     void clusterReady.then(awaitClusterStartup);
     function awaitClusterStartup() {
         if (!cluster) return;
-        void cluster
-            .register()
-            .catch((error) => {
-                console.error("Cluster registration failed", error.message);
-                void reportNodeIncident("cluster_registration", error);
-            });
+        void cluster.register().catch((error) => {
+            console.error("Cluster registration failed", error.message);
+            void reportNodeIncident("cluster_registration", error);
+        });
     }
     setInterval(awaitClusterStartup, 1_000).unref();
     setInterval(() => {
@@ -1122,22 +1162,30 @@ const port = Number(process.env.PORT ?? 3001);
 void clusterReady
     .then(() =>
         httpServer.listen(port, () => {
-            const configuredServers = clusterEnv.ETB_CLUSTER_CONFIG === undefined
-                ? [] : parseETBClusterConfig(clusterEnv.ETB_CLUSTER_CONFIG);
+            const configuredServers =
+                clusterEnv.ETB_CLUSTER_CONFIG === undefined
+                    ? []
+                    : parseETBClusterConfig(clusterEnv.ETB_CLUSTER_CONFIG);
             setConsoleSnapshotProvider(() => {
                 const playing = new Set<string>();
                 const waiting = new Set<string>();
                 for (const room of rooms) {
                     for (const player of room.users ?? []) {
-                        const id = liveSessions.get(sessionKey(room.id, player.id));
+                        const id = liveSessions.get(
+                            sessionKey(room.id, player.id),
+                        );
                         if (id && io.sockets.sockets.has(id))
                             (room.isStart ? playing : waiting).add(id);
                     }
                 }
-                const authenticated = new Set([...liveSessions.values()]
-                    .filter((id) => io.sockets.sockets.has(id)));
-                const spectators = [...authenticated]
-                    .filter((id) => !playing.has(id) && !waiting.has(id)).length;
+                const authenticated = new Set(
+                    [...liveSessions.values()].filter((id) =>
+                        io.sockets.sockets.has(id),
+                    ),
+                );
+                const spectators = [...authenticated].filter(
+                    (id) => !playing.has(id) && !waiting.has(id),
+                ).length;
                 const connections = io.sockets.sockets.size;
                 return {
                     role: topology.role,
@@ -1146,13 +1194,24 @@ void clusterReady
                     playing: playing.size,
                     waiting: waiting.size,
                     spectators,
-                    other: Math.max(0, connections - playing.size - waiting.size - spectators),
+                    other: Math.max(
+                        0,
+                        connections - playing.size - waiting.size - spectators,
+                    ),
                     peers: configuredServers.map((server, index) => ({
                         url: server.endpoint,
-                        role: index === 0 ? "Primary" : index === 1 ? "Secondary" :
-                            index === 2 ? "Fallback" : `Replica ${index}`,
+                        role:
+                            index === 0
+                                ? "Primary"
+                                : index === 1
+                                  ? "Secondary"
+                                  : index === 2
+                                    ? "Fallback"
+                                    : `Replica ${index}`,
                         local: server.origin === topology.publicUrl,
-                        ...(cluster?.observePeer(server.origin) ?? { connected: false }),
+                        ...(cluster?.observePeer(server.origin) ?? {
+                            connected: false,
+                        }),
                     })),
                 };
             });
@@ -1162,7 +1221,8 @@ void clusterReady
                 process.env.BETTER_STACK_HEARTBEAT_URL,
             );
             httpServer.once("close", stopHeartbeat);
-            if (!process.stdout.isTTY) console.info(`Server topology: ${topology.role}`);
+            if (!process.stdout.isTTY)
+                console.info(`Server topology: ${topology.role}`);
         }),
     )
     .catch(async (error) => {

@@ -1,5 +1,9 @@
 import { getMasteryGraph } from "./mastery-graph";
-import type { AnswerModeResult, ItemMemoryState, MasteryProgress } from "./memory";
+import type {
+    AnswerModeResult,
+    ItemMemoryState,
+    MasteryProgress,
+} from "./memory";
 import { getGraphStability, stabilityGradient } from "./stability-gradient";
 
 export type RoomMastery = {
@@ -21,8 +25,11 @@ export function summarizeRoomMastery(
         const memory = Object.hasOwn(stored, id) ? stored[id] : undefined;
         if (!memory) continue;
         memories[id] = memory;
-        modes[id] = getGraphStability(memory, "selection") > getGraphStability(memory, "input")
-            ? "selection" : "input";
+        modes[id] =
+            getGraphStability(memory, "selection") >
+            getGraphStability(memory, "input")
+                ? "selection"
+                : "input";
     }
     if (!Object.keys(memories).length) return null;
     return {

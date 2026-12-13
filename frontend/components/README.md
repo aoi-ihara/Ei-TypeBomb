@@ -2,17 +2,17 @@
 
 The `frontend/components` directory is organized by responsibility.
 
-| Directory | Responsibility |
-| --- | --- |
-| `ui/` | Reusable controls without knowledge of ETB rooms, game rules, or learning models |
-| `layout/` | Shared page shells, header/footer, and navigation progress |
-| `account/` | Sign-in, sign-up, and account details |
-| `rooms/` | Room cards and room navigation |
-| `game/` | Game presentation, players, bombs, reconnection, and real-time overlays |
-| `recall/` | Answer input, typed recall, and kana composition shared by online play and Playground |
-| `settings/` | Game and offline voice settings |
-| `docs/` | Documentation presentation |
-| `analytics/` | Analytics integration |
+| Directory    | Responsibility                                                                        |
+| ------------ | ------------------------------------------------------------------------------------- |
+| `ui/`        | Reusable controls without knowledge of ETB rooms, game rules, or learning models      |
+| `layout/`    | Shared page shells, header/footer, and navigation progress                            |
+| `account/`   | Sign-in, sign-up, and account details                                                 |
+| `rooms/`     | Room cards and room navigation                                                        |
+| `game/`      | Game presentation, players, bombs, reconnection, and real-time overlays               |
+| `recall/`    | Answer input, typed recall, and kana composition shared by online play and Playground |
+| `settings/`  | Game and offline voice settings                                                       |
+| `docs/`      | Documentation presentation                                                            |
+| `analytics/` | Analytics integration                                                                 |
 
 ## Dependencies
 

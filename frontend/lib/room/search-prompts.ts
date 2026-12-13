@@ -10,11 +10,16 @@ export async function getRoomSearchPrompts() {
         prompts.get("etb-tag-creation", promptVersionOptions),
         prompts.get("etb-room-search", {
             ...promptVersionOptions,
-            fallback: "Evaluate the room the user is asking for. Give low scores to criteria the query does not request.",
+            fallback:
+                "Evaluate the room the user is asking for. Give low scores to criteria the query does not request.",
         }),
     ]);
-    if (typeof classification.prompt !== "string" || !classification.prompt.trim() ||
-        typeof search.prompt !== "string" || !search.prompt.trim()) {
+    if (
+        typeof classification.prompt !== "string" ||
+        !classification.prompt.trim() ||
+        typeof search.prompt !== "string" ||
+        !search.prompt.trim()
+    ) {
         throw new Error("Invalid room search prompts");
     }
     return { instructions: classification.prompt, task: search.prompt };

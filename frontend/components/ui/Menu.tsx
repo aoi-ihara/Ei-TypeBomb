@@ -51,7 +51,12 @@ export default function Menu({ name, button, items, className }: MenuProps) {
         const syncLayout = () => {
             if (triggerRef.current)
                 triggerRef.current.style.width = getComputedStyle(anchor).width;
-            syncMorphMenuPosition(anchor, menuRef.current, dockRef.current, open);
+            syncMorphMenuPosition(
+                anchor,
+                menuRef.current,
+                dockRef.current,
+                open,
+            );
         };
         return observeMorphMenuLayout(anchor, menuRef.current, syncLayout);
     }, [anchor, open]);

@@ -8,7 +8,9 @@ export async function waitForExitFlush(
     try {
         await Promise.race([
             Promise.resolve().then(flush),
-            new Promise<void>(resolve => { timer = setTimeout(resolve, timeoutMs); }),
+            new Promise<void>((resolve) => {
+                timer = setTimeout(resolve, timeoutMs);
+            }),
         ]);
     } catch {
         // A failed flush must not trap the player on this page.

@@ -348,7 +348,13 @@ export default function PlayRoom({
     };
 
     return (
-        <div className="flex w-full flex-col gap-4" data-room-play-controls ref={(element) => { if (element) element.dataset.hydrated = "true"; }}>
+        <div
+            className="flex w-full flex-col gap-4"
+            data-room-play-controls
+            ref={(element) => {
+                if (element) element.dataset.hydrated = "true";
+            }}
+        >
             {!roomLoading && (
                 <div className="grid w-full grid-cols-2 gap-4">
                     {renderPlayControl("online")}

@@ -120,7 +120,12 @@ export async function submitAccountForm(
     }
     if (mode === "sign-in" && "user" in result.data) {
         const user = result.data.user;
-        if (user && typeof user === "object" && "id" in user && typeof user.id === "string") {
+        if (
+            user &&
+            typeof user === "object" &&
+            "id" in user &&
+            typeof user.id === "string"
+        ) {
             const userId = user.id;
             after(() => captureAccountEvent("signed_in", userId));
         }

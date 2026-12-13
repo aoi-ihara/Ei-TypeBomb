@@ -4,7 +4,8 @@ export function matchesShortcut(
     key: string,
     shift = false,
 ): boolean {
-    return event.key === key &&
+    return (
+        event.key === key &&
         !event.defaultPrevented &&
         !event.isComposing &&
         event.keyCode !== 229 &&
@@ -12,5 +13,6 @@ export function matchesShortcut(
         !event.altKey &&
         !event.ctrlKey &&
         !event.metaKey &&
-        event.shiftKey === shift;
+        event.shiftKey === shift
+    );
 }

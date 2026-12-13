@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+.next/
+.vercel/
+.wrangler/
+dist/
+build/
+out/
+.turbo/
+
+# Test outputs
+coverage/
+playwright-report/
+test-results/
+
+# Generated files
+next-env.d.ts
+*.tsbuildinfo
+*.min.js
+*.min.css
+
+# Lock files
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+bun.lockb
+
+# Supabase
+supabase/.temp/
+supabase/.branches/

@@ -154,7 +154,8 @@ export default function Morph({ first, last, state, onSettled }: MorphProps) {
                 const progress =
                     clock?.effect?.getComputedTiming().progress ?? 0;
                 const done = Number(clock?.currentTime ?? 0) >= duration;
-                const lerp = (a: number, b: number) => morphLerp(a, b, progress);
+                const lerp = (a: number, b: number) =>
+                    morphLerp(a, b, progress);
                 paint(
                     done
                         ? target

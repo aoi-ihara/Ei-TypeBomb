@@ -16,7 +16,11 @@ export const loadGuestMemory = (
             return {};
         return Object.fromEntries(
             Object.entries(parsed).filter(([id, value]) => {
-                if ((itemIds && !itemIds.has(id)) || !value || typeof value !== "object")
+                if (
+                    (itemIds && !itemIds.has(id)) ||
+                    !value ||
+                    typeof value !== "object"
+                )
                     return false;
                 const m = value as Partial<ItemMemoryState>;
                 return (

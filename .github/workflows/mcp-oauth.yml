@@ -1,10 +1,20 @@
 name: MCP OAuth integration
 on:
     pull_request:
-        paths: ["frontend/**", "supabase/migrations/*mcp_oauth*", ".github/workflows/mcp-oauth.yml"]
+        paths:
+            [
+                "frontend/**",
+                "supabase/migrations/*mcp_oauth*",
+                ".github/workflows/mcp-oauth.yml",
+            ]
     push:
         branches: [main]
-        paths: ["frontend/**", "supabase/migrations/*mcp_oauth*", ".github/workflows/mcp-oauth.yml"]
+        paths:
+            [
+                "frontend/**",
+                "supabase/migrations/*mcp_oauth*",
+                ".github/workflows/mcp-oauth.yml",
+            ]
 permissions:
     contents: read
 

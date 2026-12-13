@@ -11,7 +11,12 @@ export function buildRoomMastery(
     stored: ReadonlyMap<string, ItemMemoryState>,
     now: number,
 ): RoomMastery | null {
-    return buildRoomMasteryFromIds(roomId, items.map(item => item.id), stored, now);
+    return buildRoomMasteryFromIds(
+        roomId,
+        items.map((item) => item.id),
+        stored,
+        now,
+    );
 }
 
 export function buildRoomMasteryFromIds(

@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sendHeartbeat, startPrimaryHeartbeat } from "../src/lib/betterStackHeartbeat";
+import {
+    sendHeartbeat,
+    startPrimaryHeartbeat,
+} from "../src/lib/betterStackHeartbeat";
 
-const endpoint = "https://incidents.betterstack.com/api/v1/heartbeat/test-token";
+const endpoint =
+    "https://incidents.betterstack.com/api/v1/heartbeat/test-token";
 
 test("only configured primary starts a heartbeat, immediately", () => {
     const urls: string[] = [];
@@ -31,7 +35,9 @@ test("invalid endpoint is disabled without exposing its value", () => {
         endpoint + "?secret=another",
         endpoint.replace("https:", "http:"),
     ]) {
-        startPrimaryHeartbeat("primary", value, fetcher, (m) => messages.push(m))();
+        startPrimaryHeartbeat("primary", value, fetcher, (m) =>
+            messages.push(m),
+        )();
     }
     assert.equal(messages.length, 4);
     assert.ok(messages.every((message) => !message.includes("test-token")));
@@ -46,10 +52,18 @@ test("heartbeat uses GET, rejects redirects, and accepts only successful status"
             assert.equal(options.signal, controller.signal);
             return new Response(null, { status });
         }) as typeof fetch;
-        assert.equal(await sendHeartbeat(new URL(endpoint), controller.signal, fetcher), status < 300);
+        assert.equal(
+            await sendHeartbeat(new URL(endpoint), controller.signal, fetcher),
+            status < 300,
+        );
     }
-    const rejected = (async () => { throw new Error("network error"); }) as typeof fetch;
-    assert.equal(await sendHeartbeat(new URL(endpoint), controller.signal, rejected), false);
+    const rejected = (async () => {
+        throw new Error("network error");
+    }) as typeof fetch;
+    assert.equal(
+        await sendHeartbeat(new URL(endpoint), controller.signal, rejected),
+        false,
+    );
 });
 
 test("stopping the heartbeat aborts an active request", () => {

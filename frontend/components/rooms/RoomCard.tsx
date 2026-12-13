@@ -73,7 +73,8 @@ export default function RoomCard({
             data-room-list-card={room.id}
             className={`room-card relative h-full w-full rounded-lg ${className}`}
             onPointerOver={(event) => {
-                if (event.pointerType !== "touch") prefetchOnIntent(event.target);
+                if (event.pointerType !== "touch")
+                    prefetchOnIntent(event.target);
             }}
             onFocus={(event) => {
                 if (event.target.matches(":focus-visible")) {

@@ -6,10 +6,17 @@ function heartbeatUrl(value: string): URL | null {
         const url = new URL(value.trim());
         if (
             url.protocol !== "https:" ||
-            !["incidents.betterstack.com", "uptime.betterstack.com"].includes(url.hostname) ||
-            url.port || url.username || url.password || url.search || url.hash ||
+            !["incidents.betterstack.com", "uptime.betterstack.com"].includes(
+                url.hostname,
+            ) ||
+            url.port ||
+            url.username ||
+            url.password ||
+            url.search ||
+            url.hash ||
             !/^\/api\/v1\/heartbeat\/[A-Za-z0-9_-]+$/.test(url.pathname)
-        ) return null;
+        )
+            return null;
         return url;
     } catch {
         return null;
@@ -70,7 +77,9 @@ export function startPrimaryHeartbeat(
         }
     };
 
-    const timer = setInterval(() => { void tick(); }, INTERVAL_MS);
+    const timer = setInterval(() => {
+        void tick();
+    }, INTERVAL_MS);
     timer.unref();
     void tick();
 

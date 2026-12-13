@@ -4,10 +4,7 @@ type AnalyticsProperties = Record<
 >;
 
 type AnalyticsEvent =
-    | "player_joined"
-    | "player_left"
-    | "game_cancelled"
-    | "server_error";
+    "player_joined" | "player_left" | "game_cancelled" | "server_error";
 
 const apiKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 const host = (process.env.POSTHOG_HOST ?? "https://us.i.posthog.com").replace(

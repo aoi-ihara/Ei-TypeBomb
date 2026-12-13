@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode,
+} from "react";
 import posthog from "posthog-js";
 import { usePathname } from "next/navigation";
 import { createClient } from "@/lib/db/client";
@@ -28,15 +35,24 @@ const guestKey = (key: UserSettingKey) => `etb:guest-settings:${key}`;
 function loadGuestSettings(): UserSettings {
     const result = { ...DEFAULT_USER_SETTINGS };
     try {
-        const legacy: Partial<Record<UserSettingKey, string | null | undefined>> = {
-            background_musics: document.cookie.split("; ").find((v) => v.startsWith("background-music="))?.split("=")[1],
-            sound_effects: document.cookie.split("; ").find((v) => v.startsWith("sound-effects="))?.split("=")[1],
+        const legacy: Partial<
+            Record<UserSettingKey, string | null | undefined>
+        > = {
+            background_musics: document.cookie
+                .split("; ")
+                .find((v) => v.startsWith("background-music="))
+                ?.split("=")[1],
+            sound_effects: document.cookie
+                .split("; ")
+                .find((v) => v.startsWith("sound-effects="))
+                ?.split("=")[1],
             read_question_aloud: localStorage.getItem("offline-voice-question"),
             read_answer_aloud: localStorage.getItem("offline-voice-answer"),
         };
         for (const key of Object.keys(result) as UserSettingKey[]) {
             const value = localStorage.getItem(guestKey(key)) ?? legacy[key];
-            if (value === "true" || value === "false") result[key] = value === "true";
+            if (value === "true" || value === "false")
+                result[key] = value === "true";
         }
     } catch {
         // Storage may be disabled.
@@ -46,15 +62,20 @@ function loadGuestSettings(): UserSettings {
 
 export function UserSettingsProvider({ children }: { children: ReactNode }) {
     const pathname = usePathname();
-    const [settings, setSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
-    const [authStatus, setAuthStatus] = useState<SettingsContextValue["authStatus"]>("loading");
+    const [settings, setSettings] = useState<UserSettings>(
+        DEFAULT_USER_SETTINGS,
+    );
+    const [authStatus, setAuthStatus] =
+        useState<SettingsContextValue["authStatus"]>("loading");
     const [ready, setReady] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const identity = useRef<string | null | undefined>(undefined);
     const generation = useRef(0);
     const pending = useRef(false);
-    const reconcileIdentity = useRef<((userId: string | null) => void) | null>(null);
+    const reconcileIdentity = useRef<((userId: string | null) => void) | null>(
+        null,
+    );
     const authRevision = useRef(0);
 
     useEffect(() => {
@@ -64,7 +85,8 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
             if (identity.current === userId) return;
             identity.current = userId;
             setAuthStatus(userId ? "signed-in" : "guest");
-            const current = ++generation.current;
+            const current = generation.current + 1;
+            generation.current = current;
             pending.current = false;
             clearTimeout(timer);
             setSettings(DEFAULT_USER_SETTINGS);
@@ -90,13 +112,17 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
                     setReady(true);
                 } catch {
                     if (generation.current !== current) return;
-                    setError("設定を読み込めませんでした。ページを再読み込みしてください。");
+                    setError(
+                        "設定を読み込めませんでした。ページを再読み込みしてください。",
+                    );
                 }
             }, 0);
         };
         reconcileIdentity.current = reconcile;
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-            authRevision.current++;
+        const {
+            data: { subscription },
+        } = supabase.auth.onAuthStateChange((_event, session) => {
+            authRevision.current = authRevision.current + 1;
             reconcile(session?.user.id ?? null);
         });
 
@@ -104,9 +130,9 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
             clearTimeout(timer);
             subscription.unsubscribe();
             reconcileIdentity.current = null;
-            authRevision.current++;
+            authRevision.current = authRevision.current + 1;
             identity.current = undefined;
-            generation.current++;
+            generation.current = generation.current + 1;
             pending.current = false;
         };
     }, []);
@@ -116,13 +142,19 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
         const revision = authRevision.current;
         // Server-side sign-in/sign-out updates cookies during navigation.
         // A browser auth event that arrives meanwhile takes precedence.
-        void createClient().auth.getSession().then(({ data, error }) => {
-            if (cancelled || error || revision !== authRevision.current) return;
-            reconcileIdentity.current?.(data.session?.user.id ?? null);
-        }).catch(() => {
-            // The auth subscription remains the primary source of state.
-        });
-        return () => { cancelled = true; };
+        void createClient()
+            .auth.getSession()
+            .then(({ data, error }) => {
+                if (cancelled || error || revision !== authRevision.current)
+                    return;
+                reconcileIdentity.current?.(data.session?.user.id ?? null);
+            })
+            .catch(() => {
+                // The auth subscription remains the primary source of state.
+            });
+        return () => {
+            cancelled = true;
+        };
     }, [pathname]);
 
     const setSetting = async (key: UserSettingKey, value: boolean) => {
@@ -142,16 +174,24 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
                 // Update only this field; other devices' changes to different fields survive.
                 const { error } = await createClient()
                     .from(USER_SETTINGS_TABLE)
-                    .upsert({ user_id: userId, [key]: value }, { onConflict: "user_id", defaultToNull: false });
+                    .upsert(
+                        { user_id: userId, [key]: value },
+                        { onConflict: "user_id", defaultToNull: false },
+                    );
                 if (error) throw error;
             } else {
                 localStorage.setItem(guestKey(key), String(value));
             }
 
             if (generation.current !== current) return;
-            const eventName = key === "read_question_aloud" ? "offline_voice_question"
-                : key === "read_answer_aloud" ? "offline_voice_answer"
-                : key === "background_musics" ? "background_music" : key;
+            const eventName =
+                key === "read_question_aloud"
+                    ? "offline_voice_question"
+                    : key === "read_answer_aloud"
+                      ? "offline_voice_answer"
+                      : key === "background_musics"
+                        ? "background_music"
+                        : key;
             posthog.capture("settings_changed", { setting: eventName, value });
         } catch {
             if (generation.current !== current) return;
@@ -166,7 +206,9 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
     };
 
     return (
-        <SettingsContext.Provider value={{ settings, authStatus, ready, saving, error, setSetting }}>
+        <SettingsContext.Provider
+            value={{ settings, authStatus, ready, saving, error, setSetting }}
+        >
             {children}
         </SettingsContext.Provider>
     );

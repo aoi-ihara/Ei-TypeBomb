@@ -34,14 +34,11 @@ export const recordRoomPlay = async (
         ]);
 
         // Await the write before returning the successful entry response.
-        const { error } = await supabase.rpc(
-            "record_ei_typebomb_room_play",
-            {
-                p_room_id: roomId,
-                p_user_id: userId ?? null,
-                p_play_mode: playMode,
-            },
-        );
+        const { error } = await supabase.rpc("record_ei_typebomb_room_play", {
+            p_room_id: roomId,
+            p_user_id: userId ?? null,
+            p_play_mode: playMode,
+        });
         if (error) {
             console.error("Failed to record room play:", error);
         }

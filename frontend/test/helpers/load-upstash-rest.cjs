@@ -8,7 +8,10 @@ const ts = require("typescript");
 // Load the real shared REST implementation with the SAME fake env/fetch, so
 // failure handling, namespaces and outbound command shapes are exercised.
 const compiled = ts.transpileModule(
-    readFileSync(path.join(__dirname, "../../lib/room/upstash-rest.ts"), "utf8"),
+    readFileSync(
+        path.join(__dirname, "../../lib/room/upstash-rest.ts"),
+        "utf8",
+    ),
     {
         compilerOptions: {
             target: ts.ScriptTarget.ES2022,

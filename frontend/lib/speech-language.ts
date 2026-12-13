@@ -10,13 +10,30 @@ const CACHE_LIMIT = 1024;
 const letters = new RegExp("\\p{L}", "gu");
 // Homogeneous scripts must match the locale; mixed text goes through the model.
 const scriptCodes: Record<string, string> = {
-    Latin: "Latn", Cyrillic: "Cyrl", Greek: "Grek", Arabic: "Arab",
-    Hebrew: "Hebr", Devanagari: "Deva", Bengali: "Beng",
-    Gurmukhi: "Guru", Gujarati: "Gujr", Oriya: "Orya",
-    Tamil: "Taml", Telugu: "Telu", Kannada: "Knda", Malayalam: "Mlym",
-    Sinhala: "Sinh", Thai: "Thai", Lao: "Laoo", Myanmar: "Mymr",
-    Khmer: "Khmr", Georgian: "Geor", Armenian: "Armn",
-    Ethiopic: "Ethi", Tibetan: "Tibt", Mongolian: "Mong",
+    Latin: "Latn",
+    Cyrillic: "Cyrl",
+    Greek: "Grek",
+    Arabic: "Arab",
+    Hebrew: "Hebr",
+    Devanagari: "Deva",
+    Bengali: "Beng",
+    Gurmukhi: "Guru",
+    Gujarati: "Gujr",
+    Oriya: "Orya",
+    Tamil: "Taml",
+    Telugu: "Telu",
+    Kannada: "Knda",
+    Malayalam: "Mlym",
+    Sinhala: "Sinh",
+    Thai: "Thai",
+    Lao: "Laoo",
+    Myanmar: "Mymr",
+    Khmer: "Khmr",
+    Georgian: "Geor",
+    Armenian: "Armn",
+    Ethiopic: "Ethi",
+    Tibetan: "Tibt",
+    Mongolian: "Mong",
 };
 const scriptMatchers = Object.entries(scriptCodes).map(([script, code]) => ({
     code,
@@ -57,8 +74,11 @@ function compatible(text: string, lang: string): boolean {
 
 function confident(candidates: Candidate[], minScore = 0.45): boolean {
     const first = candidates[0];
-    return !!first && first.accuracy >= minScore &&
-        first.accuracy - (candidates[1]?.accuracy ?? 0) >= 0.15;
+    return (
+        !!first &&
+        first.accuracy >= minScore &&
+        first.accuracy - (candidates[1]?.accuracy ?? 0) >= 0.15
+    );
 }
 
 // The room provides a prior, not an explicit language setting. Keep the
@@ -78,10 +98,15 @@ export function createSpeechLanguageResolver(
         if (cached) return cached;
         let result: Candidate[] = [];
         try {
-            result = detector(key).filter(({ lang, accuracy }) =>
-                !!lang && Number.isFinite(accuracy) && accuracy > 0 &&
-                compatible(key, lang),
-            ).sort((a, b) => b.accuracy - a.accuracy);
+            result = detector(key)
+                .filter(
+                    ({ lang, accuracy }) =>
+                        !!lang &&
+                        Number.isFinite(accuracy) &&
+                        accuracy > 0 &&
+                        compatible(key, lang),
+                )
+                .sort((a, b) => b.accuracy - a.accuracy);
         } catch {
             // Unsupported or non-linguistic input must not interrupt play.
         }
@@ -94,17 +119,22 @@ export function createSpeechLanguageResolver(
         if (contexts.has(side)) return contexts.get(side);
         const count = Math.min(SAMPLE_LIMIT, items.length);
         const samples = Array.from({ length: count }, (_, index) =>
-            items[Math.floor(index * items.length / count)][side].trim().slice(0, 128),
+            items[Math.floor((index * items.length) / count)][side]
+                .trim()
+                .slice(0, 128),
         ).filter(Boolean);
         const votes = new Map<string, number>();
         for (const text of new Set(samples)) {
             const script = scriptLanguage(text);
             const options = script ? [] : candidates(text);
-            const chars = (text.normalize("NFKC").match(letters) ?? []).join("");
-            const lang = script ?? (
-                chars.length >= 5 && !han.test(chars) && confident(options)
-                    ? options[0].lang : undefined
+            const chars = (text.normalize("NFKC").match(letters) ?? []).join(
+                "",
             );
+            const lang =
+                script ??
+                (chars.length >= 5 && !han.test(chars) && confident(options)
+                    ? options[0].lang
+                    : undefined);
             if (lang) votes.set(lang, (votes.get(lang) ?? 0) + 1);
         }
         const ranked = [...votes].sort((a, b) => b[1] - a[1]);
@@ -116,7 +146,10 @@ export function createSpeechLanguageResolver(
             // Pool short vocabulary entries to obtain enough textual evidence.
             const joined = samples.join(" ").slice(0, 1000);
             const options = candidates(joined);
-            if (confident(options) && (!ranked[0] || ranked[0][0] === options[0].lang)) {
+            if (
+                confident(options) &&
+                (!ranked[0] || ranked[0][0] === options[0].lang)
+            ) {
                 inferred = options[0].lang;
             }
         }
@@ -136,10 +169,15 @@ export function createSpeechLanguageResolver(
             const first = options[0];
             const prior = context(side);
             const priorCompatible = prior && compatible(text, prior);
-            const browserCompatible = browserLanguage && compatible(text, browserLanguage);
+            const browserCompatible =
+                browserLanguage && compatible(text, browserLanguage);
             if (chars && han.test(chars)) {
                 // Kanji/Hanzi alone cannot reliably distinguish Japanese and Chinese.
-                lang = priorCompatible ? prior : browserCompatible ? browserLanguage : first?.lang;
+                lang = priorCompatible
+                    ? prior
+                    : browserCompatible
+                      ? browserLanguage
+                      : first?.lang;
             } else if (chars.length >= 5 && confident(options)) {
                 lang = first.lang;
             } else if (priorCompatible) {

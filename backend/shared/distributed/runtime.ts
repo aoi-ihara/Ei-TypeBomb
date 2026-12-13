@@ -86,7 +86,9 @@ export class DistributedRoom {
             if (
                 value?.game.room.distractorConfig &&
                 snapshotBytes(value) >
-                    MAX_SNAPSHOT_BYTES - LIVE_STATE_RESERVE - EVENT_HISTORY_RESERVE
+                    MAX_SNAPSHOT_BYTES -
+                        LIVE_STATE_RESERVE -
+                        EVENT_HISTORY_RESERVE
             ) {
                 const { distractorConfig, ...room } = value.game.room;
                 value.game.room = room;
@@ -267,7 +269,8 @@ export class DistributedRoom {
                     rejectedRecommendedItemId:
                         selection.rejectedRecommendedIndex === undefined
                             ? null
-                            : (room.items[selection.rejectedRecommendedIndex]?.id ?? null),
+                            : (room.items[selection.rejectedRecommendedIndex]
+                                  ?.id ?? null),
                     itemIndex: selection.itemIndex,
                     source: selection.source,
                     trigger: event.type,
@@ -335,7 +338,8 @@ export class DistributedRoom {
             switch (event.type) {
                 case "word:success": {
                     const submission = parseWordSubmission(event.submission);
-                    if (event.submission !== undefined && !submission) return "rejected";
+                    if (event.submission !== undefined && !submission)
+                        return "rejected";
                     verified = {
                         type: event.type,
                         playerId,
@@ -383,7 +387,10 @@ export class DistributedRoom {
             value.events[command.id] = own.revision + 1;
             // Old IDs fall outside the accepted revision window and stay rejected.
             const ids = Object.keys(value.events);
-            for (const id of ids.slice(0, Math.max(0, ids.length - MAX_RETAINED_EVENTS)))
+            for (const id of ids.slice(
+                0,
+                Math.max(0, ids.length - MAX_RETAINED_EVENTS),
+            ))
                 delete value.events[id];
             await this.save(value, result.effects, "event");
             return "accepted";

@@ -24,25 +24,33 @@ export default function UserSettings({
                     <Toggle
                         label="BGM"
                         checked={settings.background_musics}
-                        onChange={(value) => void setSetting("background_musics", value)}
+                        onChange={(value) =>
+                            void setSetting("background_musics", value)
+                        }
                         disabled={disabled}
                     />
                     <Toggle
                         label="効果音"
                         checked={settings.sound_effects}
-                        onChange={(value) => void setSetting("sound_effects", value)}
+                        onChange={(value) =>
+                            void setSetting("sound_effects", value)
+                        }
                         disabled={disabled}
                     />
                     <Toggle
                         label="問題文の読み上げ"
                         checked={settings.read_question_aloud}
-                        onChange={(value) => void setSetting("read_question_aloud", value)}
+                        onChange={(value) =>
+                            void setSetting("read_question_aloud", value)
+                        }
                         disabled={disabled}
                     />
                     <Toggle
                         label="回答の読み上げ"
                         checked={settings.read_answer_aloud}
-                        onChange={(value) => void setSetting("read_answer_aloud", value)}
+                        onChange={(value) =>
+                            void setSetting("read_answer_aloud", value)
+                        }
                         disabled={disabled}
                     />
                 </>
@@ -50,7 +58,9 @@ export default function UserSettings({
                 <Toggle
                     label="カスタムカーソル"
                     checked={settings.custom_cursor}
-                    onChange={(value) => void setSetting("custom_cursor", value)}
+                    onChange={(value) =>
+                        void setSetting("custom_cursor", value)
+                    }
                     disabled={disabled}
                 />
             )}

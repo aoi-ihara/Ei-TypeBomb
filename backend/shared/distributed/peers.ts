@@ -47,10 +47,18 @@ export class PeerControl implements Control {
     readonly links = new Map<string, PeerLink>();
     readonly members = new Map<string, Member>();
     // Observations are local, bounded by configured peers, and never affect voting.
-    private readonly observations = new WeakMap<PeerLink, {
-        contact?: { sequence: number; at: number; ms?: number; failed: boolean };
-        replication?: { sequence: number; at: number; ok: boolean };
-    }>();
+    private readonly observations = new WeakMap<
+        PeerLink,
+        {
+            contact?: {
+                sequence: number;
+                at: number;
+                ms?: number;
+                failed: boolean;
+            };
+            replication?: { sequence: number; at: number; ok: boolean };
+        }
+    >();
     private observationSequence = 0;
 
     observePeer(id: string): PeerObservation {
@@ -62,13 +70,16 @@ export class PeerControl implements Control {
             lastContactAt: value?.contact?.at,
             contactFailed: value?.contact?.failed,
             lastReplication: value?.replication && {
-                at: value.replication.at, ok: value.replication.ok,
+                at: value.replication.at,
+                ok: value.replication.ok,
             },
         };
     }
 
     private async observedCall(
-        link: PeerLink, op: string, args: Record<string, unknown>,
+        link: PeerLink,
+        op: string,
+        args: Record<string, unknown>,
     ): Promise<any> {
         const sequence = ++this.observationSequence;
         const started = performance.now();
@@ -79,10 +90,20 @@ export class PeerControl implements Control {
         }
         const record = (ok: boolean) => {
             const at = Date.now();
-            if (op === "register" && (!value.contact || sequence > value.contact.sequence))
-                value.contact = { sequence, at, ms: ok ? performance.now() - started : undefined, failed: !ok };
-            if ((op === "install" || op === "mirror") &&
-                (!value.replication || sequence > value.replication.sequence))
+            if (
+                op === "register" &&
+                (!value.contact || sequence > value.contact.sequence)
+            )
+                value.contact = {
+                    sequence,
+                    at,
+                    ms: ok ? performance.now() - started : undefined,
+                    failed: !ok,
+                };
+            if (
+                (op === "install" || op === "mirror") &&
+                (!value.replication || sequence > value.replication.sequence)
+            )
                 value.replication = { sequence, at, ok };
         };
         try {

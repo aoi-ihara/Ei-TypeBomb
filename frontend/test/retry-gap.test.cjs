@@ -57,7 +57,10 @@ test("short retries precede spaced confirmation checks", () => {
     const secondRetry = nextRetry();
     assert.equal(secondRetry.itemId, first.itemId);
     scheduler.recordUserAnswer(state, correct);
-    assert.equal(state.retries[first.itemId].earliestTurn, secondRetry.turn + 7);
+    assert.equal(
+        state.retries[first.itemId].earliestTurn,
+        secondRetry.turn + 7,
+    );
 });
 
 test("retry intervals remain feasible in rooms smaller than the configured gap", () => {

@@ -17,17 +17,25 @@ export default function DialogFixture() {
                 open={plainOpen}
                 onClose={() => setPlainOpen(false)}
             >
-                <Button onClick={() => setPlainOpen(false)}>通常を閉じる</Button>
+                <Button onClick={() => setPlainOpen(false)}>
+                    通常を閉じる
+                </Button>
             </Dialog>
             <Dialog
-                button={<Button onClick={() => setMorphOpen(true)}>Morphを開く</Button>}
+                button={
+                    <Button onClick={() => setMorphOpen(true)}>
+                        Morphを開く
+                    </Button>
+                }
                 title="Morphダイアログ"
                 description="Morphの説明"
                 open={morphOpen}
                 onClose={() => setMorphOpen(false)}
                 alignment="vertical"
             >
-                <Button onClick={() => setMorphOpen(false)}>Morphを閉じる</Button>
+                <Button onClick={() => setMorphOpen(false)}>
+                    Morphを閉じる
+                </Button>
                 <Button onClick={() => setMorphOpen(false)}>完了</Button>
             </Dialog>
         </div>

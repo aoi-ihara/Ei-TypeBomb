@@ -23,7 +23,13 @@ export default async function OnlinePlayPage(request: RoomRequest) {
 
     return (
         <div className="contents" data-page-without-header>
-            <Client clusterServers={clusterServers} roomId={address.id} backHref={getRoomPath(address)} visibility={address.visibility} accountDisplayName={profile?.display_name ?? null} />
+            <Client
+                clusterServers={clusterServers}
+                roomId={address.id}
+                backHref={getRoomPath(address)}
+                visibility={address.visibility}
+                accountDisplayName={profile?.display_name ?? null}
+            />
         </div>
     );
 }

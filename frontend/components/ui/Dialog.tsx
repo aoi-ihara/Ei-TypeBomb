@@ -223,14 +223,14 @@ export default function Dialog({
         return () => {
             document.body.style.overflow = previousOverflow;
             document.removeEventListener("keydown", onKeyDown);
-            if (hasOrigin) document.removeEventListener("keydown", onEscape, true);
+            if (hasOrigin)
+                document.removeEventListener("keydown", onEscape, true);
         };
     }, [hasOrigin, anchor, open]);
 
     // The ordinary dialog keeps its existing fade/scale presentation.
     useLayoutEffect(() => {
-        if (!hasOrigin)
-            window.dispatchEvent(new Event("morphcursorchange"));
+        if (!hasOrigin) window.dispatchEvent(new Event("morphcursorchange"));
     }, [hasOrigin, open]);
 
     const content = (
@@ -244,10 +244,7 @@ export default function Dialog({
                     {title}
                 </div>
                 {description && (
-                    <div
-                        id={`${id}-description`}
-                        data-cursor="text"
-                    >
+                    <div id={`${id}-description`} data-cursor="text">
                         {description}
                     </div>
                 )}
@@ -274,7 +271,9 @@ export default function Dialog({
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby={`${id}-title`}
-                    aria-describedby={description ? `${id}-description` : undefined}
+                    aria-describedby={
+                        description ? `${id}-description` : undefined
+                    }
                 >
                     <button
                         type="button"

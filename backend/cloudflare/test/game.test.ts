@@ -61,7 +61,6 @@ test("shared gameplay is used unmodified by Workers", () => {
     assert.equal(state.room.bombs?.[0].wordIndex, 0);
 });
 
-
 test("item selection diagnostics report the previous and assigned item", () => {
     let state = blank();
     state.room.items.push({
@@ -84,7 +83,8 @@ test("item selection diagnostics report the previous and assigned item", () => {
         now: 1000,
         random: () => 0,
         rules,
-        onItemSelected: (selection: ItemSelection) => selections.push(selection),
+        onItemSelected: (selection: ItemSelection) =>
+            selections.push(selection),
     };
     state = applyGameEvent(
         state,
@@ -96,14 +96,17 @@ test("item selection diagnostics report the previous and assigned item", () => {
         },
         context,
     ).state;
-    state = applyGameEvent(state, { type: "deadline" }, {
-        ...context,
-        now: 4000,
-    }).state;
+    state = applyGameEvent(
+        state,
+        { type: "deadline" },
+        {
+            ...context,
+            now: 4000,
+        },
+    ).state;
 
-    const currentHolder = state.room.users[
-        state.room.bombs?.[0]?.holder ?? 0
-    ].id;
+    const currentHolder =
+        state.room.users[state.room.bombs?.[0]?.holder ?? 0].id;
     state = applyGameEvent(
         state,
         { type: "word:success", playerId: currentHolder },

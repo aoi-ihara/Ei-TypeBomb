@@ -6,7 +6,11 @@ export type RoomListSelection = {
     scrollTop: number;
 };
 
-export function roomListRenderCount(roomIds: readonly string[], selectedId: string | undefined, pageSize: number) {
+export function roomListRenderCount(
+    roomIds: readonly string[],
+    selectedId: string | undefined,
+    pageSize: number,
+) {
     const index = selectedId ? roomIds.indexOf(selectedId) : -1;
     // Leave a page of room below the target so the first restoration is
     // clamped by the actual end of the list instead of by the loading sentinel.
@@ -16,7 +20,12 @@ export function roomListRenderCount(roomIds: readonly string[], selectedId: stri
 export function centerRoomListCard(card: HTMLElement) {
     const { top, height } = card.getBoundingClientRect();
     const viewport = window.visualViewport;
-    const center = viewport ? viewport.offsetTop + viewport.height / 2 : document.documentElement.clientHeight / 2;
+    const center = viewport
+        ? viewport.offsetTop + viewport.height / 2
+        : document.documentElement.clientHeight / 2;
     // Scroll the document once. The browser clamps the requested position.
-    window.scrollTo({ top: window.scrollY + top + height / 2 - center, behavior: "instant" });
+    window.scrollTo({
+        top: window.scrollY + top + height / 2 - center,
+        behavior: "instant",
+    });
 }
