@@ -356,7 +356,7 @@ export default function GameView({
 
     return (
         <div
-            className={`flex flex-col ${soloMode ? "" : "md:flex-row"} w-full h-full ${isOnlineSelection ? "min-h-0 overflow-y-auto" : ""}`}
+            className={`flex flex-col ${soloMode ? "" : "md:flex-row"} ${isOnlineSelection ? "min-h-0 overflow-y-auto" : ""} w-full h-full`}
         >
             {!soloMode && (
                 <div role="status" className="sr-only">
