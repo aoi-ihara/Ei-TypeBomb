@@ -410,7 +410,12 @@ test("account layout preserves integrations, security, sign-out and protected ne
     );
     assert.match(page, /<Integrations \/>/);
     assert.equal(
-        existsSync(new URL("../app/(auth)/account/apps/page.tsx", `file://${__filename}`)),
+        existsSync(
+            new URL(
+                "../app/(auth)/account/apps/page.tsx",
+                `file://${__filename}`,
+            ),
+        ),
         false,
     );
     assert.match(entry, /redirect\("\/account\/settings"\)/);

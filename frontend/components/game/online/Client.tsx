@@ -956,39 +956,34 @@ export default function Clinet({
                 }
             });
 
-            socket.on(
-                "game:end",
-                ({ losers }: { losers: GameLoser[] }) => {
-                    if (!selected || socketRef.current !== socket) return;
-                    explode();
-                    const didLose = losers.some(
-                        (loser) => loser.id === userIdRef.current,
-                    );
-                    finishUnansweredRecall(didLose ? "exploded" : "game_ended");
-                    setResult(didLose);
-                    void memorySyncRef.current?.queue.flush();
-                    setLoserNames(
-                        losers.map(
-                            (loser) => loser.displayName ?? "プレイヤー",
-                        ),
-                    );
+            socket.on("game:end", ({ losers }: { losers: GameLoser[] }) => {
+                if (!selected || socketRef.current !== socket) return;
+                explode();
+                const didLose = losers.some(
+                    (loser) => loser.id === userIdRef.current,
+                );
+                finishUnansweredRecall(didLose ? "exploded" : "game_ended");
+                setResult(didLose);
+                void memorySyncRef.current?.queue.flush();
+                setLoserNames(
+                    losers.map((loser) => loser.displayName ?? "プレイヤー"),
+                );
 
-                    const gameId = activeGameRef.current;
-                    if (gameId) {
-                        activeGameRef.current = null;
-                        const properties = {
-                            game_id: gameId,
-                            game_number: gameNumberRef.current,
-                        };
-                        captureGame("game_finished", gameContext, properties);
-                        captureGame(
-                            didLose ? "game_lost" : "game_won",
-                            gameContext,
-                            properties,
-                        );
-                    }
-                },
-            );
+                const gameId = activeGameRef.current;
+                if (gameId) {
+                    activeGameRef.current = null;
+                    const properties = {
+                        game_id: gameId,
+                        game_number: gameNumberRef.current,
+                    };
+                    captureGame("game_finished", gameContext, properties);
+                    captureGame(
+                        didLose ? "game_lost" : "game_won",
+                        gameContext,
+                        properties,
+                    );
+                }
+            });
         };
 
         const startFailover = () => {
