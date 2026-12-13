@@ -474,7 +474,9 @@ export default function GameView({
                             <div
                                 className={`flex flex-col animate-appear w-full ${isOnlineWaiting ? "shrink-0" : questionHeight}`}
                             >
-                                <div className={`flex ${isOnlineWaiting ? "" : questionHeight}`}>
+                                <div
+                                    className={`flex ${isOnlineWaiting ? "" : questionHeight}`}
+                                >
                                     <div
                                         className={`w-full flex flex-col items-center justify-center gap-4 ${isOnlineSelection ? "min-h-min" : ""}`}
                                     >
