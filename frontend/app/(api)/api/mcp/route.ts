@@ -245,7 +245,7 @@ const roomProperties = {
         type: "string",
         enum: ["public", "unlisted", "private"],
         description:
-            "公開範囲。privateはパスワードなしでも設定可能。publicとunlistedではパスワードを削除します。",
+            "公開設定。privateはパスワードなしでも設定可能。publicとunlistedではパスワードを削除します。",
     },
     max_players: { type: "integer", minimum: 2, maximum: 16 },
     bomb_count: { type: "integer", minimum: 1, maximum: 4 },
@@ -284,7 +284,7 @@ const learningStatusProperty = {
     type: "boolean",
     default: false,
     description:
-        "trueの場合のみ、認証ユーザー本人の学習状態（予測保持率・現在/3時間後/24時間後の定着数）を返します。",
+        "trueの場合のみ、認証ユーザー本人の学習状況（予測保持率・現在/3時間後/24時間後の定着数）を返します。",
 };
 
 const listSetsTool = {
@@ -339,7 +339,7 @@ const tools = [
     {
         name: "create_set",
         description:
-            "認証中のユーザーのEi-TypeBombセットを作成します。公開範囲の省略時は非公開です。非公開はパスワードなし（所有者のみ）またはパスワード付きにできます。作成後はEi-TypeBombで通常どおり利用できます。",
+            "認証中のユーザーのEi-TypeBombセットを作成します。公開設定の省略時は非公開です。非公開はパスワードなし（セットの作成者のみ）またはパスワード付きにできます。作成後はEi-TypeBombで通常どおり利用できます。",
         inputSchema: {
             type: "object",
             properties: {
@@ -730,7 +730,7 @@ async function callTool(
             page.some((room) => !learningStatuses.has(room.id))
         ) {
             return toolError(
-                "学習状態を取得できませんでした。セットのアクセス権限を確認してください。",
+                "学習状況を取得できませんでした。セットのアクセス権限を確認してください。",
                 "LEARNING_STATUS_UNAVAILABLE",
             );
         }
@@ -924,7 +924,7 @@ async function callTool(
                 : null;
         if (learningStatuses && !learningStatuses.has(room.id as string)) {
             return toolError(
-                "学習状態を取得できませんでした。",
+                "学習状況を取得できませんでした。",
                 "LEARNING_STATUS_UNAVAILABLE",
             );
         }
@@ -1242,13 +1242,13 @@ export async function POST(request: NextRequest) {
         if (error instanceof McpLearningRowLimitError) {
             result = toolError(
                 params.name === "list_sets"
-                    ? "学習状態の取得行数上限に達しました。limitを減らして再取得してください。"
-                    : "このセットの学習状態が取得行数上限を超えています。include_learning_statusをfalseにするとセットのみ取得できます。",
+                    ? "学習状況の取得行数上限に達しました。limitを減らして再取得してください。"
+                    : "このセットの学習状況が取得行数上限を超えています。include_learning_statusをfalseにするとセットのみ取得できます。",
                 "LEARNING_STATUS_ROW_LIMIT",
             );
         } else if (error instanceof McpLearningRateLimitError) {
             result = toolError(
-                "学習状態の取得回数制限に達しました。時間をおいて再試行してください。",
+                "学習状況の取得回数制限に達しました。時間をおいて再試行してください。",
                 "LEARNING_STATUS_RATE_LIMIT",
             );
         } else {

@@ -87,7 +87,7 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                                     {itemCount}
                                 </span>
                                 <span className="opacity-50 text-sm">
-                                    個の単語
+                                    個の問題
                                 </span>
                             </span>
                         </div>

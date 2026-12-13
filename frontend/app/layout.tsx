@@ -48,11 +48,11 @@ export const metadata: Metadata = {
     metadataBase: new URL(getEtbBaseUrl()),
     title: "ETB",
     description:
-        "好きな単語リストで、友達と一緒にタイピングゲームをプレイしながら単語を覚えられるオンラインゲーム。",
+        "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。",
     openGraph: {
         title: "ETB",
         description:
-            "好きな単語リストで、友達と一緒にタイピングゲームをプレイしながら単語を覚えられるオンラインゲーム。",
+            "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。",
         url: getEtbBaseUrl(),
         siteName: "ETB",
         images: [
@@ -69,7 +69,7 @@ export const metadata: Metadata = {
         card: "summary_large_image",
         title: "ETB",
         description:
-            "好きな単語リストで、友達と一緒にタイピングゲームをプレイしながら単語を覚えられるオンラインゲーム。",
+            "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。",
         images: ["/hero.png"],
     },
     icons: {

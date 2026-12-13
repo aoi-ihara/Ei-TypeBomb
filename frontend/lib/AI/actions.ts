@@ -39,7 +39,7 @@ export async function generateWordsAction(
             error:
                 error instanceof GenerationUsageError
                     ? error.message
-                    : "単語の生成に失敗しました。もう一度お試しください。",
+                    : "問題の生成に失敗しました。もう一度お試しください。",
         };
     }
 }

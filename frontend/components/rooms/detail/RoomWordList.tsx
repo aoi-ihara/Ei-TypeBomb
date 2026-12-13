@@ -36,7 +36,7 @@ export default function RoomWordList({ words }: { words: RoomWord[] }) {
                     ))
             ) : (
                 <p className="opacity-50 italic" data-cursor="text">
-                    単語なし
+                    問題なし
                 </p>
             )}
             {visibleCount < words.length && (
@@ -46,7 +46,7 @@ export default function RoomWordList({ words }: { words: RoomWord[] }) {
                         setVisibleCount((count) => count + PAGE_SIZE)
                     }
                 >
-                    単語をさらに表示
+                    問題をさらに表示
                 </Button>
             )}
         </section>

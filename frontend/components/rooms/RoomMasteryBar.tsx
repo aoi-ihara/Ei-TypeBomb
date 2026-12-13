@@ -14,7 +14,7 @@ export default function RoomMasteryBar({
             className={`${crossfade ? "relative overflow-hidden" : "room-mastery-enter"} ${className ?? ""} w-full`}
             style={crossfade ? undefined : { background: mastery.gradient }}
             role="progressbar"
-            aria-label="単語の記憶安定度の分布"
+            aria-label="問題の記憶安定度の分布"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={

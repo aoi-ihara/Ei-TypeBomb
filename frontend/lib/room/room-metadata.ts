@@ -4,7 +4,7 @@ import { getRoomPath } from "@/lib/room/urls";
 import type { RoomRoute } from "./urls";
 
 const DEFAULT_DESCRIPTION =
-    "好きな単語リストで、友達と一緒にタイピングゲームをプレイしながら単語を覚えられるオンラインゲーム。";
+    "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。";
 
 export function roomMetadata(
     room: {

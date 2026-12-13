@@ -8,6 +8,7 @@ import Button from "@/components/ui/Button";
 import Menu, { type MenuItem } from "@/components/ui/Menu";
 import Dialog from "@/components/ui/Dialog";
 import {
+    ANSWER_MODE_LABELS,
     type AnswerModeOption,
     normalizeAnswerMode,
     type OfflineAnswerMode,
@@ -32,9 +33,9 @@ const offlineMenuItems: Record<
     OfflineAnswerMode,
     Pick<MenuItem, "label" | "icon">
 > = {
-    input: { label: "タイピング", icon: "keyboard" },
-    selection: { label: "選択問題", icon: "menu" },
-    card: { label: "カード", icon: "playingCardsFan" },
+    input: { label: ANSWER_MODE_LABELS.input, icon: "keyboard" },
+    selection: { label: ANSWER_MODE_LABELS.selection, icon: "menu" },
+    card: { label: ANSWER_MODE_LABELS.card, icon: "playingCardsFan" },
 };
 
 const validDisplayName = (name: string) =>
@@ -140,7 +141,7 @@ export default function PlayRoom({
     ) => {
         if (itemCount === 0) {
             setError(
-                "このセットには単語がありません。セットの所有者が単語を追加するまでプレイできません。",
+                "このセットには問題がありません。セットの作成者が問題を追加するまでプレイできません。",
             );
             return;
         }
@@ -188,7 +189,7 @@ export default function PlayRoom({
         if (joinPending.current || turnstile) return;
         if (itemCount === 0) {
             setError(
-                "このセットには単語がありません。セットの所有者が単語を追加するまでプレイできません。",
+                "このセットには問題がありません。セットの作成者が問題を追加するまでプレイできません。",
             );
             return;
         }
@@ -265,7 +266,7 @@ export default function PlayRoom({
         const trigger = chooseAnswerMode ? (
             <div className="grid">
                 <Menu
-                    name="出題形式"
+                    name="学習形式"
                     button={button}
                     items={availableAnswerModes.map(({ value }) => ({
                         ...offlineMenuItems[value],
