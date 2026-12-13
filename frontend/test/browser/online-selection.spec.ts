@@ -42,7 +42,9 @@ for (const viewport of [
                 .toBe(true);
         }
 
-        await page.getByRole("button", { name: "Offline", exact: true }).click();
+        await page
+            .getByRole("button", { name: "Offline", exact: true })
+            .click();
         for (const choice of await choices.all()) {
             await expect(choice.locator("..")).toHaveAttribute(
                 "data-variant",

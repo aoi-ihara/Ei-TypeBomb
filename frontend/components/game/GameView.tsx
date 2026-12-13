@@ -454,9 +454,13 @@ export default function GameView({
                 >
                     {room && !serverError ? (
                         isParticipant ? (
-                            <div className={`flex flex-col animate-appear w-full ${questionHeight}`}>
+                            <div
+                                className={`flex flex-col animate-appear w-full ${questionHeight}`}
+                            >
                                 <div className={`flex ${questionHeight}`}>
-                                    <div className={`w-full flex flex-col items-center justify-center gap-4 ${isOnlineSelection ? "min-h-min" : ""}`}>
+                                    <div
+                                        className={`w-full flex flex-col items-center justify-center gap-4 ${isOnlineSelection ? "min-h-min" : ""}`}
+                                    >
                                         {isStarted ? (
                                             activeGame
                                         ) : preGameContent ? (
@@ -506,7 +510,9 @@ export default function GameView({
                                 </div>
                             </div>
                         ) : (
-                            <div className={`${questionHeight} w-full flex justify-center items-center`}>
+                            <div
+                                className={`${questionHeight} w-full flex justify-center items-center`}
+                            >
                                 {isStarted || roomHasSpace ? (
                                     isStarted ? (
                                         activeGame
