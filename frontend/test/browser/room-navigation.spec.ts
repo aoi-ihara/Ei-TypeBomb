@@ -815,7 +815,7 @@ test("direct room details show save and share side by side", async ({
     );
     await page.goto(roomUrl(0));
     const save = page.getByRole("button", {
-        name: "セットを保存",
+        name: "保存",
         exact: true,
     });
     const share = page.getByRole("button", { name: "共有", exact: true });
@@ -866,7 +866,7 @@ test("direct room details hide saving for a guest", async ({ page }) => {
         page.getByRole("button", { name: "読み込み中…", exact: true }),
     ).toHaveCount(0);
     await expect(
-        page.getByRole("button", { name: "セットを保存", exact: true }),
+        page.getByRole("button", { name: "保存", exact: true }),
     ).toHaveCount(0);
     await expect(
         page.getByRole("button", { name: "保存を解除", exact: true }),
