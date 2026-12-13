@@ -33,10 +33,16 @@ export const getEffectiveAnswerMode = (
 
 export type AnswerModeOption = { value: OfflineAnswerMode; label: string };
 
+export const ANSWER_MODE_LABELS: Readonly<Record<OfflineAnswerMode, string>> = {
+    input: "タイピング",
+    selection: "選択",
+    card: "カード",
+};
+
 const ANSWER_MODE_OPTIONS: AnswerModeOption[] = [
-    { value: "input", label: "入力" },
-    { value: "selection", label: "選択" },
-    { value: "card", label: "カード" },
+    { value: "input", label: ANSWER_MODE_LABELS.input },
+    { value: "selection", label: ANSWER_MODE_LABELS.selection },
+    { value: "card", label: ANSWER_MODE_LABELS.card },
 ];
 
 export const normalizeAnswerMode = (

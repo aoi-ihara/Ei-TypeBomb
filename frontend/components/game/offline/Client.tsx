@@ -1214,7 +1214,7 @@ export default function Client({
                                                 <Icon name="keyboard" />
                                             </span>
                                             <span data-cursor="text">
-                                                入力問題では、英語・日本語ともに
+                                                タイピングでは、英語・日本語ともに
                                                 <strong>半角</strong>
                                                 で入力してください。
                                             </span>

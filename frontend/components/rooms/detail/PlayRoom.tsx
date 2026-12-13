@@ -8,6 +8,7 @@ import Button from "@/components/ui/Button";
 import Menu, { type MenuItem } from "@/components/ui/Menu";
 import Dialog from "@/components/ui/Dialog";
 import {
+    ANSWER_MODE_LABELS,
     type AnswerModeOption,
     normalizeAnswerMode,
     type OfflineAnswerMode,
@@ -32,9 +33,9 @@ const offlineMenuItems: Record<
     OfflineAnswerMode,
     Pick<MenuItem, "label" | "icon">
 > = {
-    input: { label: "タイピング", icon: "keyboard" },
-    selection: { label: "選択問題", icon: "menu" },
-    card: { label: "カード", icon: "playingCardsFan" },
+    input: { label: ANSWER_MODE_LABELS.input, icon: "keyboard" },
+    selection: { label: ANSWER_MODE_LABELS.selection, icon: "menu" },
+    card: { label: ANSWER_MODE_LABELS.card, icon: "playingCardsFan" },
 };
 
 const validDisplayName = (name: string) =>

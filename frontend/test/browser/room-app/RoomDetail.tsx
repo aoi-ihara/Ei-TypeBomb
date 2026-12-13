@@ -8,6 +8,7 @@ import RoomAuthorLink from "@/components/rooms/detail/RoomAuthorLink";
 import RoomShareActions from "@/components/rooms/detail/RoomShareActions";
 import RoomSaveAction from "@/components/rooms/detail/RoomSaveAction";
 import PlayRoom from "@/components/rooms/detail/PlayRoom";
+import { ANSWER_MODE_LABELS } from "@/lib/answer-mode";
 import FixtureRelatedRooms from "./FixtureRelatedRooms";
 import { rooms } from "./room-list";
 
@@ -53,8 +54,8 @@ export default async function Detail({
                         alreadyAuthorized
                         itemCount={2}
                         availableAnswerModes={[
-                            { value: "input", label: "入力" },
-                            { value: "card", label: "カード" },
+                            { value: "input", label: ANSWER_MODE_LABELS.input },
+                            { value: "card", label: ANSWER_MODE_LABELS.card },
                         ]}
                         isOwner={false}
                         isSignedIn={false}

@@ -40,6 +40,7 @@ import {
     DISABLABLE_FORMATS,
     orderedDisabledFormats,
 } from "../../../../backend/shared/study-formats";
+import { ANSWER_MODE_LABELS, answerModeFromFormat } from "@/lib/answer-mode";
 import Toggle from "@/components/ui/Toggle";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
@@ -1239,7 +1240,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     onClose={() => setShowStudyFormats(false)}
                 >
                     {DISABLABLE_FORMATS.map((format) => {
-                        const label = format === "typing" ? "入力" : "選択";
+                        const label = ANSWER_MODE_LABELS[answerModeFromFormat(format)];
                         return (
                             <Toggle
                                 label={label}

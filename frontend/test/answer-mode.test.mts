@@ -74,6 +74,14 @@ test("the answer-mode selector offers card even when no answer is typable", () =
     );
 });
 
+test("answer-mode options use the canonical Japanese labels", () => {
+    assert.deepEqual(getAnswerModeOptions(items), [
+        { value: "input", label: "タイピング" },
+        { value: "selection", label: "選択" },
+        { value: "card", label: "カード" },
+    ]);
+});
+
 test("typing uses only the first valid kana candidate, then the original answer", () => {
     for (const [answer, readings, expected] of [
         ["猫", ["ねこ"], "ねこ"],
