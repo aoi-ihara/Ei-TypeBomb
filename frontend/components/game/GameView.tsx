@@ -165,9 +165,14 @@ export default function GameView({
         currentItem !== null &&
         answerMode !== "card" &&
         getEffectiveAnswerMode(currentItem, answerMode) === "selection";
-    // Selection questions must contribute their natural height, even while
-    // the surrounding online panel is transitioning to its compact height.
-    const questionHeight = isOnlineSelection ? "flex-1 min-h-min" : "h-full";
+    const isCompactOnlineSelection =
+        isOnlineSelection &&
+        (!isParticipant || currentTurnUser?.id !== userId);
+    const questionHeight = isCompactOnlineSelection
+        ? "shrink-0"
+        : isOnlineSelection
+          ? "flex-1 min-h-min"
+          : "h-full";
     const hasDuplicatePrompt =
         currentItem?.type === "typed_recall" &&
         getRoomItems(room).filter(
@@ -445,12 +450,12 @@ export default function GameView({
             )}
 
             <div
-                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 ${reserveTopSpace ? "pt-17" : "pt-4"} h-full justify-end flex flex-col ${isOnlineSelection ? "min-h-min min-w-0" : ""}`}
+                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 ${reserveTopSpace ? "pt-17" : "pt-4"} ${isCompactOnlineSelection ? "h-auto shrink-0 md:h-full md:shrink" : "h-full"} justify-end flex flex-col ${isOnlineSelection ? "min-h-min min-w-0" : ""}`}
             >
                 <div
                     inert={isReconnecting || isPaused}
                     data-game-panel
-                    className={`flex flex-col ${!soloMode && "bg-(--color-background-secondary)"} transition-all duration-(--duration-etb) ease-etb-game ${isOnlineSelection ? "min-h-min" : "min-h-0"} ${isReconnecting ? "opacity-50" : ""} ${soloMode ? "h-full items-center" : !room || serverError ? "h-14" : isSpectator && !isStarted ? "opacity-0 scale-95" : isParticipant ? (isStarted ? (currentTurnUser?.id === userId ? "h-full" : "h-68") : preGameContent ? "h-full" : "h-48") : isStarted ? "h-64" : "h-14"} ${!soloMode && "rounded-2xl p-2 w-full"}`}
+                    className={`flex flex-col ${!soloMode && "bg-(--color-background-secondary)"} transition-all duration-(--duration-etb) ease-etb-game ${isOnlineSelection ? "min-h-min" : "min-h-0"} ${isReconnecting ? "opacity-50" : ""} ${soloMode ? "h-full items-center" : !room || serverError ? "h-14" : isSpectator && !isStarted ? "opacity-0 scale-95" : isCompactOnlineSelection ? "h-auto shrink-0" : isParticipant ? (isStarted ? (currentTurnUser?.id === userId ? "h-full" : "h-68") : preGameContent ? "h-full" : "h-48") : isStarted ? "h-64" : "h-14"} ${!soloMode && "rounded-2xl p-2 w-full"}`}
                 >
                     {room && !serverError ? (
                         isParticipant ? (
@@ -594,7 +599,9 @@ export default function GameView({
                     {roomTitle}
                 </div>
             ) : (
-                <div className="w-full relative md:order-1 flex justify-center items-center h-full">
+                <div
+                    className={`w-full relative md:order-1 flex justify-center items-center ${isOnlineSelection ? "min-w-0 min-h-106 flex-1 pt-10 md:h-full md:min-h-0 md:flex-initial md:pt-0" : "h-full"}`}
+                >
                     <div className="absolute top-0 left-0 pl-4 md:pt-4 w-1/2 md:w-full flex items-center">
                         {roomTitle}
                     </div>

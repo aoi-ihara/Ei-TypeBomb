@@ -158,7 +158,7 @@ export default function SelectionQuestionView({
                         type="button"
                         aria-keyshortcuts={String(index + 1)}
                         variant={choiceVariant}
-                        padding="large"
+                        padding={choiceVariant === "primary" ? "middle" : "large"}
                         alignment="left"
                         className="w-full"
                         disabled={disabled || wrongOptions.has(index)}

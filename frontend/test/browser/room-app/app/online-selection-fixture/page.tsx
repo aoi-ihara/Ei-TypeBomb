@@ -12,6 +12,12 @@ const items: Item[] = ["apple", "banana", "orange", "grape"].map(
         answer: answer.repeat(12),
     }),
 );
+const shortItems: Item[] = items.map((item) => ({
+    ...item,
+    id: `${item.id}-short`,
+    prompt: "question",
+    answer: item.id,
+}));
 const room: Room = {
     id: "online-selection",
     title: "Selection test",
@@ -26,6 +32,8 @@ const users = [
 export default function OnlineSelectionFixture() {
     const [userId, setUserId] = useState("one");
     const [soloMode, setSoloMode] = useState(false);
+    const [shortQuestion, setShortQuestion] = useState(false);
+    const activeItems = shortQuestion ? shortItems : items;
     return (
         <div
             className="flex h-full min-h-0 w-full flex-col"
@@ -56,6 +64,9 @@ export default function OnlineSelectionFixture() {
                 >
                     Spectator
                 </button>
+                <button onClick={() => setShortQuestion(true)}>
+                    Short question
+                </button>
                 <button
                     onClick={() => {
                         setUserId("one");
@@ -67,19 +78,19 @@ export default function OnlineSelectionFixture() {
             </div>
             <div className="min-h-0 flex-1">
                 <GameView
-                    room={room}
+                    room={{ ...room, items: activeItems }}
                     users={users}
                     positions={[]}
                     userId={userId}
                     currentTurn={0}
                     bombStatus={0}
-                    currentItem={items[0]}
+                    currentItem={activeItems[0]}
                     currentInput=""
                     isStarted
                     isSpectator={userId === "spectator"}
                     result={null}
                     answerMode="selection"
-                    choiceOptions={items.map((item) => item.answer)}
+                    choiceOptions={activeItems.map((item) => item.answer)}
                     soloMode={soloMode}
                     reserveTopSpace={false}
                     onSuccess={() => {}}
