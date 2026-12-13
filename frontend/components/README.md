@@ -43,4 +43,4 @@ This change deliberately preserves the internal behavior of `TypingView` and `Ed
 
 ## Dialog
 
-Use `Dialog` for both regular and Morph dialogs. Omit `button` for the existing fade/scale transition; supply `button` for an anchored Morph transition. The heading, description, actions and common dismissal behavior are shared. Do not add new `MorphDialog` imports.
+Use `Dialog` for both regular and Morph dialogs. Omit `button` for the existing fade/scale transition; supply `button` for an anchored Morph transition. The heading, description, actions and common dismissal behavior are shared.

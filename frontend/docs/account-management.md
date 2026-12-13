@@ -12,7 +12,7 @@ empty state when MCP OAuth is disabled. The **セキュリティ** section group
 email-address and password changes.
 
 The account entry point (`/account`) redirects to `/account/settings`.
-Authorized apps are managed at `/account/integrations` (legacy `/account/apps` redirects there); security remains at
+Authorized apps are managed at `/account/integrations`; security remains at
 `/account/security`.
 
 ## Deployment configuration
