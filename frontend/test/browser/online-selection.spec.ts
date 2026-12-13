@@ -66,7 +66,9 @@ for (const viewport of [
                             parseFloat(style.paddingBottom)
                         );
                     });
-                    return Math.abs(bounds.height - content.height - padding) <= 1;
+                    return (
+                        Math.abs(bounds.height - content.height - padding) <= 1
+                    );
                 })
                 .toBe(true);
         }

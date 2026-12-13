@@ -166,8 +166,7 @@ export default function GameView({
         answerMode !== "card" &&
         getEffectiveAnswerMode(currentItem, answerMode) === "selection";
     const isCompactOnlineSelection =
-        isOnlineSelection &&
-        (!isParticipant || currentTurnUser?.id !== userId);
+        isOnlineSelection && (!isParticipant || currentTurnUser?.id !== userId);
     const questionHeight = isCompactOnlineSelection
         ? "shrink-0"
         : isOnlineSelection

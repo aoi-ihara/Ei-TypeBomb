@@ -1240,7 +1240,8 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     onClose={() => setShowStudyFormats(false)}
                 >
                     {DISABLABLE_FORMATS.map((format) => {
-                        const label = ANSWER_MODE_LABELS[answerModeFromFormat(format)];
+                        const label =
+                            ANSWER_MODE_LABELS[answerModeFromFormat(format)];
                         return (
                             <Toggle
                                 label={label}
