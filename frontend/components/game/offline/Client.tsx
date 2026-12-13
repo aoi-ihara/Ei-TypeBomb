@@ -62,7 +62,7 @@ import {
     loadPlaygroundMemory,
     startMemorySync,
 } from "@/lib/playground/memory-client";
-import { Icon } from "@/components/ui/Icon";
+import GameInstructions from "@/components/game/GameInstructions";
 import {
     getOfflineItemMode,
     getTypingAnswer,
@@ -74,7 +74,6 @@ import {
 type Props = {
     room: Room;
     answerMode: OfflineAnswerMode;
-    autoStart?: boolean;
     visibility: RoomVisibility;
 };
 
@@ -93,7 +92,6 @@ const clampTypingDelay = (delayMs: number) =>
 export default function Client({
     room: sourceRoom,
     answerMode: requestedAnswerMode,
-    autoStart = false,
     visibility,
 }: Readonly<Props>) {
     const router = useRouter();
@@ -542,14 +540,7 @@ export default function Client({
     ]);
 
     useEffect(() => {
-        if (!autoStart || !memoryReady) return;
-        const frame = requestAnimationFrame(startFromInstructions);
-        return () => cancelAnimationFrame(frame);
-    }, [autoStart, memoryReady, startFromInstructions]);
-
-    useEffect(() => {
         if (
-            autoStart ||
             !memoryReady ||
             !showInstructions ||
             initialGameStartedRef.current
@@ -578,7 +569,7 @@ export default function Client({
 
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [autoStart, memoryReady, showInstructions, startFromInstructions]);
+    }, [memoryReady, showInstructions, startFromInstructions]);
 
     const updateLocalMemory = useCallback(
         (item: Item, observation: RecallObservation) => {
@@ -1189,61 +1180,16 @@ export default function Client({
                                 セットへ戻る
                             </Button>
                         </div>
-                    ) : memoryReady && showInstructions && !autoStart ? (
+                    ) : memoryReady && showInstructions ? (
                         <div
                             className="flex flex-col gap-4 px-2"
                             role="region"
                             aria-label="オフラインプレイの操作方法"
                         >
-                            <div className="flex flex-col gap-4">
-                                {requestedAnswerMode === "card" ? (
-                                    <div className="flex gap-2">
-                                        <span className="shrink-0">
-                                            <Icon name="lightbulb" />
-                                        </span>
-                                        <span data-cursor="text">
-                                            斜線部分をタップ、またはEnterキーで解答を表示します。
-                                            不正解は左矢印キーまたは1、正解は右矢印キーまたは2で選択できます。
-                                            分からない場合はスペースキーを2回押してください。
-                                        </span>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="flex gap-2">
-                                            <span className="shrink-0">
-                                                <Icon name="keyboard" />
-                                            </span>
-                                            <span data-cursor="text">
-                                                タイピングでは、英語・日本語ともに
-                                                <strong>半角</strong>
-                                                で入力してください。
-                                            </span>
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <span className="shrink-0">
-                                                <Icon name="lightbulb" />
-                                            </span>
-                                            <span data-cursor="text">
-                                                オフラインプレイの場合は、
-                                                <strong>
-                                                    スペースキーを2回押す
-                                                </strong>
-                                                と解答を見ることができます。
-                                            </span>
-                                        </div>
-                                    </>
-                                )}
-                                {!isSignedIn && (
-                                    <div className="flex gap-2">
-                                        <span className="shrink-0">
-                                            <Icon name="user" />
-                                        </span>
-                                        <span data-cursor="text">
-                                            サインインすることで、ブラウザを超えて問題の学習データが同期されます。
-                                        </span>
-                                    </div>
-                                )}
-                            </div>
+                            <GameInstructions
+                                formats={Object.values(itemFormats)}
+                                showSync={!isSignedIn}
+                            />
 
                             <div className="flex flex-col gap-4">
                                 <Button

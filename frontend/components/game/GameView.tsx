@@ -5,7 +5,10 @@ import type {
     SelectionAnswerHandler,
 } from "@/lib/recall-types";
 
-import type { StudyAnswer } from "../../../backend/shared/study-formats";
+import {
+    getOnlineStudyFormat,
+    type StudyAnswer,
+} from "../../../backend/shared/study-formats";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import SlideTransition from "@/components/layout/SlideTransition";
 import { getQuestionSlideDistance } from "@/components/game/question-slide-distance";
@@ -21,11 +24,13 @@ import type {
     RecallProgress,
 } from "@/lib/playground/memory";
 import {
+    answerModeFromFormat,
     getEffectiveAnswerMode,
     type OfflineAnswerMode,
 } from "@/lib/answer-mode";
 import { getRoomItems } from "@/lib/item";
 import GameNotice, { type GameNoticeProps } from "@/components/game/GameNotice";
+import GameInstructions from "@/components/game/GameInstructions";
 
 type Props = {
     room: Room | null;
@@ -159,6 +164,14 @@ export default function GameView({
     const currentTurnUser = users[currentTurn] as User | undefined;
     const isReconnecting = room !== null && connection !== null;
     const isParticipant = users.some((user) => user.id === userId);
+    const isOnlineWaiting =
+        !soloMode &&
+        isParticipant &&
+        !isStarted &&
+        !preGameContent &&
+        !!room &&
+        !serverError;
+    const waitingItems = isOnlineWaiting ? getRoomItems(room) : [];
     const isOnlineSelection =
         !soloMode &&
         isStarted &&
@@ -360,7 +373,7 @@ export default function GameView({
 
     return (
         <div
-            className={`flex flex-col ${soloMode ? "" : "md:flex-row"} ${isOnlineSelection ? "min-h-0 overflow-y-auto" : ""} w-full h-full`}
+            className={`flex flex-col ${soloMode ? "" : "md:flex-row"} ${isOnlineSelection || isOnlineWaiting ? "min-h-0 overflow-y-auto" : ""} w-full h-full`}
         >
             {!soloMode && (
                 <div role="status" className="sr-only">
@@ -449,19 +462,19 @@ export default function GameView({
             )}
 
             <div
-                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 ${reserveTopSpace ? "pt-17" : "pt-4"} ${isCompactOnlineSelection ? "h-auto shrink-0 md:h-full md:shrink" : "h-full"} justify-end flex flex-col ${isOnlineSelection ? "min-h-min min-w-0" : ""}`}
+                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 ${reserveTopSpace ? "pt-17" : "pt-4"} ${isCompactOnlineSelection || isOnlineWaiting ? "h-auto shrink-0 md:h-full md:shrink" : "h-full"} justify-end flex flex-col ${isOnlineSelection || isOnlineWaiting ? "min-h-min min-w-0" : ""}`}
             >
                 <div
                     inert={isReconnecting || isPaused}
                     data-game-panel
-                    className={`flex flex-col ${!soloMode && "bg-(--color-background-secondary)"} transition-all duration-(--duration-etb) ease-etb-game ${isOnlineSelection ? "min-h-min" : "min-h-0"} ${isReconnecting ? "opacity-50" : ""} ${soloMode ? "h-full items-center" : !room || serverError ? "h-14" : isSpectator && !isStarted ? "opacity-0 scale-95" : isCompactOnlineSelection ? "h-auto shrink-0" : isParticipant ? (isStarted ? (currentTurnUser?.id === userId ? "h-full" : "h-68") : preGameContent ? "h-full" : "h-48") : isStarted ? "h-64" : "h-14"} ${!soloMode && "rounded-2xl p-2 w-full"}`}
+                    className={`flex flex-col ${!soloMode && "bg-(--color-background-secondary)"} transition-all duration-(--duration-etb) ease-etb-game ${isOnlineSelection ? "min-h-min" : "min-h-0"} ${isReconnecting ? "opacity-50" : ""} ${soloMode ? "h-full items-center" : !room || serverError ? "h-14" : isSpectator && !isStarted ? "opacity-0 scale-95" : isCompactOnlineSelection ? "h-auto shrink-0" : isParticipant ? (isStarted ? (currentTurnUser?.id === userId ? "h-full" : "h-68") : preGameContent ? "h-full" : "h-auto shrink-0 md:max-h-full md:overflow-y-auto") : isStarted ? "h-64" : "h-14"} ${!soloMode && "rounded-2xl p-2 w-full"}`}
                 >
                     {room && !serverError ? (
                         isParticipant ? (
                             <div
-                                className={`flex flex-col animate-appear w-full ${questionHeight}`}
+                                className={`flex flex-col animate-appear w-full ${isOnlineWaiting ? "shrink-0" : questionHeight}`}
                             >
-                                <div className={`flex ${questionHeight}`}>
+                                <div className={`flex ${isOnlineWaiting ? "" : questionHeight}`}>
                                     <div
                                         className={`w-full flex flex-col items-center justify-center gap-4 ${isOnlineSelection ? "min-h-min" : ""}`}
                                     >
@@ -477,6 +490,23 @@ export default function GameView({
                                                 >
                                                     他のプレイヤーを待っています…
                                                 </div>
+                                                {isOnlineWaiting && (
+                                                    <div className="w-full px-2">
+                                                        <GameInstructions
+                                                            online
+                                                            formats={waitingItems.map(
+                                                                (item) =>
+                                                                    answerModeFromFormat(
+                                                                        getOnlineStudyFormat(
+                                                                            item,
+                                                                            waitingItems,
+                                                                            room.disabledFormats,
+                                                                        ),
+                                                                    ),
+                                                            )}
+                                                        />
+                                                    </div>
+                                                )}
                                                 <div
                                                     className="rounded-lg w-48 flex"
                                                     data-cursor="button"
@@ -599,7 +629,7 @@ export default function GameView({
                 </div>
             ) : (
                 <div
-                    className={`w-full relative md:order-1 flex justify-center items-center ${isOnlineSelection ? "min-w-0 min-h-106 flex-1 pt-10 md:h-full md:min-h-0 md:flex-initial md:pt-0" : "h-full"}`}
+                    className={`w-full relative md:order-1 flex justify-center items-center ${isOnlineSelection ? "min-w-0 min-h-106 flex-1 pt-10 md:h-full md:min-h-0 md:flex-initial md:pt-0" : isOnlineWaiting ? "min-h-48 flex-1 md:h-full md:min-h-0 md:flex-initial" : "h-full"}`}
                 >
                     <div className="absolute top-0 left-0 pl-4 md:pt-4 w-1/2 md:w-full flex items-center">
                         {roomTitle}

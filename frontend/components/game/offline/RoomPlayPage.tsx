@@ -30,7 +30,6 @@ export default async function OfflinePlayPage(request: RoomRequest) {
             withRoomQuery(getRoomPath(address, "offline"), {
                 ...request.query,
                 answerMode,
-                ...(options.length > 1 ? { autoStart: "0" } : {}),
             }),
         );
     }
@@ -56,11 +55,6 @@ export default async function OfflinePlayPage(request: RoomRequest) {
                     ownerUsername: address.ownerUsername,
                 }}
                 answerMode={answerMode}
-                autoStart={
-                    options.length === 1 ||
-                    (requestedMode === answerMode &&
-                        request.query.autoStart !== "0")
-                }
                 visibility={address.visibility}
             />
         </div>
