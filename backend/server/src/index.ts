@@ -251,7 +251,6 @@ for (const path of ["/cluster/route", "/cluster/report"]) {
                     logLocalAuthFailure,
                 );
                 exposeTimings();
-                // Preserve the existing route status contract and fallback behavior.
                 const forbidden =
                     error.phase === "room_token" ||
                     error.diagnosticCode === "ROOM_ACCESS_DENIED";

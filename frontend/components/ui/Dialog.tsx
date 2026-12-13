@@ -228,7 +228,6 @@ export default function Dialog({
         };
     }, [hasOrigin, anchor, open]);
 
-    // The ordinary dialog keeps its existing fade/scale presentation.
     useLayoutEffect(() => {
         if (!hasOrigin) window.dispatchEvent(new Event("morphcursorchange"));
     }, [hasOrigin, open]);

@@ -21,10 +21,7 @@ type Props = {
     onSelect?: (index: number) => void;
 };
 
-/**
- * Reuses the English h-16 / w-8 / font-mono key styling, while idle kana are
- * w-10 in the app font. The stable outer wrapper animates width changes.
- */
+/** The stable outer wrapper animates width changes. */
 export default function KanaTypingBoxes({
     answer,
     surface,

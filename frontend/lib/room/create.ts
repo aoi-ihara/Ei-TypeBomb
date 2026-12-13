@@ -46,7 +46,6 @@ export const createNewRoom = async () => {
         invalidatePublicRooms(),
         invalidateRoomDataCache(uuid, data.link),
     ]);
-    // Also expires old aliases and lists in the calling browser after a commit.
     revalidateRoomContent();
 
     after(async () => {

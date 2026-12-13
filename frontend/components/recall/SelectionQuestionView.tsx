@@ -55,7 +55,6 @@ export default function SelectionQuestionView({
 
     const revealHint = useCallback(() => {
         if (!allowHint || disabled || hasUsedHint) return;
-        // Preserve wrong choices while disabling every remaining distractor.
         setWrongOptions((previous) => {
             const next = new Set(previous);
             for (const index of getDistractorIndices(options, item.answer))
@@ -96,7 +95,6 @@ export default function SelectionQuestionView({
                 setIsCompleted(true);
                 onSuccess(index);
             } else {
-                // A wrong choice can never be submitted again this turn.
                 setWrongOptions((previous) => new Set(previous).add(index));
             }
         },
