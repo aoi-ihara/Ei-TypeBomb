@@ -1097,8 +1097,8 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         }
                         open={showPlayWarning}
                         onClose={() => setShowPlayWarning(false)}
-                        title="セットに単語がありません"
-                        description="ゲームをプレイするためには、セットに最低でも1つの単語が必要です。"
+                        title="セットに問題がありません"
+                        description="ゲームをプレイするためには、セットに最低でも1つの問題が必要です。"
                         alignment="vertical"
                     >
                         <Button
@@ -1327,7 +1327,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 data-cursor="text"
                 className="font-bold flex w-fit text-lg mt-4 ml-3"
             >
-                単語
+                問題
             </div>
 
             {items && (
@@ -1378,7 +1378,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         iconName="upload"
                     />
                     <Dialog
-                        title="単語のインポート"
+                        title="問題のインポート"
                         size="middle"
                         alignment="vertical"
                         open={showImportDialog}
@@ -1457,7 +1457,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
 
                                     setGeneratedWords([]);
                                     setGenerationError(
-                                        "単語の生成に失敗しました。もう一度お試しください。",
+                                        "問題の生成に失敗しました。もう一度お試しください。",
                                     );
                                 } finally {
                                     setIsGenerating(false);
@@ -1543,7 +1543,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                         childrenClassName="p-4 button-group-col items-center"
                     >
                         <div data-cursor="text" className="p-2">
-                            単語は2列のCSV、または問題と回答のペアを並べたJSONで貼り付けてください。
+                            問題は2列のCSV、または問題と回答のペアを並べたJSONで貼り付けてください。
                             <Button
                                 onClick={() => setShowImportDialog(true)}
                                 variant="text"
@@ -1557,7 +1557,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                             inputClassName="h-48"
                             font="mono"
                             onChange={(e) => setImportData(e.target.value)}
-                            label="単語データ"
+                            label="問題データ"
                         />
                         {importData && (
                             <div className="w-full animate-appear grid gap-4 grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">

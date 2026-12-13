@@ -1157,10 +1157,10 @@ export default function Client({
                     memoryReady && nextReviewAt !== null ? (
                         <div className="flex flex-col gap-4 px-2" role="status">
                             <p className="font-bold">
-                                すべての単語が復習待ちです
+                                すべての問題が復習待ちです
                             </p>
                             <p>
-                                新しい単語の導入を止め、復習期限を待っています。
+                                新しい問題の導入を止め、復習期限を待っています。
                                 次の復習は
                                 {new Date(nextReviewAt).toLocaleString(
                                     "ja-JP",
@@ -1239,7 +1239,7 @@ export default function Client({
                                             <Icon name="user" />
                                         </span>
                                         <span data-cursor="text">
-                                            サインインすることで、ブラウザを超えて単語の学習データが同期されます。
+                                            サインインすることで、ブラウザを超えて問題の学習データが同期されます。
                                         </span>
                                     </div>
                                 )}

@@ -174,7 +174,7 @@ export default function RoomCard({
                                 <span className="font-bold font-mono">
                                     {room.itemCount ?? room.items?.length ?? 0}
                                 </span>
-                                <span className="text-sm">個の単語</span>
+                                <span className="text-sm">個の問題</span>
                             </span>
                         </div>
                     </div>

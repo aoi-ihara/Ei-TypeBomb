@@ -141,7 +141,7 @@ export default function PlayRoom({
     ) => {
         if (itemCount === 0) {
             setError(
-                "このセットには単語がありません。セットの所有者が単語を追加するまでプレイできません。",
+                "このセットには問題がありません。セットの作成者が問題を追加するまでプレイできません。",
             );
             return;
         }
@@ -189,7 +189,7 @@ export default function PlayRoom({
         if (joinPending.current || turnstile) return;
         if (itemCount === 0) {
             setError(
-                "このセットには単語がありません。セットの所有者が単語を追加するまでプレイできません。",
+                "このセットには問題がありません。セットの作成者が問題を追加するまでプレイできません。",
             );
             return;
         }
@@ -266,7 +266,7 @@ export default function PlayRoom({
         const trigger = chooseAnswerMode ? (
             <div className="grid">
                 <Menu
-                    name="出題形式"
+                    name="学習形式"
                     button={button}
                     items={availableAnswerModes.map(({ value }) => ({
                         ...offlineMenuItems[value],
