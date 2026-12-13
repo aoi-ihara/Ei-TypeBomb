@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
+const { existsSync, readFileSync } = require("node:fs");
 const vm = require("node:vm");
 const ts = require("typescript");
 
@@ -392,7 +392,6 @@ test("settings link to password recovery and the reset page checks recovery stat
 
 test("account layout preserves integrations, security, sign-out and protected nested settings", () => {
     const page = readAccountRoute("integrations/page.tsx");
-    const legacyPage = readAccountRoute("apps/page.tsx");
     const entry = readAccountRoute("page.tsx");
     const layout = readAccountRoute("layout.tsx");
     const security = readAccountRoute("security/page.tsx");
@@ -410,7 +409,15 @@ test("account layout preserves integrations, security, sign-out and protected ne
         "utf8",
     );
     assert.match(page, /<Integrations \/>/);
-    assert.match(legacyPage, /redirect\("\/account\/integrations"\)/);
+    assert.equal(
+        existsSync(
+            new URL(
+                "../app/(auth)/account/apps/page.tsx",
+                `file://${__filename}`,
+            ),
+        ),
+        false,
+    );
     assert.match(entry, /redirect\("\/account\/settings"\)/);
     assert.doesNotMatch(entry, /<Integrations/);
     assert.match(

@@ -47,7 +47,6 @@ type Props = {
     connection?: "reconnecting" | "failed" | null;
     notice?: GameNoticeProps;
     result: boolean | null;
-    lostDisplayName?: string | null;
     bombRef?: Ref<HTMLDivElement>;
     explosionLayer?: ReactNode;
     resultExtraActions?: ReactNode;
@@ -103,7 +102,6 @@ export default function GameView({
     connection = null,
     notice,
     result,
-    lostDisplayName,
     bombRef,
     explosionLayer,
     resultExtraActions,
@@ -366,7 +364,7 @@ export default function GameView({
                                 ? "一時停止"
                                 : loserNames?.length
                                   ? `${loserNames.join(", ")}の負け`
-                                  : `${lostDisplayName ?? "相手"}の負け`}
+                                  : "相手の負け"}
                         </div>
                         {isPaused ? (
                             <>
@@ -586,9 +584,7 @@ export default function GameView({
                         users={users}
                         positions={positions}
                         userId={userId}
-                        currentTurn={isStarted ? currentTurn : null}
-                        bombStatus={bombStatus}
-                        bombs={bombs}
+                        bombs={isStarted ? bombs : []}
                         loserIds={loserIds}
                     />
                 </div>

@@ -398,7 +398,11 @@ for (const [runtime, rules] of [
                 (effect) =>
                     effect.type === "broadcast" &&
                     effect.packet.event === "game:end" &&
-                    effect.packet.data.holderUserId === "a",
+                    effect.packet.data.losers.some(
+                        (loser) => loser.id === "a",
+                    ) &&
+                    !("holderUserId" in effect.packet.data) &&
+                    !("holderDisplayName" in effect.packet.data),
             ),
         );
     });
@@ -584,7 +588,7 @@ test("validates names, auth payloads, health IDs, and typing data", () => {
     });
     assert.throws(() => requireRoomItems({ items: [] }));
 });
-test("wire snapshot preserves legacy words and hides passwords and internal deadlines", () => {
+test("wire snapshot uses items and bombs and hides legacy fields, passwords and internal deadlines", () => {
     const state = fresh();
     state.room.password = "secret";
     state.wordAt = 3000;
@@ -593,8 +597,13 @@ test("wire snapshot preserves legacy words and hides passwords and internal dead
     assert.equal(roomSnapshot(state.room, 7).revision, 7);
     assert.equal("password" in wire, false);
     assert.equal("wordAt" in wire, false);
-    assert.deepEqual(
-        wire.words,
-        state.room.items.map((item) => ({ jp: item.prompt, en: item.answer })),
-    );
+    assert.deepEqual(wire.items, state.room.items);
+    assert.deepEqual(wire.bombs, []);
+    for (const key of ["words", "bombHolder", "bombStatus", "wordIndex"]) {
+        assert.equal(key in wire, false);
+    }
+    state.room.bombs = [
+        { id: "0", holder: 1, status: 2, wordIndex: 0, at: 3000, turn: 1 },
+    ];
+    assert.deepEqual(roomSnapshot(state.room).bombs, state.room.bombs);
 });
