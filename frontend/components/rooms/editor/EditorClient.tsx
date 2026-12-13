@@ -59,6 +59,10 @@ import Dialog from "@/components/ui/Dialog";
 import { deleteRoom } from "@/lib/room/delete";
 import Collapsible from "@/components/ui/Collapsible";
 import { generateWordsAction, getGeminiUsageAction } from "@/lib/AI/actions";
+import {
+    MAX_GENERATION_THEME_LENGTH,
+    validateGenerationTheme,
+} from "@/lib/AI/generation-limits.mjs";
 import Picker from "@/components/ui/Picker";
 import Selection from "@/components/ui/Selection";
 
@@ -1428,7 +1432,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                             onSubmit={async (event) => {
                                 event.preventDefault();
                                 if (
-                                    !generationPrompt ||
+                                    validateGenerationTheme(generationPrompt) ||
                                     isGenerating ||
                                     !showGenerationInput
                                 )
@@ -1469,6 +1473,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                             <Input
                                 value={generationPrompt}
                                 label="テーマ"
+                                maxLength={MAX_GENERATION_THEME_LENGTH}
                                 onChange={(e) =>
                                     setGenerationPrompt(e.target.value)
                                 }
@@ -1477,7 +1482,9 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                             <Button
                                 type="submit"
                                 loading={isGenerating}
-                                disabled={!generationPrompt}
+                                disabled={Boolean(
+                                    validateGenerationTheme(generationPrompt),
+                                )}
                                 iconName="chevronRight"
                                 variant="primary"
                                 padding="large"

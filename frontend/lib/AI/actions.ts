@@ -1,6 +1,7 @@
 "use server";
 
 import { generateWords } from "./generateWords";
+import { validateGenerationTheme } from "./generation-limits.mjs";
 import {
     consumeGeminiGeneration,
     GenerationUsageError,
@@ -15,13 +16,8 @@ export async function getGeminiUsageAction() {
 export async function generateWordsAction(
     theme: string,
 ): Promise<{ words: LegacyWord[] } | { error: string }> {
-    if (!theme.trim()) {
-        return { error: "テーマを入力してください。" };
-    }
-
-    if (theme.length > 100) {
-        return { error: "テーマは100文字以内で入力してください。" };
-    }
+    const error = validateGenerationTheme(theme);
+    if (error) return { error };
 
     try {
         console.time("usage");

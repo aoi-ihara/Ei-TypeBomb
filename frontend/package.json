@@ -23,7 +23,7 @@
         "test:profile-routing": "node --test test/profile-routing.test.mjs",
         "test:room-list": "node --test test/proxy.test.cjs test/public-feed-isr.test.cjs && tsx --test test/room-list.test.mts test/room-search.test.mts test/room-mastery.test.mts",
         "test:room-cache": "tsx --test test/public-room-cache.test.cjs test/room-data-cache.test.cjs test/room-delete-security.test.cjs test/room-play-tracking.test.cjs",
-        "test:editor": "tsx --test test/room-update-security.test.cjs test/editor-rebase.test.mts test/partial-update.test.mts test/room-readings.test.mts",
+        "test:editor": "tsx --test test/room-update-security.test.cjs test/editor-rebase.test.mts test/partial-update.test.mts test/room-readings.test.mts test/generation-limits.test.mjs",
         "check:mcp-oauth": "node scripts/check-mcp-oauth.mjs",
         "test:mcp-server": "tsx --test test/mcp-authorization-server.test.mts test/mcp-database-tls.test.mts test/mcp-learning-status.test.mts",
         "generate:mcp-keys": "node scripts/generate-mcp-keys.mjs",
