@@ -19,6 +19,7 @@ type Props = {
     distractorConfig?: import("../../../backend/shared/distractors").DistractorConfig;
     isPaused?: boolean;
     allowHint?: boolean;
+    choiceVariant?: "default" | "primary";
     masteryProgress?: ReactNode;
 };
 
@@ -32,6 +33,7 @@ export default function SelectionQuestionView({
     distractorConfig,
     isPaused = false,
     allowHint = false,
+    choiceVariant = "default",
     masteryProgress,
 }: Readonly<Props>) {
     // The component is keyed by the presented turn, so options remain stable
@@ -135,11 +137,11 @@ export default function SelectionQuestionView({
             ref={questionRef}
             className="flex flex-col w-full gap-4 items-center"
         >
-            <div className="flex flex-col items-center">
+            <div className="flex w-full min-w-0 flex-col items-center">
                 <div
                     id={promptId}
                     data-question-slide-width
-                    className="leading-loose text-xl text-center w-fit border border-(--color-border) px-3 rounded-lg py-1 font-serif"
+                    className="leading-loose text-xl text-center w-fit max-w-full wrap-anywhere border border-(--color-border) px-3 rounded-lg py-1 font-serif"
                     data-cursor="text"
                 >
                     {item.prompt}
@@ -157,6 +159,7 @@ export default function SelectionQuestionView({
                         key={option + ":" + index}
                         type="button"
                         aria-keyshortcuts={String(index + 1)}
+                        variant={choiceVariant}
                         padding="large"
                         alignment="left"
                         className="w-full"
@@ -164,7 +167,7 @@ export default function SelectionQuestionView({
                         onClick={() => choose(index)}
                     >
                         <span className="font-mono">{index + 1}. </span>
-                        <span className="font-serif text-xl font-normal">
+                        <span className="font-serif text-xl font-normal wrap-anywhere">
                             {" "}
                             {option}
                         </span>
