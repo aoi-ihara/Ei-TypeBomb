@@ -1249,7 +1249,7 @@ export default function Clinet({
             : (room?.items?.[focusedBomb.wordIndex] ?? null)
         : currentItem;
 
-    const items = room?.items ?? [];
+    const items = useMemo(() => room?.items ?? [], [room?.items]);
     const studyFormat = focusedItem
         ? getOnlineStudyFormat(focusedItem, items, room?.disabledFormats)
         : "typing";

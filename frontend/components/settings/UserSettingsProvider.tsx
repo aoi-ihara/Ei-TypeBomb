@@ -85,7 +85,8 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
             if (identity.current === userId) return;
             identity.current = userId;
             setAuthStatus(userId ? "signed-in" : "guest");
-            const current = ++generation.current;
+            const current = generation.current + 1;
+            generation.current = current;
             pending.current = false;
             clearTimeout(timer);
             setSettings(DEFAULT_USER_SETTINGS);
@@ -121,7 +122,7 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
         const {
             data: { subscription },
         } = supabase.auth.onAuthStateChange((_event, session) => {
-            authRevision.current++;
+            authRevision.current = authRevision.current + 1;
             reconcile(session?.user.id ?? null);
         });
 
@@ -129,9 +130,9 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
             clearTimeout(timer);
             subscription.unsubscribe();
             reconcileIdentity.current = null;
-            authRevision.current++;
+            authRevision.current = authRevision.current + 1;
             identity.current = undefined;
-            generation.current++;
+            generation.current = generation.current + 1;
             pending.current = false;
         };
     }, []);

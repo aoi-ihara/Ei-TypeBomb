@@ -986,7 +986,6 @@ export default function Client({
         readAnswer,
         getSpeechLanguage,
         resolveTurnWithItem,
-        room.id,
         setTrackedItem,
     ]);
 

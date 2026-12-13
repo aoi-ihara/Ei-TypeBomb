@@ -30,21 +30,25 @@ export default function OfflineMasteryProgress({
         [itemIds, memories, answerMode, modes],
     );
     const latestGradient = useRef(gradient);
-    latestGradient.current = gradient;
     const [display, setDisplay] = useState(() => ({
         active: 0,
         gradients: [gradient, gradient],
     }));
 
     useEffect(() => {
+        latestGradient.current = gradient;
+    }, [gradient]);
+
+    useEffect(() => {
         const timer = window.setInterval(() => {
             if (document.hidden) return;
+            const nextGradient = latestGradient.current;
             setDisplay((previous) => {
                 const current = previous.gradients[previous.active];
-                if (current === latestGradient.current) return previous;
+                if (current === nextGradient) return previous;
                 const next = 1 - previous.active;
                 const gradients = [...previous.gradients];
-                gradients[next] = latestGradient.current;
+                gradients[next] = nextGradient;
                 return { active: next, gradients };
             });
         }, REFRESH_INTERVAL_MS);
