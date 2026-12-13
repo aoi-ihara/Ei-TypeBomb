@@ -792,7 +792,9 @@ test("direct room details load the viewer's saved state", async ({ page }) => {
     ).toBeEnabled();
 });
 
-test("direct room details show save and share side by side", async ({ page }) => {
+test("direct room details show save and share side by side", async ({
+    page,
+}) => {
     await page.addInitScript(() => {
         Object.defineProperty(navigator, "clipboard", {
             value: {

@@ -65,7 +65,7 @@ export default function RoomSaveAction({
                 className="w-full"
                 loading={status !== "ready"}
             >
-                {isSaved ? "保存を解除" : "セットを保存"}
+                {isSaved ? "保存を解除" : "保存"}
             </Button>
             {error && (
                 <p className="text-red-500" role="alert">
