@@ -435,7 +435,20 @@ for (const [name, viewport] of [
         test("slides from the searched list into a slow editor and returns without vertical motion", async ({
             page,
         }) => {
+            test.setTimeout(60_000);
             await openList(page, { path: "/mine" });
+            // As with the morph test, give WebKit enough time to sample
+            // actual movement under CI load without weakening the assertions.
+            await page.evaluate(() => {
+                document.documentElement.style.setProperty(
+                    "--etb-slide-duration",
+                    "1600ms",
+                );
+                document.documentElement.style.setProperty(
+                    "--etb-slide-easing",
+                    "linear",
+                );
+            });
             const search = page.getByRole("textbox", { name: "セットを検索" });
             await search.fill("Match");
             await card(page, 47).scrollIntoViewIfNeeded();
