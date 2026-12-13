@@ -391,7 +391,7 @@ test("public feed auth transitions preserve navbar, header and CTA dimensions", 
     // Keep the header dimensions stable without requiring an exact class order.
     assert.match(
         header,
-        /<header className="[^"]*\bw-full\b[^"]*\bshrink-0\b[^"]*\bjustify-between\b[^"]*\bpx-4\b[^"]*\bpy-4\b/,
+        /<header\s+className="[^"]*\bw-full\b[^"]*\bshrink-0\b[^"]*\bjustify-between\b[^"]*\bpx-4\b[^"]*\bpy-4\b/,
     );
     assert.match(header, /className="flex min-w-0 flex-1 gap-4"/);
     assert.match(
@@ -664,7 +664,7 @@ test("room lists and details share the existing directional navigation and Shell
     assert.match(browser, /listBackPath\(pathname\)/);
     assert.match(
         navigation,
-        /kind === "list" && listPaths\.has\(entry.path\)\) this.lastListPath = entry.path/,
+        /kind === "list" && listPaths\.has\(entry.path\)\)\s*this.lastListPath = entry.path/,
     );
     assert.match(navigation, /return this.lastListPath/);
     assert.match(list, /size="xlarge"/);
@@ -695,7 +695,7 @@ test("editor links use a persistent root navigation across route groups", () => 
     );
     assert.match(
         read("components/layout/SiteFrame.tsx"),
-        /<Navigation root>[\s\S]+\{children\}[\s\S]+<\/Navigation>/,
+        /<Navigation root>\s*\{children\}\s*<\/Navigation>/,
     );
     assert.match(
         read("components/rooms/detail/PlayRoom.tsx"),

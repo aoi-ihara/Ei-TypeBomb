@@ -2861,7 +2861,7 @@ test("offline question transitions are requested only after success", () => {
     assert.match(source, /setTrackedItem\(resolveTurnWithItem\(\)\);/);
     assert.match(
         source,
-        /setSlidePresentationKey\(slide \? sessionTurnNumberRef\.current : null\)/,
+        /setSlidePresentationKey\(\s*slide \? sessionTurnNumberRef\.current : null\s*,?\s*\)/,
     );
     assert.match(
         source,
@@ -3002,11 +3002,11 @@ test("solo slides clip at the game edges independently of the centered content w
     assert.match(slide, /marginLeft: `\$\{-width \/ 2\}px`/);
     assert.match(
         slide,
-        /slideFrames\(pop \? "under-in" : "push-in", customDistance \?\? live\.offsetWidth, offset\)/,
+        /slideFrames\(\s*pop \? "under-in" : "push-in",\s*customDistance \?\? live\.offsetWidth,\s*offset\s*,?\s*\)/,
     );
     assert.match(
         slide,
-        /slideFrames\(pop \? "pop-out" : "under-out", customDistance \?\? width, offset\)/,
+        /slideFrames\(\s*pop \? "pop-out" : "under-out",\s*customDistance \?\? width,\s*offset\s*,?\s*\)/,
     );
 });
 

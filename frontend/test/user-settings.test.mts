@@ -114,7 +114,7 @@ test("fixed account settings explicitly render each toggle with the matching set
     const readToggles = (branch: string) =>
         [
             ...branch.matchAll(
-                /<Toggle\s+label="([^"]+)"\s+checked=\{settings\.(\w+)\}\s+onChange=\{\(value\) => void setSetting\("([^"]+)", value\)\}\s+disabled=\{disabled\}\s*\/>/g,
+                /<Toggle\s+label="([^"]+)"\s+checked=\{settings\.(\w+)\}\s+onChange=\{\(value\) =>\s*void setSetting\("([^"]+)", value\)\s*\}\s+disabled=\{disabled\}\s*\/>/g,
             ),
         ].map(([, label, checkedKey, changedKey]) => {
             assert.equal(checkedKey, changedKey);
