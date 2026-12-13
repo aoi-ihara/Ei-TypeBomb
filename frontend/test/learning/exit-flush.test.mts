@@ -5,10 +5,16 @@ import { waitForExitFlush } from "../../lib/playground/exit-flush";
 test("exit waits for a successful flush and invokes it exactly once", async () => {
     let calls = 0;
     let release!: () => void;
-    const pending = new Promise<void>(resolve => { release = resolve; });
+    const pending = new Promise<void>((resolve) => {
+        release = resolve;
+    });
     let exited = false;
-    const exit = waitForExitFlush(() => { calls++; return pending; }, 1000)
-        .then(() => { exited = true; });
+    const exit = waitForExitFlush(() => {
+        calls++;
+        return pending;
+    }, 1000).then(() => {
+        exited = true;
+    });
     await Promise.resolve();
     assert.equal(calls, 1);
     assert.equal(exited, false);
@@ -20,8 +26,11 @@ test("exit waits for a successful flush and invokes it exactly once", async () =
 test("a stalled flush does not prevent leaving or cancel the original send", async () => {
     let release!: () => void;
     let completed = false;
-    const pending = new Promise<void>(resolve => { release = resolve; })
-        .then(() => { completed = true; });
+    const pending = new Promise<void>((resolve) => {
+        release = resolve;
+    }).then(() => {
+        completed = true;
+    });
     await waitForExitFlush(() => pending, 5);
     assert.equal(completed, false);
     release();
@@ -30,5 +39,7 @@ test("a stalled flush does not prevent leaving or cancel the original send", asy
 });
 
 test("a flush rejection does not block exit", async () => {
-    await waitForExitFlush(async () => { throw new Error("offline"); }, 1000);
+    await waitForExitFlush(async () => {
+        throw new Error("offline");
+    }, 1000);
 });

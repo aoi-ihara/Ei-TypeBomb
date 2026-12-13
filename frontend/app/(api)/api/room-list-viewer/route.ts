@@ -42,8 +42,11 @@ export async function GET() {
         const currentUser = {
             id: user.id,
             email: user.email ?? null,
-            displayName: user.user_metadata?.display_name ??
-                user.user_metadata?.full_name ?? user.user_metadata?.name ?? null,
+            displayName:
+                user.user_metadata?.display_name ??
+                user.user_metadata?.full_name ??
+                user.user_metadata?.name ??
+                null,
         };
 
         const [ownedRooms, savedRoomIds, profile] = await Promise.all([

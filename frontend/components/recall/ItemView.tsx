@@ -7,7 +7,11 @@ import type { StudyAnswer } from "../../../backend/shared/study-formats";
 import TypedRecallView from "@/components/recall/TypedRecallView";
 import SelectionQuestionView from "@/components/recall/SelectionQuestionView";
 import Card from "@/components/recall/Card";
-import { getEffectiveAnswerMode, getTypingAnswer, type OfflineAnswerMode } from "@/lib/answer-mode";
+import {
+    getEffectiveAnswerMode,
+    getTypingAnswer,
+    type OfflineAnswerMode,
+} from "@/lib/answer-mode";
 import type { Item } from "@/type";
 import type {
     LearningMode,
@@ -46,8 +50,7 @@ export default function ItemView(props: Readonly<Props>) {
         hadMistake,
         responseMs,
         usedHint,
-    ) =>
-        props.onSelectionAnswer?.(isCorrect, hadMistake, responseMs, usedHint);
+    ) => props.onSelectionAnswer?.(isCorrect, hadMistake, responseMs, usedHint);
 
     switch (props.item.type) {
         case "typed_recall": {
@@ -58,7 +61,9 @@ export default function ItemView(props: Readonly<Props>) {
                         currentInput={props.currentInput}
                         isPaused={props.isPaused}
                         onAnswer={handleSelectionAnswer}
-                        onSuccess={() => props.onSuccess({ format: "flashcard" })}
+                        onSuccess={() =>
+                            props.onSuccess({ format: "flashcard" })
+                        }
                     />
                 );
             }
@@ -73,7 +78,12 @@ export default function ItemView(props: Readonly<Props>) {
                         items={props.items}
                         currentInput={props.currentInput}
                         onAnswer={handleSelectionAnswer}
-                        onSuccess={(option) => props.onSuccess({ format: "multiple_choice", option })}
+                        onSuccess={(option) =>
+                            props.onSuccess({
+                                format: "multiple_choice",
+                                option,
+                            })
+                        }
                         choiceOptions={props.choiceOptions}
                         distractorConfig={props.distractorConfig}
                         isPaused={props.isPaused}
@@ -88,7 +98,9 @@ export default function ItemView(props: Readonly<Props>) {
                     currentInput={props.currentInput}
                     bombStatus={props.bombStatus}
                     hasDuplicatePrompt={props.hasDuplicatePrompt}
-                    onSuccess={(value) => props.onSuccess({ format: "typing", value })}
+                    onSuccess={(value) =>
+                        props.onSuccess({ format: "typing", value })
+                    }
                     onChangeInput={props.onChangeInput}
                     enableRemoteTypingSync={props.enableRemoteTypingSync}
                     remoteHintLength={props.remoteHintLength}

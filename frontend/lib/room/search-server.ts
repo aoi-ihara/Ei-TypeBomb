@@ -80,16 +80,21 @@ function safeErrorDetails(cause: unknown) {
 }
 
 type RoomSearchIdentity =
-    | { userId: string; ipHash: null }
-    | { userId: null; ipHash: string };
+    { userId: string; ipHash: null } | { userId: null; ipHash: string };
 
 /** Server-only: callers must supply an identity from verified authentication or
  * the web route's trusted anonymous IP. Never accept identity from tool arguments. */
-export async function searchPublicRooms(query: string, { userId, ipHash }: RoomSearchIdentity) {
+export async function searchPublicRooms(
+    query: string,
+    { userId, ipHash }: RoomSearchIdentity,
+) {
     const requester = userId ?? ipHash;
     if (!requester) return keywordFallback();
     if (!query.trim()) return fail("検索ワードを入力してください。", 400);
-    if (Buffer.byteLength(JSON.stringify({ query }), "utf8") > MAX_ROOM_SEARCH_BODY_BYTES) {
+    if (
+        Buffer.byteLength(JSON.stringify({ query }), "utf8") >
+        MAX_ROOM_SEARCH_BODY_BYTES
+    ) {
         return fail("解析するデータが大きすぎます。", 413);
     }
 
@@ -223,7 +228,9 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
         stage = "JEV_RESPONSE_INVALID";
         const tags = parseRoomTagScores(await response.json(), entries);
         stage = "ROOM_FETCH_FAILED";
-        const weights = Object.fromEntries(master.data.map(({ category, weight }) => [category, weight]));
+        const weights = Object.fromEntries(
+            master.data.map(({ category, weight }) => [category, weight]),
+        );
         const keywordScore = createRoomKeywordScorer(query);
         const matches: Parameters<typeof rankRoomMatches>[0] = [];
         for await (const room of iteratePublicRoomSearchRows(supabase)) {
@@ -231,11 +238,18 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
             const keywordMatch = keywordScore(room);
             matches.push({
                 id: room.id,
-                semantic: matchScore(tags, scores.success ? scores.data : {}, weights),
+                semantic: matchScore(
+                    tags,
+                    scores.success ? scores.data : {},
+                    weights,
+                ),
                 ...keywordMatch,
             });
         }
-        return NextResponse.json({ ids: rankRoomMatches(matches) }, { headers });
+        return NextResponse.json(
+            { ids: rankRoomMatches(matches) },
+            { headers },
+        );
     } catch (cause) {
         if (
             jevTimeout?.aborted &&

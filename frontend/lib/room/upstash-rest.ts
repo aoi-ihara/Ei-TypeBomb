@@ -20,7 +20,8 @@ function getUpstashConfig() {
 export const isUpstashConfigured = () => getUpstashConfig() !== null;
 
 export const getDeploymentCacheNamespace = () => {
-    const environment = process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "local";
+    const environment =
+        process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "local";
     const branch =
         environment === "preview"
             ? ":" + (process.env.VERCEL_GIT_COMMIT_REF ?? "default")

@@ -10,14 +10,8 @@ export function syncMorphMenuPosition(
     const viewport = window.visualViewport;
     const left = (viewport?.offsetLeft ?? 0) + 16;
     const top = (viewport?.offsetTop ?? 0) + 16;
-    const width = Math.max(
-        0,
-        (viewport?.width ?? window.innerWidth) - 32,
-    );
-    const height = Math.max(
-        0,
-        (viewport?.height ?? window.innerHeight) - 32,
-    );
+    const width = Math.max(0, (viewport?.width ?? window.innerWidth) - 32);
+    const height = Math.max(0, (viewport?.height ?? window.innerHeight) - 32);
     menu.style.maxWidth = `${width}px`;
     menu.style.maxHeight = `${height}px`;
     const menuStyle = getComputedStyle(menu);

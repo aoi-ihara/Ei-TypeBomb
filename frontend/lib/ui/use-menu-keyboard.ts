@@ -30,11 +30,7 @@ export function useMenuKeyboard({
         }
         wasOpen.current = true;
         const menu = menuRef.current;
-        (
-            menu?.querySelector<HTMLButtonElement>(
-                itemSelector,
-            ) ?? menu
-        )?.focus();
+        (menu?.querySelector<HTMLButtonElement>(itemSelector) ?? menu)?.focus();
         const onKeyDown = (event: KeyboardEvent) => {
             if (matchesShortcut(event, "Enter", true)) {
                 event.preventDefault();
@@ -47,9 +43,7 @@ export function useMenuKeyboard({
             )
                 return;
             const buttons = Array.from(
-                menu?.querySelectorAll<HTMLButtonElement>(
-                    itemSelector,
-                ) ?? [],
+                menu?.querySelectorAll<HTMLButtonElement>(itemSelector) ?? [],
             );
             event.preventDefault();
             if (!buttons.length) return;

@@ -1,7 +1,11 @@
 "use client";
 
 import { Component, createRef, type ReactNode } from "react";
-import { prefersReducedMotion, slideFrames, getSlideMotion } from "./slide-motion";
+import {
+    prefersReducedMotion,
+    slideFrames,
+    getSlideMotion,
+} from "./slide-motion";
 import "./slide-motion.css";
 import { animateSlideEntrance } from "./slide-cursor";
 
@@ -23,7 +27,11 @@ type Snapshot = {
 
 // Capture before React replaces the keyed question. The old view is only an
 // inert DOM copy, never a second mounted input or a second set of game effects.
-export default class SlideTransition extends Component<Props, object, Snapshot | null> {
+export default class SlideTransition extends Component<
+    Props,
+    object,
+    Snapshot | null
+> {
     private live = createRef<HTMLDivElement>();
     private overlay = createRef<HTMLDivElement>();
     private incoming: Animation | null = null;
@@ -40,24 +48,33 @@ export default class SlideTransition extends Component<Props, object, Snapshot |
     getSnapshotBeforeUpdate(previous: Props): Snapshot | null {
         if (
             previous.transitionKey === this.props.transitionKey ||
-            this.props.enabled === false || prefersReducedMotion()
-        ) return null;
+            this.props.enabled === false ||
+            prefersReducedMotion()
+        )
+            return null;
         const live = this.live.current;
-        if (!live || !live.offsetWidth || typeof live.animate !== "function") return null;
+        if (!live || !live.offsetWidth || typeof live.animate !== "function")
+            return null;
 
         const node = live.cloneNode(true) as HTMLElement;
         node.inert = true;
         node.setAttribute("aria-hidden", "true");
         node.removeAttribute("id");
-        node.querySelectorAll("[id], [name], [autofocus], [form]").forEach((child) => {
-            for (const attribute of ["id", "name", "autofocus", "form"]) {
-                child.removeAttribute(attribute);
-            }
-        });
+        node.querySelectorAll("[id], [name], [autofocus], [form]").forEach(
+            (child) => {
+                for (const attribute of ["id", "name", "autofocus", "form"]) {
+                    child.removeAttribute(attribute);
+                }
+            },
+        );
         return { node, width: live.offsetWidth, height: live.offsetHeight };
     }
 
-    componentDidUpdate(previous: Props, _state: object, snapshot: Snapshot | null) {
+    componentDidUpdate(
+        previous: Props,
+        _state: object,
+        snapshot: Snapshot | null,
+    ) {
         if (previous.transitionKey === this.props.transitionKey) {
             if (this.props.enabled === false) this.clear();
             return;
@@ -81,16 +98,32 @@ export default class SlideTransition extends Component<Props, object, Snapshot |
 
         const { timing, offset } = getSlideMotion();
         const distance = this.props.getDistance?.(live);
-        const customDistance = typeof distance === "number" && Number.isFinite(distance) && distance > 0 ? distance : undefined;
+        const customDistance =
+            typeof distance === "number" &&
+            Number.isFinite(distance) &&
+            distance > 0
+                ? distance
+                : undefined;
         const pop = this.props.direction === "pop";
-        const outgoing = node.animate(slideFrames(pop ? "pop-out" : "under-out", customDistance ?? width, offset), {
-            ...timing,
-            fill: "forwards",
-        });
+        const outgoing = node.animate(
+            slideFrames(
+                pop ? "pop-out" : "under-out",
+                customDistance ?? width,
+                offset,
+            ),
+            {
+                ...timing,
+                fill: "forwards",
+            },
+        );
         this.outgoing = outgoing;
         this.incoming = animateSlideEntrance(
             live,
-            slideFrames(pop ? "under-in" : "push-in", customDistance ?? live.offsetWidth, offset),
+            slideFrames(
+                pop ? "under-in" : "push-in",
+                customDistance ?? live.offsetWidth,
+                offset,
+            ),
             timing,
         );
         const finish = () => {

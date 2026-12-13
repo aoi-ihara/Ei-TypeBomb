@@ -244,7 +244,9 @@ export default function Navigation({
                     if (active.current !== request) return;
                     active.current = null;
                     releaseDocumentTransition(request);
-                    request.viewport?.style.removeProperty("view-transition-name");
+                    request.viewport?.style.removeProperty(
+                        "view-transition-name",
+                    );
                 };
                 void transition.ready.catch(() => {});
                 void transition.finished.then(cleanup, cleanup);

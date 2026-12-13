@@ -9,9 +9,7 @@ export function Footer() {
             className="text-xs w-full flex fixed opacity-50 justify-center md:justify-start bottom-3 pointer-events-none"
         >
             <div className="flex w-fit md:px-4">
-                <div>
-                    © 2026 vgnz93hs. Licensed under the MIT License.
-                </div>
+                <div>© 2026 vgnz93hs. Licensed under the MIT License.</div>
                 <div
                     data-cursor="button"
                     data-cursor-shape="1"

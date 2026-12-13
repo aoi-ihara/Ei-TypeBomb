@@ -36,7 +36,8 @@ export const getPublicProfile = cache(async (username: string) => {
         .eq("username", username)
         .maybeSingle();
 
-    if (error) throw new Error("Failed to load public profile", { cause: error });
+    if (error)
+        throw new Error("Failed to load public profile", { cause: error });
     const row = data as PublicProfileRow | null;
     if (!row) return null;
     const profile: PublicProfile = {
@@ -57,7 +58,8 @@ export const getRoomOwnerProfile = cache(async (ownerId: string) => {
         .maybeSingle();
 
     // A failed lookup must not be treated as proof that the profile is absent.
-    if (error) throw new Error("Failed to load room owner profile", { cause: error });
+    if (error)
+        throw new Error("Failed to load room owner profile", { cause: error });
     return data as Pick<PublicProfileRow, "username" | "display_name"> | null;
 });
 
@@ -74,10 +76,15 @@ export const getUsernamesByUserId = async (userIds: string[]) => {
             .select("user_id, username")
             .in("user_id", uniqueIds.slice(offset, offset + 100));
         if (error) {
-            serverError("failed to load public usernames for room list", error, "DB");
+            serverError(
+                "failed to load public usernames for room list",
+                error,
+                "DB",
+            );
             continue;
         }
-        for (const profile of data) usernames.set(profile.user_id, profile.username);
+        for (const profile of data)
+            usernames.set(profile.user_id, profile.username);
     }
     return usernames;
 };

@@ -10,11 +10,19 @@ type PublicRoomSearchRow = {
 };
 
 /** Shared public-only keyset scan; never includes private or unlisted rows. */
-export async function* iteratePublicRoomSearchRows(supabase: Awaited<ReturnType<typeof createAdminClient>>) {
+export async function* iteratePublicRoomSearchRows(
+    supabase: Awaited<ReturnType<typeof createAdminClient>>,
+) {
     const pageSize = 500;
-    const fetchPage = async (cursor: string | null): Promise<PublicRoomSearchRow[]> => {
-        const page = supabase.from("rooms")
-            .select("id,tags,title,link,explanation").eq("visibility", "public").order("id").limit(pageSize);
+    const fetchPage = async (
+        cursor: string | null,
+    ): Promise<PublicRoomSearchRow[]> => {
+        const page = supabase
+            .from("rooms")
+            .select("id,tags,title,link,explanation")
+            .eq("visibility", "public")
+            .order("id")
+            .limit(pageSize);
         const result = await (cursor === null ? page : page.gt("id", cursor));
         if (result.error) throw result.error;
         if (!result.data) throw new Error("Missing public room search rows");

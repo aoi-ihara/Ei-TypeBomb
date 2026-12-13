@@ -102,11 +102,16 @@ function GuestGameSettings({
                     />
                 )}
                 {userSettingsError && (
-                    <p role="alert" className="text-sm">{userSettingsError}</p>
+                    <p role="alert" className="text-sm">
+                        {userSettingsError}
+                    </p>
                 )}
                 {process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true" &&
                     getLearningDiagnostic && (
-                        <LearningDiagnosticCopy getDiagnostic={getLearningDiagnostic} iconOnly={false} />
+                        <LearningDiagnosticCopy
+                            getDiagnostic={getLearningDiagnostic}
+                            iconOnly={false}
+                        />
                     )}
                 <Button
                     className="w-full"

@@ -54,10 +54,17 @@ export const createNewRoom = async () => {
         posthog.capture({
             distinctId: userId,
             event: "room_created",
-            properties: { room_id: data.id, visibility: "private", app: "ei-typebomb" },
+            properties: {
+                room_id: data.id,
+                visibility: "private",
+                app: "ei-typebomb",
+            },
         });
         await posthog.shutdown();
     });
 
-    return getRoomPath({ id: data.id, link: data.link, ownerUsername: profile.username }, "edit");
+    return getRoomPath(
+        { id: data.id, link: data.link, ownerUsername: profile.username },
+        "edit",
+    );
 };

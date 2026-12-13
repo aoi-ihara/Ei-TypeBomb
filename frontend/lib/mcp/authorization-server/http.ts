@@ -577,7 +577,9 @@ export function createOAuthHandler(
                 error instanceof oauthErrors.SessionNotFound ||
                 error instanceof oauthErrors.InvalidRequest;
             if (!invalidRequest) {
-                await withIncidentScope(async () => logOAuthServerFailure(error, stage));
+                await withIncidentScope(async () =>
+                    logOAuthServerFailure(error, stage),
+                );
             }
             if (!res.headersSent) {
                 for (const name of ["Location", "Content-Length", "Set-Cookie"])

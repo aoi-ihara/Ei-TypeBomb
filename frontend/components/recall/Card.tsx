@@ -1,12 +1,6 @@
 "use client";
 
-import {
-    useCallback,
-    useId,
-    useLayoutEffect,
-    useRef,
-    useState,
-} from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Item } from "@/type";
 import Button from "@/components/ui/Button";
 import "./card.css";
@@ -49,10 +43,17 @@ export default function Card({
 
     const reveal = useCallback(
         (unknown: boolean) => {
-            if (disabled || completedRef.current || phaseRef.current !== "hidden")
+            if (
+                disabled ||
+                completedRef.current ||
+                phaseRef.current !== "hidden"
+            )
                 return;
             const nowMs = performance.now();
-            responseMsRef.current = getActiveResponseMs(responseClock.current, nowMs);
+            responseMsRef.current = getActiveResponseMs(
+                responseClock.current,
+                nowMs,
+            );
             setResponseClockActive(responseClock.current, false, nowMs);
             // WebKit can retain focus on the disabled mask after it is hidden.
             // Move focus to the replacement action only if this question owned it.
@@ -75,7 +76,11 @@ export default function Card({
 
     const finish = useCallback(
         (remembered: boolean) => {
-            if (disabled || completedRef.current || phaseRef.current === "hidden")
+            if (
+                disabled ||
+                completedRef.current ||
+                phaseRef.current === "hidden"
+            )
                 return;
             if (remembered && phaseRef.current !== "revealed") return;
             completedRef.current = true;

@@ -1,7 +1,11 @@
 "use server";
 import { revalidateRoomContent } from "./revalidate";
 import { invalidatePublicRooms } from "./get";
-import { blockRoomDataCache, invalidateRoomDataCache, releaseRoomDataCache } from "./room-data-cache";
+import {
+    blockRoomDataCache,
+    invalidateRoomDataCache,
+    releaseRoomDataCache,
+} from "./room-data-cache";
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
 
 import { createAdminClient } from "../db/server";
@@ -75,7 +79,11 @@ export const deleteRoom = async (roomId: string) => {
     posthog.capture({
         distinctId: userId,
         event: "room_deleted",
-        properties: { room_id: roomId, visibility: existing.visibility, app: "ei-typebomb" },
+        properties: {
+            room_id: roomId,
+            visibility: existing.visibility,
+            app: "ei-typebomb",
+        },
     });
     await posthog.shutdown();
 

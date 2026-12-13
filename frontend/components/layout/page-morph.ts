@@ -22,7 +22,11 @@ import {
 export type PageMorph = {
     key?: string;
     hold: (viewport: HTMLElement) => void;
-    play: (viewport: HTMLElement, destination: HTMLElement, onFinish: () => void) => void;
+    play: (
+        viewport: HTMLElement,
+        destination: HTMLElement,
+        onFinish: () => void,
+    ) => void;
     dispose: () => void;
 };
 
@@ -120,7 +124,11 @@ export function capturePageMorph(
         restoreSourceScroll();
     };
 
-    const play = (viewport: HTMLElement, destination: HTMLElement, onFinish: () => void) => {
+    const play = (
+        viewport: HTMLElement,
+        destination: HTMLElement,
+        onFinish: () => void,
+    ) => {
         if (disposed) {
             onFinish();
             return;

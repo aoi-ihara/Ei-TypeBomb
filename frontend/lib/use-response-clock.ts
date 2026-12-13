@@ -21,7 +21,11 @@ export function useResponseClock(isActive: boolean) {
         document.addEventListener("visibilitychange", syncClock);
         return () => {
             document.removeEventListener("visibilitychange", syncClock);
-            setResponseClockActive(responseClock.current, false, performance.now());
+            setResponseClockActive(
+                responseClock.current,
+                false,
+                performance.now(),
+            );
         };
     }, [isActive]);
 

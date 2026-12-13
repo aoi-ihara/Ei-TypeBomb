@@ -21,7 +21,12 @@ type Options = {
 
 // A common physical-key state machine for selection and card practice.
 export function useSelectionShortcuts({
-    questionRef, disabled, allowHint, hintUsed, revealHint, onOtherKeyDown,
+    questionRef,
+    disabled,
+    allowHint,
+    hintUsed,
+    revealHint,
+    onOtherKeyDown,
 }: Options) {
     const lastKeyWasSpaceRef = useRef(false);
     const spaceKeyHandledRef = useRef(false);
@@ -121,7 +126,8 @@ export function useSelectionShortcuts({
                 disabled ||
                 event.defaultPrevented ||
                 (isInteractive && !isInsideQuestion)
-            ) return;
+            )
+                return;
 
             // Enter activates a focused control natively. Only use the
             // background Enter shortcut when no interactive element owns it.
@@ -188,5 +194,12 @@ export function useSelectionShortcuts({
             window.removeEventListener("keydown", handleKeyDown, true);
             window.removeEventListener("keyup", handleKeyUp, true);
         };
-    }, [disabled, allowHint, hintUsed, revealHint, onOtherKeyDown, questionRef]);
+    }, [
+        disabled,
+        allowHint,
+        hintUsed,
+        revealHint,
+        onOtherKeyDown,
+        questionRef,
+    ]);
 }

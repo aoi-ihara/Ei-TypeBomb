@@ -28,7 +28,10 @@ import {
     setResponseClockActive,
 } from "../lib/response-clock";
 import { validateItems } from "../lib/auth/validator";
-import { createScheduler, chooseNextUserItem } from "../lib/playground/scheduler";
+import {
+    createScheduler,
+    chooseNextUserItem,
+} from "../lib/playground/scheduler";
 import {
     canHandleSelectionSpace,
     canCountSelectionSpaceKeyDown,
@@ -47,7 +50,12 @@ const item: Item = {
 const items: Item[] = [
     item,
     { id: "banana", type: "typed_recall", prompt: "バナナ", answer: "banana" },
-    { id: "orange", type: "typed_recall", prompt: "オレンジ", answer: "orange" },
+    {
+        id: "orange",
+        type: "typed_recall",
+        prompt: "オレンジ",
+        answer: "orange",
+    },
     { id: "grape", type: "typed_recall", prompt: "ぶどう", answer: "grape" },
     { id: "duplicate", type: "typed_recall", prompt: "林檎", answer: "apple" },
     { id: "pear", type: "typed_recall", prompt: "梨", answer: "pear" },
@@ -55,7 +63,9 @@ const items: Item[] = [
 
 test("the answer-mode selector offers card even when no answer is typable", () => {
     assert.deepEqual(
-        getAnswerModeOptions(items.map((entry) => ({ ...entry, answer: entry.prompt + "🍎" }))).map((option) => option.value),
+        getAnswerModeOptions(
+            items.map((entry) => ({ ...entry, answer: entry.prompt + "🍎" })),
+        ).map((option) => option.value),
         ["selection", "card"],
     );
     assert.deepEqual(
@@ -66,18 +76,27 @@ test("the answer-mode selector offers card even when no answer is typable", () =
 
 test("typing uses only the first valid kana candidate, then the original answer", () => {
     for (const [answer, readings, expected] of [
-        ["猫", ["ねこ"], "ねこ"], ["生物", ["せいぶつ", "なまもの"], "せいぶつ"],
-        ["オレンジ", ["おれんじ"], "おれんじ"], ["学校", [], null],
-        ["学校", undefined, null], ["Apple", undefined, "Apple"], ["ねこ", undefined, "ねこ"],
-        ["学校", ["", "がっこう"], null], ["Apple", [42], "Apple"],
-        ["学校", "がっこう", null], ["学校", ["abc"], null],
+        ["猫", ["ねこ"], "ねこ"],
+        ["生物", ["せいぶつ", "なまもの"], "せいぶつ"],
+        ["オレンジ", ["おれんじ"], "おれんじ"],
+        ["学校", [], null],
+        ["学校", undefined, null],
+        ["Apple", undefined, "Apple"],
+        ["ねこ", undefined, "ねこ"],
+        ["学校", ["", "がっこう"], null],
+        ["Apple", [42], "Apple"],
+        ["学校", "がっこう", null],
+        ["学校", ["abc"], null],
     ] as const) {
         assert.equal(getTypingAnswer({ answer, readings }), expected);
     }
     const options = getAnswerModeOptions(items);
     assert.equal(normalizeAnswerMode("input", options), "input");
     assert.equal(normalizeAnswerMode("auto", options), "input");
-    assert.equal(normalizeAnswerMode("input", getAnswerModeOptions(items, ["typing"])), "selection");
+    assert.equal(
+        normalizeAnswerMode("input", getAnswerModeOptions(items, ["typing"])),
+        "selection",
+    );
     assert.equal(normalizeAnswerMode("card", options), "card");
     assert.equal(toLearningAnswerMode("card"), "selection");
     assert.equal(toLearningAnswerMode("input"), "input");
@@ -113,7 +132,8 @@ test("mixed input rooms include selection-only mastery in current and 24h counts
     });
     const modes = Object.fromEntries(
         [typedItem, choiceItem].map((entry) => [
-            entry.id, getEffectiveAnswerMode(entry, "input"),
+            entry.id,
+            getEffectiveAnswerMode(entry, "input"),
         ]),
     );
     const result = getMasteryProgress(
@@ -193,13 +213,24 @@ test("choice options are unique, include the answer, and use at most four room a
 });
 
 test("game start and selection share the same Space keydown detection", () => {
-    const space = { key: " ", code: "Space", repeat: false, isComposing: false };
+    const space = {
+        key: " ",
+        code: "Space",
+        repeat: false,
+        isComposing: false,
+    };
     assert.equal(isGameSpaceKeyDown(space), true);
     assert.equal(isGameSpaceKeyDown({ ...space, key: "Shift" }), true);
-    assert.equal(isGameSpaceKeyDown({ ...space, code: "", key: "Spacebar" }), true);
+    assert.equal(
+        isGameSpaceKeyDown({ ...space, code: "", key: "Spacebar" }),
+        true,
+    );
     assert.equal(isGameSpaceKeyDown({ ...space, repeat: true }), false);
     assert.equal(isGameSpaceKeyDown({ ...space, isComposing: true }), false);
-    assert.equal(isGameSpaceKeyDown({ ...space, key: "Shift", code: "ShiftLeft" }), false);
+    assert.equal(
+        isGameSpaceKeyDown({ ...space, key: "Shift", code: "ShiftLeft" }),
+        false,
+    );
 });
 
 test("Space keydowns require a release even after delayed repeat-flag-free events", () => {
@@ -207,10 +238,19 @@ test("Space keydowns require a release even after delayed repeat-flag-free event
     assert.equal(canCountSelectionSpaceKeyDown(false, true), false);
     assert.equal(canCountSelectionSpaceKeyDown(true, true), false);
     assert.equal(canCountSelectionSpaceKeyDown(false, false), true);
-    assert.equal(isDualRoleSpaceRelease({ key: "Shift", code: "ShiftLeft" }), true);
-    assert.equal(isDualRoleSpaceRelease({ key: "Shift", code: "ShiftRight" }), true);
+    assert.equal(
+        isDualRoleSpaceRelease({ key: "Shift", code: "ShiftLeft" }),
+        true,
+    );
+    assert.equal(
+        isDualRoleSpaceRelease({ key: "Shift", code: "ShiftRight" }),
+        true,
+    );
     assert.equal(isDualRoleSpaceRelease({ key: " ", code: "Space" }), false);
-    assert.equal(isDualRoleSpaceRelease({ key: "Control", code: "ControlLeft" }), false);
+    assert.equal(
+        isDualRoleSpaceRelease({ key: "Control", code: "ControlLeft" }),
+        false,
+    );
 });
 
 test("double-Space hint works when an answer button has focus", () => {
@@ -243,7 +283,10 @@ test("double-Space hint works when an answer button has focus", () => {
 });
 
 test("manual selection reveal disables only distractors, even in a small room", () => {
-    assert.deepEqual(getDistractorIndices(["pear", "apple", "banana"], "apple"), [0, 2]);
+    assert.deepEqual(
+        getDistractorIndices(["pear", "apple", "banana"], "apple"),
+        [0, 2],
+    );
     assert.deepEqual(getDistractorIndices(["apple"], "apple"), []);
 });
 
@@ -272,12 +315,13 @@ test("unknown selection is recorded once and receives more review priority than 
     assert.equal(wrongStats.unknownCount, undefined);
     assert.ok(
         getRecognitionFailureRate(unknownStats) >
-        getRecognitionFailureRate(wrongStats),
+            getRecognitionFailureRate(wrongStats),
     );
     assert.equal(getRecognitionFailureRate(wrongStats), 0.5);
     assert.ok(Math.abs(getRecognitionFailureRate(unknownStats) - 0.65) < 1e-10);
     assert.equal(
-        parseAnswerModeStats(revealed.answerModeStats)?.recognition.unknownCount,
+        parseAnswerModeStats(revealed.answerModeStats)?.recognition
+            .unknownCount,
         1,
     );
 
@@ -314,12 +358,22 @@ test("unsupported and long answers can be saved and empty answers cannot", () =>
     assert.equal(
         validateItems([
             { ...item, answer: "東京都🍎" },
-            { ...items[1], prompt: "問".repeat(1000), answer: "🍎".repeat(100) },
+            {
+                ...items[1],
+                prompt: "問".repeat(1000),
+                answer: "🍎".repeat(100),
+            },
         ]),
         null,
     );
-    assert.notEqual(validateItems([{ ...item, prompt: "問".repeat(1001) }]), null);
-    assert.notEqual(validateItems([{ ...item, answer: "🍎".repeat(101) }]), null);
+    assert.notEqual(
+        validateItems([{ ...item, prompt: "問".repeat(1001) }]),
+        null,
+    );
+    assert.notEqual(
+        validateItems([{ ...item, answer: "🍎".repeat(101) }]),
+        null,
+    );
     assert.notEqual(validateItems([{ ...item, answer: "   " }]), null);
 });
 
@@ -339,21 +393,37 @@ test("choice clock skips paused and background time while preserving active resp
 
 test("selection speed has a bounded, stronger bias and ignores idle responses", () => {
     const now = new Date("2026-11-17T00:00:00Z");
-    const save = (previous: ReturnType<typeof createInitialMemory> | undefined, responseMs: number, success = true) =>
+    const save = (
+        previous: ReturnType<typeof createInitialMemory> | undefined,
+        responseMs: number,
+        success = true,
+    ) =>
         recordAnswerModeResult({
             memory: previous,
-            userId: "u", roomId: "r", itemId: "a",
-            mode: "selection", success, responseMs, now,
+            userId: "u",
+            roomId: "r",
+            itemId: "a",
+            mode: "selection",
+            success,
+            responseMs,
+            now,
         });
     const fast = save(undefined, 1_000);
     assert.equal(fast.answerModeStats?.recognition.averageResponseMs, 1_000);
-    assert.equal(getRecognitionSpeedAdjustment(1_000), -0.30);
+    assert.equal(getRecognitionSpeedAdjustment(1_000), -0.3);
     assert.ok(getRecognitionSpeedAdjustment(5_000) < 0);
     assert.equal(getRecognitionSpeedAdjustment(8_000), 0);
     assert.ok(getRecognitionSpeedAdjustment(15_000) > 0);
-    assert.ok(getRecognitionSpeedAdjustment(29_000) > getRecognitionSpeedAdjustment(15_000));
+    assert.ok(
+        getRecognitionSpeedAdjustment(29_000) >
+            getRecognitionSpeedAdjustment(15_000),
+    );
     assert.ok(getRecognitionSpeedAdjustment(29_000) <= 0.18);
-    assert.ok(getRecognitionSpeedAdjustment(29_000) - getRecognitionSpeedAdjustment(1_000) > 0.46);
+    assert.ok(
+        getRecognitionSpeedAdjustment(29_000) -
+            getRecognitionSpeedAdjustment(1_000) >
+            0.46,
+    );
     assert.equal(getRecognitionSpeedAdjustment(30_000), 0);
     assert.equal(getRecognitionSpeedAdjustment(undefined), 0);
 
@@ -361,13 +431,19 @@ test("selection speed has a bounded, stronger bias and ignores idle responses", 
     assert.equal(slow.answerModeStats?.recognition.averageResponseMs, 5_900);
     // Responses under 30 seconds still count, rather than being clamped at 10.
     const considered = save(slow, 29_000);
-    assert.equal(considered.answerModeStats?.recognition.averageResponseMs, 13_985);
+    assert.equal(
+        considered.answerModeStats?.recognition.averageResponseMs,
+        13_985,
+    );
     // A long idle answer adds no latency penalty and does not erase
     // an earlier response-speed sample.
     const idle = save(considered, CHOICE_SPEED_IGNORE_AFTER_MS + 3_600_000);
     assert.equal(idle.answerModeStats?.recognition.averageResponseMs, 13_985);
     const exactlyThirty = save(idle, CHOICE_SPEED_IGNORE_AFTER_MS);
-    assert.equal(exactlyThirty.answerModeStats?.recognition.averageResponseMs, 13_985);
+    assert.equal(
+        exactlyThirty.answerModeStats?.recognition.averageResponseMs,
+        13_985,
+    );
     const failed = save(exactlyThirty, 200, false);
     assert.equal(failed.answerModeStats?.recognition.averageResponseMs, 13_985);
     // Recognition tracks its own stability; typing free recall is unchanged.
@@ -376,24 +452,30 @@ test("selection speed has a bounded, stronger bias and ignores idle responses", 
 
     const parsed = parseAnswerModeStats({
         recognition: {
-            attempts: 1, correct: 1, correctStreak: 1,
+            attempts: 1,
+            correct: 1,
+            correctStreak: 1,
             lastAttemptAt: now.toISOString(),
         },
         recall: {
-            attempts: 0, correct: 0, correctStreak: 0,
+            attempts: 0,
+            correct: 0,
+            correctStreak: 0,
             lastAttemptAt: null,
         },
     });
     assert.ok(parsed);
     assert.equal(parsed.recognition.averageResponseMs, undefined);
-    assert.ok(parseAnswerModeStats({
-        recognition: {
-            ...parsed.recognition, averageResponseMs: "invalid",
-        },
-        recall: parsed.recall,
-    }));
+    assert.ok(
+        parseAnswerModeStats({
+            recognition: {
+                ...parsed.recognition,
+                averageResponseMs: "invalid",
+            },
+            recall: parsed.recall,
+        }),
+    );
 });
-
 
 test("clean choice recall grows recognition stability with spaced practice", () => {
     const day = 24 * 60 * 60 * 1000;
@@ -411,7 +493,9 @@ test("clean choice recall grows recognition stability with spaced practice", () 
     const firstStability = first.answerModeStats!.recognition.stability!;
     assert.ok(firstStability > 0);
     assert.equal(getRecognitionRetrievability(first, firstTime.getTime()), 1);
-    assert.ok(getRecognitionRetrievability(first, firstTime.getTime() + day) < 0.8);
+    assert.ok(
+        getRecognitionRetrievability(first, firstTime.getTime() + day) < 0.8,
+    );
     assert.equal(first.lastReviewedAt, null);
     assert.equal(first.reviewCount, 0);
 
@@ -426,7 +510,10 @@ test("clean choice recall grows recognition stability with spaced practice", () 
         now: secondTime,
     });
     assert.ok(second.answerModeStats!.recognition.stability! > firstStability);
-    assert.equal(second.answerModeStats!.recognition.lastReviewedAt, secondTime.toISOString());
+    assert.equal(
+        second.answerModeStats!.recognition.lastReviewedAt,
+        secondTime.toISOString(),
+    );
     assert.equal(getRecognitionRetrievability(second, secondTime.getTime()), 1);
     assert.equal(second.stability, first.stability);
     assert.equal(second.lastReviewedAt, first.lastReviewedAt);
@@ -439,47 +526,122 @@ test("clean choice recall grows recognition stability with spaced practice", () 
 test("spaced wrong and revealed selections reduce stability without crediting a recall", () => {
     const start = new Date("2026-11-20T00:00:00.000Z");
     const reviewed = recordAnswerModeResult({
-        memory: undefined, userId: "u", roomId: "r", itemId: "a",
-        mode: "selection", success: true, now: start,
+        memory: undefined,
+        userId: "u",
+        roomId: "r",
+        itemId: "a",
+        mode: "selection",
+        success: true,
+        now: start,
     });
     const afterDay = new Date(start.getTime() + 24 * 60 * 60 * 1000);
     const wrong = recordAnswerModeResult({
-        memory: reviewed, userId: "u", roomId: "r", itemId: "a",
-        mode: "selection", success: false, now: afterDay,
+        memory: reviewed,
+        userId: "u",
+        roomId: "r",
+        itemId: "a",
+        mode: "selection",
+        success: false,
+        now: afterDay,
     });
     const revealed = recordAnswerModeResult({
-        memory: reviewed, userId: "u", roomId: "r", itemId: "a",
-        mode: "selection", success: false, usedHint: true, now: afterDay,
+        memory: reviewed,
+        userId: "u",
+        roomId: "r",
+        itemId: "a",
+        mode: "selection",
+        success: false,
+        usedHint: true,
+        now: afterDay,
     });
-    assert.ok(wrong.answerModeStats!.recognition.stability! < reviewed.answerModeStats!.recognition.stability!);
-    assert.ok(revealed.answerModeStats!.recognition.stability! <= wrong.answerModeStats!.recognition.stability!);
-    assert.equal(wrong.answerModeStats!.recognition.lastReviewedAt, start.toISOString());
-    assert.equal(revealed.answerModeStats!.recognition.lastReviewedAt, start.toISOString());
-    assert.ok(getRecognitionRetrievability(wrong, afterDay.getTime()) <=
-        getRecognitionRetrievability(reviewed, afterDay.getTime()));
-    assert.equal(getRecognitionRetrievability(recordAnswerModeResult({
-        memory: undefined, userId: "u", roomId: "r", itemId: "a",
-        mode: "selection", success: false, usedHint: true, now: start,
-    }), start.getTime()), 0);
+    assert.ok(
+        wrong.answerModeStats!.recognition.stability! <
+            reviewed.answerModeStats!.recognition.stability!,
+    );
+    assert.ok(
+        revealed.answerModeStats!.recognition.stability! <=
+            wrong.answerModeStats!.recognition.stability!,
+    );
+    assert.equal(
+        wrong.answerModeStats!.recognition.lastReviewedAt,
+        start.toISOString(),
+    );
+    assert.equal(
+        revealed.answerModeStats!.recognition.lastReviewedAt,
+        start.toISOString(),
+    );
+    assert.ok(
+        getRecognitionRetrievability(wrong, afterDay.getTime()) <=
+            getRecognitionRetrievability(reviewed, afterDay.getTime()),
+    );
+    assert.equal(
+        getRecognitionRetrievability(
+            recordAnswerModeResult({
+                memory: undefined,
+                userId: "u",
+                roomId: "r",
+                itemId: "a",
+                mode: "selection",
+                success: false,
+                usedHint: true,
+                now: start,
+            }),
+            start.getTime(),
+        ),
+        0,
+    );
     assert.equal(revealed.answerModeStats!.recognition.unknownCount, 1);
 });
 
 test("selection mastery bar counts recognition instead of free recall", () => {
     const timestamp = Date.parse("2026-11-20T00:00:00.000Z");
     const mastered = recordAnswerModeResult({
-        memory: undefined, userId: "u", roomId: "r", itemId: "a",
-        mode: "selection", success: true, now: new Date(timestamp),
+        memory: undefined,
+        userId: "u",
+        roomId: "r",
+        itemId: "a",
+        mode: "selection",
+        success: true,
+        now: new Date(timestamp),
     });
     assert.deepEqual(
-        getMasteryProgress(["a", "b"], { a: mastered }, timestamp, 0.8, "selection"),
-        { total: 2, masteredNow: 1, masteredAfter3Hours: 0, masteredAfter24Hours: 0 },
+        getMasteryProgress(
+            ["a", "b"],
+            { a: mastered },
+            timestamp,
+            0.8,
+            "selection",
+        ),
+        {
+            total: 2,
+            masteredNow: 1,
+            masteredAfter3Hours: 0,
+            masteredAfter24Hours: 0,
+        },
     );
     assert.deepEqual(
-        getMasteryProgress(["a", "b"], { a: mastered }, timestamp, 0.8, "input"),
-        { total: 2, masteredNow: 0, masteredAfter3Hours: 0, masteredAfter24Hours: 0 },
+        getMasteryProgress(
+            ["a", "b"],
+            { a: mastered },
+            timestamp,
+            0.8,
+            "input",
+        ),
+        {
+            total: 2,
+            masteredNow: 0,
+            masteredAfter3Hours: 0,
+            masteredAfter24Hours: 0,
+        },
     );
     assert.equal(
-        getMasteryProgress(["a", "b"], { a: mastered }, timestamp + 24 * 60 * 60 * 1000, 0.8, "selection").masteredNow,
+        getMasteryProgress(
+            ["a", "b"],
+            { a: mastered },
+            timestamp + 24 * 60 * 60 * 1000,
+            0.8,
+            "selection",
+        ).masteredNow,
         0,
     );
 });
@@ -487,11 +649,18 @@ test("selection mastery bar counts recognition instead of free recall", () => {
 test("selection scheduler prioritizes decayed recognition even at equal accuracy and speed", () => {
     const timestamp = Date.parse("2026-11-20T00:00:00.000Z");
     const records = Object.fromEntries(
-        [["stable", 10], ["fragile", 0.3]].map(([id, stability]) => {
+        [
+            ["stable", 10],
+            ["fragile", 0.3],
+        ].map(([id, stability]) => {
             const memory = recordAnswerModeResult({
-                memory: undefined, userId: "u", roomId: "r",
-                itemId: String(id), mode: "selection",
-                success: true, now: new Date(timestamp),
+                memory: undefined,
+                userId: "u",
+                roomId: "r",
+                itemId: String(id),
+                mode: "selection",
+                success: true,
+                now: new Date(timestamp),
             });
             memory.answerModeStats!.recognition.stability = Number(stability);
             return [String(id), memory];
@@ -499,25 +668,52 @@ test("selection scheduler prioritizes decayed recognition even at equal accuracy
     );
     const now = timestamp + 24 * 60 * 60 * 1000;
     const scheduler = createScheduler(["stable", "fragile"], () => 0.99);
-    const first = chooseNextUserItem(scheduler, records, () => 0.99, now, "selection");
+    const first = chooseNextUserItem(
+        scheduler,
+        records,
+        () => 0.99,
+        now,
+        "selection",
+    );
     assert.equal(first?.itemId, "fragile");
 });
 
 test("legacy recognition history without stability remains readable", () => {
     const stamp = "2026-11-20T00:00:00.000Z";
     const old = parseAnswerModeStats({
-        recognition: { attempts: 1, correct: 1, correctStreak: 1, lastAttemptAt: stamp },
-        recall: { attempts: 0, correct: 0, correctStreak: 0, lastAttemptAt: null },
+        recognition: {
+            attempts: 1,
+            correct: 1,
+            correctStreak: 1,
+            lastAttemptAt: stamp,
+        },
+        recall: {
+            attempts: 0,
+            correct: 0,
+            correctStreak: 0,
+            lastAttemptAt: null,
+        },
     });
     assert.ok(old);
-    const state = { ...createInitialMemory("u", "r", "a"), answerModeStats: old };
+    const state = {
+        ...createInitialMemory("u", "r", "a"),
+        answerModeStats: old,
+    };
     assert.equal(getRecognitionRetrievability(state, Date.parse(stamp)), 1);
     const updated = recordAnswerModeResult({
-        memory: state, userId: "u", roomId: "r", itemId: "a",
-        mode: "selection", success: true, now: new Date(Date.parse(stamp) + 86_400_000),
+        memory: state,
+        userId: "u",
+        roomId: "r",
+        itemId: "a",
+        mode: "selection",
+        success: true,
+        now: new Date(Date.parse(stamp) + 86_400_000),
     });
     assert.ok(updated.answerModeStats!.recognition.stability! > 0);
-    assert.equal(updated.answerModeStats!.recognition.lastReviewedAt, new Date(Date.parse(stamp) + 86_400_000).toISOString());
+    assert.equal(
+        updated.answerModeStats!.recognition.lastReviewedAt,
+        new Date(Date.parse(stamp) + 86_400_000).toISOString(),
+    );
 });
 
 test("card self-assessment records recognition without distractors", () => {
@@ -527,12 +723,20 @@ test("card self-assessment records recognition without distractors", () => {
     const now = new Date("2026-11-24T00:00:00Z");
     for (const success of [true, false]) {
         const rated = recordAnswerModeResult({
-            memory: undefined, userId: "u", roomId: "r", itemId: item.id,
-            mode: toLearningAnswerMode("card"), success, now,
+            memory: undefined,
+            userId: "u",
+            roomId: "r",
+            itemId: item.id,
+            mode: toLearningAnswerMode("card"),
+            success,
+            now,
             choiceCount: getRecognitionChoiceCount("card", 1),
         });
         assert.equal(rated.answerModeStats?.recognition.attempts, 1);
-        assert.equal(rated.answerModeStats?.recognition.correct, Number(success));
+        assert.equal(
+            rated.answerModeStats?.recognition.correct,
+            Number(success),
+        );
         assert.equal(rated.answerModeStats?.recognition.unknownCount ?? 0, 0);
     }
 });
@@ -541,17 +745,29 @@ test("offline hides disabled or impossible formats and resolves direct requests 
     const nonTyping = { ...items[1], answer: "学校" };
     const deck = [item, nonTyping];
     const choicesOff = getAnswerModeOptions(deck, ["multiple_choice"]);
-    assert.deepEqual(choicesOff.map(({ value }) => value), ["input", "card"]);
+    assert.deepEqual(
+        choicesOff.map(({ value }) => value),
+        ["input", "card"],
+    );
     assert.equal(normalizeAnswerMode("selection", choicesOff), "input");
-    assert.equal(getOfflineItemMode(item, deck, "input", ["multiple_choice"]), "input");
-    assert.equal(getOfflineItemMode(nonTyping, deck, "input", ["multiple_choice"]), "card");
+    assert.equal(
+        getOfflineItemMode(item, deck, "input", ["multiple_choice"]),
+        "input",
+    );
+    assert.equal(
+        getOfflineItemMode(nonTyping, deck, "input", ["multiple_choice"]),
+        "card",
+    );
     assert.equal(getOfflineItemMode(nonTyping, deck, "input"), "selection");
 
     for (const options of [
         getAnswerModeOptions(deck, ["typing", "multiple_choice"]),
         getAnswerModeOptions([nonTyping]),
     ]) {
-        assert.deepEqual(options.map(({ value }) => value), ["card"]);
+        assert.deepEqual(
+            options.map(({ value }) => value),
+            ["card"],
+        );
         assert.equal(normalizeAnswerMode("selection", options), "card");
         assert.equal(normalizeAnswerMode("input", options), "card");
         assert.equal(normalizeAnswerMode(undefined, options), "card");

@@ -1,4 +1,7 @@
-import { MAX_SUBMITTED_TYPING_LENGTH, type WordSubmission } from "./study-formats";
+import {
+    MAX_SUBMITTED_TYPING_LENGTH,
+    type WordSubmission,
+} from "./study-formats";
 import type { ClientGameEvent, ClientPayloads } from "./protocol";
 import type { Room } from "./types";
 import { isValidDisplayName } from "./displayName";

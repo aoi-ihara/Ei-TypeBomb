@@ -5,7 +5,9 @@ import { NextRequest, NextResponse } from "next/server";
 // Only the public guest feed is served from shared ISR. Supabase SSR auth
 // cookies may be chunked (sb-...-auth-token.0), so match the cookie prefix.
 const hasAuthCookie = (request: NextRequest) =>
-    request.cookies.getAll().some(({ name }) => /^sb-.+-auth-token(?:\.\d+)?$/.test(name));
+    request.cookies
+        .getAll()
+        .some(({ name }) => /^sb-.+-auth-token(?:\.\d+)?$/.test(name));
 
 /** Refresh ETB's local Supabase Auth session before route handlers and pages. */
 export async function proxy(request: NextRequest) {
@@ -16,10 +18,14 @@ export async function proxy(request: NextRequest) {
     const destination = request.nextUrl.clone();
     if (feed) {
         destination.pathname =
-            request.nextUrl.pathname === "/" ? "/viewer-feed-internal" : "/viewer-feed-internal/latest";
+            request.nextUrl.pathname === "/"
+                ? "/viewer-feed-internal"
+                : "/viewer-feed-internal/latest";
     }
     const createResponse = () =>
-        feed ? NextResponse.rewrite(destination, { request }) : NextResponse.next({ request });
+        feed
+            ? NextResponse.rewrite(destination, { request })
+            : NextResponse.next({ request });
 
     let response = createResponse();
     const refreshHeaders: Record<string, string> = {};
@@ -31,12 +37,20 @@ export async function proxy(request: NextRequest) {
             cookies: {
                 getAll: () => request.cookies.getAll(),
                 setAll(values, headers) {
-                    values.forEach(({ name, value }) => request.cookies.set(name, value));
+                    values.forEach(({ name, value }) =>
+                        request.cookies.set(name, value),
+                    );
                     const refreshed = createResponse();
-                    response.cookies.getAll().forEach(cookie => refreshed.cookies.set(cookie));
-                    values.forEach(({ name, value, options }) => refreshed.cookies.set(name, value, options));
+                    response.cookies
+                        .getAll()
+                        .forEach((cookie) => refreshed.cookies.set(cookie));
+                    values.forEach(({ name, value, options }) =>
+                        refreshed.cookies.set(name, value, options),
+                    );
                     Object.assign(refreshHeaders, headers);
-                    Object.entries(refreshHeaders).forEach(([name, value]) => refreshed.headers.set(name, value));
+                    Object.entries(refreshHeaders).forEach(([name, value]) =>
+                        refreshed.headers.set(name, value),
+                    );
                     response = refreshed;
                 },
             },

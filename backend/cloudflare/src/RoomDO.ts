@@ -1,4 +1,8 @@
-import { AuthDiagnosticError, isRetryableAuthFailure, reportAuthDiagnostic } from "../../shared/authDiagnostics";
+import {
+    AuthDiagnosticError,
+    isRetryableAuthFailure,
+    reportAuthDiagnostic,
+} from "../../shared/authDiagnostics";
 import { reportWorkerIncident } from "./lib/incidents";
 import { recoveryFailure } from "../../shared/distributed/recovery";
 import { DurableObject } from "cloudflare:workers";
@@ -24,7 +28,11 @@ import {
 import type { GameState, Room } from "../../shared/types";
 import type { Env, Session } from "./types";
 import { loadRoom } from "./lib/database";
-import { requireRoomAccess, verifySignedRoomToken, verifyClientSessionToken } from "./lib/auth";
+import {
+    requireRoomAccess,
+    verifySignedRoomToken,
+    verifyClientSessionToken,
+} from "./lib/auth";
 import { encodeWireMessage, parseWireMessage } from "./lib/wire";
 
 import { clusterConfig } from "../../shared/distributed/control";
@@ -156,7 +164,13 @@ export class RoomDO extends DurableObject<Env> {
                             // Do not discard a persisted deadline on transient
                             // peer unavailability; retry restoration later.
                             await this.ctx.storage.setAlarm(Date.now() + 1_000);
-                            this.ctx.waitUntil(reportWorkerIncident(this.env, "room_restore", error));
+                            this.ctx.waitUntil(
+                                reportWorkerIncident(
+                                    this.env,
+                                    "room_restore",
+                                    error,
+                                ),
+                            );
                             console.error("Worker room restore failed", {
                                 roomId,
                                 error:
@@ -172,7 +186,13 @@ export class RoomDO extends DurableObject<Env> {
                     try {
                         await this.distributed.tick();
                     } catch (error) {
-                        this.ctx.waitUntil(reportWorkerIncident(this.env, "room_maintenance", error));
+                        this.ctx.waitUntil(
+                            reportWorkerIncident(
+                                this.env,
+                                "room_maintenance",
+                                error,
+                            ),
+                        );
                         console.error("Worker room maintenance failed", {
                             roomId: this.game?.room.id,
                             error:
@@ -251,16 +271,20 @@ export class RoomDO extends DurableObject<Env> {
 
     private enqueue(task: () => Promise<void>): Promise<void> {
         const next = (this.queue ?? Promise.resolve()).then(task);
-        const tail = next.catch((error) => {
-            if (!(error instanceof ClientError))
-                this.ctx.waitUntil(reportWorkerIncident(this.env, "room_task", error));
-            console.error(
-                "Worker room task failed",
-                error instanceof Error ? error.name : "Unknown",
-            );
-        }).finally(() => {
-            if (this.queue === tail) this.queue = null;
-        });
+        const tail = next
+            .catch((error) => {
+                if (!(error instanceof ClientError))
+                    this.ctx.waitUntil(
+                        reportWorkerIncident(this.env, "room_task", error),
+                    );
+                console.error(
+                    "Worker room task failed",
+                    error instanceof Error ? error.name : "Unknown",
+                );
+            })
+            .finally(() => {
+                if (this.queue === tail) this.queue = null;
+            });
         this.queue = tail;
         return next;
     }
@@ -434,15 +458,18 @@ export class RoomDO extends DurableObject<Env> {
     ) {
         if (error instanceof AuthDiagnosticError) {
             const diagnostic = reportAuthDiagnostic(error, "worker", "socket");
-            this.send(ws, "error", { message: "認証に失敗しました。セットに入り直してください。", retryable: isRetryableAuthFailure(error), ...diagnostic });
+            this.send(ws, "error", {
+                message: "認証に失敗しました。セットに入り直してください。",
+                retryable: isRetryableAuthFailure(error),
+                ...diagnostic,
+            });
             return;
         }
         console.error("Worker room event failed", {
             roomId: session.roomId,
             playerId: session.id,
             event,
-            error:
-                error instanceof Error ? error.message : String(error),
+            error: error instanceof Error ? error.message : String(error),
         });
         const text =
             error instanceof ClientError
@@ -456,21 +483,41 @@ export class RoomDO extends DurableObject<Env> {
 
     private async authorizeSocket(ws: WebSocket, data: unknown): Promise<void> {
         const session = this.session(ws);
-        if (!session || ws.readyState !== WebSocket.OPEN || this.pendingAuth.has(ws)) return;
+        if (
+            !session ||
+            ws.readyState !== WebSocket.OPEN ||
+            this.pendingAuth.has(ws)
+        )
+            return;
         if (!this.accept(`${session.id}|auth:response`)) return;
         this.pendingAuth.add(ws);
         const attempt = ++this.authAttempt;
         try {
-            if (!data || typeof data !== "object" || !("jwtToken" in data) || !data.jwtToken)
+            if (
+                !data ||
+                typeof data !== "object" ||
+                !("jwtToken" in data) ||
+                !data.jwtToken
+            )
                 throw new AuthDiagnosticError("room_token", "JWT_MISSING");
             const response = validateAuthPayload(data);
-            const roomId = await verifySignedRoomToken(response.jwtToken, this.env);
+            const roomId = await verifySignedRoomToken(
+                response.jwtToken,
+                this.env,
+            );
             if (session.targetRoomId !== roomId)
-                throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
+                throw new AuthDiagnosticError(
+                    "room_token",
+                    "JWT_INVALID_CLAIMS",
+                );
             if (this.control && !response.sessionToken)
                 throw new AuthDiagnosticError("session_token", "JWT_MISSING");
             const stableId = response.sessionToken
-                ? await verifyClientSessionToken(response.sessionToken, roomId, this.env)
+                ? await verifyClientSessionToken(
+                      response.sessionToken,
+                      roomId,
+                      this.env,
+                  )
                 : session.id;
             // Check database access outside the mutation queue so a slow lookup
             // cannot delay other sockets' heartbeats and game commands.
@@ -481,10 +528,17 @@ export class RoomDO extends DurableObject<Env> {
                 let shouldRecheckOutside = false;
                 await this.enqueue(async () => {
                     const current = this.session(ws);
-                    if (!current || ws.readyState !== WebSocket.OPEN ||
-                        current.connectionId !== session.connectionId) return;
+                    if (
+                        !current ||
+                        ws.readyState !== WebSocket.OPEN ||
+                        current.connectionId !== session.connectionId
+                    )
+                        return;
                     try {
-                        if ((this.boundAuthAttempts.get(stableId) ?? 0) > attempt)
+                        if (
+                            (this.boundAuthAttempts.get(stableId) ?? 0) >
+                            attempt
+                        )
                             throw new ClientError("新しい接続で認証済みです。");
                         const needsDistributedRoom =
                             !!this.control && !this.distributed;
@@ -499,7 +553,11 @@ export class RoomDO extends DurableObject<Env> {
                         const loadedStandaloneRoom =
                             standaloneRoom !== undefined &&
                             standaloneRoom !== previousStandaloneRoom;
-                        if (queuedBehindWork || needsDistributedRoom || loadedStandaloneRoom) {
+                        if (
+                            queuedBehindWork ||
+                            needsDistributedRoom ||
+                            loadedStandaloneRoom
+                        ) {
                             // Recheck outside the mutation queue so slow DB lookups
                             // do not block heartbeats/game commands.
                             shouldRecheckOutside = true;
@@ -515,7 +573,12 @@ export class RoomDO extends DurableObject<Env> {
                             standaloneRoom,
                         );
                     } catch (error) {
-                        this.sendEventError(ws, current, "auth:response", error);
+                        this.sendEventError(
+                            ws,
+                            current,
+                            "auth:response",
+                            error,
+                        );
                     }
                 });
                 if (!shouldRecheckOutside) break;
@@ -547,9 +610,7 @@ export class RoomDO extends DurableObject<Env> {
             session.targetRoomId !== authenticatedRoomId ||
             (previousRoomId && previousRoomId !== authenticatedRoomId)
         ) {
-            throw new ClientError(
-                "認証されたセットが接続先と一致しません。",
-            );
+            throw new ClientError("認証されたセットが接続先と一致しません。");
         }
         if (session.roomId && session.id !== stableId)
             throw new ClientError(
@@ -573,8 +634,7 @@ export class RoomDO extends DurableObject<Env> {
             response.jwtToken,
             this.env,
         );
-        if (!room)
-            throw new ClientError("セット情報を取得できませんでした。");
+        if (!room) throw new ClientError("セット情報を取得できませんでした。");
         requireRoomItems(room);
         return { room, revision: 0 };
     }

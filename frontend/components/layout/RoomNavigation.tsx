@@ -1,14 +1,27 @@
 "use client";
 
-import { getProfileMorphKey, getProfileUsername, getRoomSubroute } from "@/lib/room/urls";
+import {
+    getProfileMorphKey,
+    getProfileUsername,
+    getRoomSubroute,
+} from "@/lib/room/urls";
 import { getRoomListNavigationItems } from "@/lib/room/list-navigation";
 
-import { Component, createContext, useContext, type ReactNode, type RefObject } from "react";
+import {
+    Component,
+    createContext,
+    useContext,
+    type ReactNode,
+    type RefObject,
+} from "react";
 import { capturePageMorph, type PageMorph } from "./page-morph";
 import { capturePageSlide } from "./page-slide";
 import { getNavigationViewport } from "./page-snapshot";
 import { prefersReducedMotion } from "./slide-motion";
-import { centerRoomListCard, type RoomListSelection } from "@/lib/room/list-return";
+import {
+    centerRoomListCard,
+    type RoomListSelection,
+} from "@/lib/room/list-return";
 import type { NavigationDirection } from "./Navigation";
 
 type Entry = {
@@ -44,10 +57,16 @@ type Visual =
     | { kind: "slide"; animation: ReturnType<typeof capturePageSlide> }
     | { kind: "morph"; animation: PageMorph };
 
-type Commit = { request: Request; visual?: Visual; userScrolled?: () => boolean };
+type Commit = {
+    request: Request;
+    visual?: Visual;
+    userScrolled?: () => boolean;
+};
 
 const historyKey = "etbRoomEntry";
-const listPaths = new Set(getRoomListNavigationItems(true).map(({ url }) => url));
+const listPaths = new Set(
+    getRoomListNavigationItems(true).map(({ url }) => url),
+);
 const normalize = (path: string) => path.replace(/\/+$/, "") || "/";
 const isEditor = (path: string) => getRoomSubroute(path) === "edit";
 
@@ -65,8 +84,9 @@ const RoomNavigationContext = createContext<RoomNavigation | null>(null);
 export const useRoomNavigation = () => useContext(RoomNavigationContext);
 
 function morphTarget(root: HTMLElement, key?: string) {
-    return Array.from(root.querySelectorAll<HTMLElement>("[data-navigation-morph-target]"))
-        .find(element => element.dataset.navigationMorphTarget === key);
+    return Array.from(
+        root.querySelectorAll<HTMLElement>("[data-navigation-morph-target]"),
+    ).find((element) => element.dataset.navigationMorphTarget === key);
 }
 
 // Only the persistent root participates in room scroll restoration. Nested
@@ -108,10 +128,15 @@ export default class RoomNavigation extends Component<Props> {
 
     private recordEntry(request?: Request) {
         const viewport = this.contentViewport();
-        const detail = viewport?.querySelector<HTMLElement>("[data-room-detail]");
-        const kind = viewport?.querySelector("[data-room-editor]") ? "editor"
-            : viewport?.querySelector("[data-room-list]") ? "list"
-                : detail ? "detail" : null;
+        const detail =
+            viewport?.querySelector<HTMLElement>("[data-room-detail]");
+        const kind = viewport?.querySelector("[data-room-editor]")
+            ? "editor"
+            : viewport?.querySelector("[data-room-list]")
+              ? "list"
+              : detail
+                ? "detail"
+                : null;
         const entry: Entry = request?.history ?? {
             id: ++this.sequence,
             path: this.path(),
@@ -119,12 +144,16 @@ export default class RoomNavigation extends Component<Props> {
             top: 0,
             previous: request?.from,
             profileMorphKey: request?.profileMorphKey,
-            selectedRoom: request?.from.kind === "list" ? request.from.selection : undefined,
+            selectedRoom:
+                request?.from.kind === "list"
+                    ? request.from.selection
+                    : undefined,
         };
         entry.kind = kind;
         entry.roomKey = detail?.dataset.navigationMorphTarget;
         if (kind === "list") entry.returnSelection = request?.selection;
-        if (kind === "list" && listPaths.has(entry.path)) this.lastListPath = entry.path;
+        if (kind === "list" && listPaths.has(entry.path))
+            this.lastListPath = entry.path;
         this.current = entry;
         // App Router keeps its own state on the entry. The browser must leave
         // scroll restoration for room entries to the commit below.
@@ -132,7 +161,10 @@ export default class RoomNavigation extends Component<Props> {
         if (!kind) return;
         const key = `${performance.timeOrigin}:${entry.id}`;
         this.entries.set(key, entry);
-        window.history.replaceState({ ...window.history.state, [historyKey]: key }, "");
+        window.history.replaceState(
+            { ...window.history.state, [historyKey]: key },
+            "",
+        );
     }
 
     rememberSelection = (selection: RoomListSelection) => {
@@ -142,21 +174,29 @@ export default class RoomNavigation extends Component<Props> {
     listReturn = (path: string) => {
         const normalized = normalize(path);
         if (this.request?.path === normalized) return this.request.selection;
-        return this.current?.path === normalized ? this.current.returnSelection : undefined;
+        return this.current?.path === normalized
+            ? this.current.returnSelection
+            : undefined;
     };
 
     listBackPath = (path: string | null) => {
         const normalized = normalize(path ?? "/");
-        const request = this.request?.path === normalized ? this.request : undefined;
-        const entry = request ? request.history ?? request.from : this.current;
+        const request =
+            this.request?.path === normalized ? this.request : undefined;
+        const entry = request
+            ? (request.history ?? request.from)
+            : this.current;
         // During a push the destination has not been recorded yet. During a
         // history traversal, use the restored entry's own predecessor instead.
-        const previousVisit = request && !request.history
-            ? request.from
-            : entry?.previous;
+        const previousVisit =
+            request && !request.history ? request.from : entry?.previous;
         if (previousVisit?.kind === "detail") return previousVisit.path;
 
-        for (let previous = entry; previous?.kind; previous = previous.previous) {
+        for (
+            let previous = entry;
+            previous?.kind;
+            previous = previous.previous
+        ) {
             if (previous.kind === "list") return previous.path;
         }
         return this.lastListPath;
@@ -164,7 +204,8 @@ export default class RoomNavigation extends Component<Props> {
 
     profileBackPath = (path: string | null) => {
         const normalized = normalize(path ?? "/");
-        const request = this.request?.path === normalized ? this.request : undefined;
+        const request =
+            this.request?.path === normalized ? this.request : undefined;
         if (request && !request.history) {
             return request.profileMorphKey ? request.from.path : undefined;
         }
@@ -186,15 +227,26 @@ export default class RoomNavigation extends Component<Props> {
     }
 
     private onLinkClick = (event: MouseEvent) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey
-            || !(event.target instanceof Element)) return;
+        if (
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.shiftKey ||
+            !(event.target instanceof Element)
+        )
+            return;
         const link = event.target.closest<HTMLAnchorElement>("a[href]");
-        if (!link || link.download || (link.target && link.target !== "_self")) return;
+        if (!link || link.download || (link.target && link.target !== "_self"))
+            return;
         const path = normalize(link.pathname);
         // Do not cancel an acknowledged popstate while its destination is still
         // rendering, or send another history.back() for the same visit.
-        if (link.origin === window.location.origin && this.pendingBack?.from === this.current
-            && this.pendingBack?.path === path) {
+        if (
+            link.origin === window.location.origin &&
+            this.pendingBack?.from === this.current &&
+            this.pendingBack?.path === path
+        ) {
             event.preventDefault();
             return;
         }
@@ -202,7 +254,8 @@ export default class RoomNavigation extends Component<Props> {
     };
 
     rememberEditorRoomPath = (id: string, path: string) => {
-        if (this.current?.kind === "editor") this.current.editedRoom = { id, path };
+        if (this.current?.kind === "editor")
+            this.current.editedRoom = { id, path };
     };
 
     replaceEditorPath = (href: string) => {
@@ -225,7 +278,10 @@ export default class RoomNavigation extends Component<Props> {
         const from = this.current;
         const path = normalize(window.location.pathname);
         const history = this.entries.get(event.state?.[historyKey]);
-        if (this.pendingBack && (this.pendingBack.from !== from || this.pendingBack.path !== path)) {
+        if (
+            this.pendingBack &&
+            (this.pendingBack.from !== from || this.pendingBack.path !== path)
+        ) {
             this.pendingBack = undefined;
         }
         this.cancel();
@@ -235,43 +291,90 @@ export default class RoomNavigation extends Component<Props> {
         // Browser and in-app back both traverse the previous entry. If it
         // represents the renamed room, replace that entry with its saved link.
         const edited = from.kind === "editor" ? from.editedRoom : undefined;
-        if (edited && history.kind === "detail" && history.roomKey === edited.id &&
-            path !== edited.path) {
+        if (
+            edited &&
+            history.kind === "detail" &&
+            history.roomKey === edited.id &&
+            path !== edited.path
+        ) {
             // Handle this entry before the App Router restores the expired URL.
             event.stopImmediatePropagation();
             history.path = edited.path;
-            this.request = { path: edited.path, from, history, direction: "pop" };
-            this.props.replace(edited.path + window.location.search + window.location.hash, { scroll: false });
+            this.request = {
+                path: edited.path,
+                from,
+                history,
+                direction: "pop",
+            };
+            this.props.replace(
+                edited.path + window.location.search + window.location.hash,
+                { scroll: false },
+            );
             return;
         }
-        const center = history.kind === "list" && from.previous === history && !!from.selectedRoom?.roomId;
+        const center =
+            history.kind === "list" &&
+            from.previous === history &&
+            !!from.selectedRoom?.roomId;
         const direction = from.id > history.id ? "pop" : "push";
         // For adjacent detail visits the newer room's ID is the shared key
         // between its detail shell and the card on the older room's page.
-        const relatedRoomKey = from.kind === "detail" && history.kind === "detail"
-            && (direction === "pop" ? from.previous === history : history.previous === from)
-            ? (direction === "pop" ? from : history).roomKey
-            : undefined;
+        const relatedRoomKey =
+            from.kind === "detail" &&
+            history.kind === "detail" &&
+            (direction === "pop"
+                ? from.previous === history
+                : history.previous === from)
+                ? (direction === "pop" ? from : history).roomKey
+                : undefined;
         const profileVisit = direction === "pop" ? from : history;
         const sourceVisit = direction === "pop" ? history : from;
-        const profileMorphKey = profileVisit.previous === sourceVisit
-            ? profileVisit.profileMorphKey
-            : undefined;
+        const profileMorphKey =
+            profileVisit.previous === sourceVisit
+                ? profileVisit.profileMorphKey
+                : undefined;
         this.request = {
-            path, from, history, center, direction, relatedRoomKey, profileMorphKey,
-            selection: history.kind === "list"
-                ? center ? from.selectedRoom : history.selection ?? history.returnSelection
-                : undefined,
+            path,
+            from,
+            history,
+            center,
+            direction,
+            relatedRoomKey,
+            profileMorphKey,
+            selection:
+                history.kind === "list"
+                    ? center
+                        ? from.selectedRoom
+                        : (history.selection ?? history.returnSelection)
+                    : undefined,
         };
     };
 
-    navigate = (target: string, direction: NavigationDirection, source?: HTMLElement) => {
+    navigate = (
+        target: string,
+        direction: NavigationDirection,
+        source?: HTMLElement,
+    ) => {
         const from = this.current;
         const url = new URL(target, window.location.href);
         const path = normalize(url.pathname);
-        if (!from || url.origin !== window.location.origin || path === from.path) return false;
-        if (direction === "pop" && this.pendingBack?.from === from && this.pendingBack.path === path) return true;
-        if (direction === "pop" && from.previous?.path === path && normalize(window.location.pathname) === from.path) {
+        if (
+            !from ||
+            url.origin !== window.location.origin ||
+            path === from.path
+        )
+            return false;
+        if (
+            direction === "pop" &&
+            this.pendingBack?.from === from &&
+            this.pendingBack.path === path
+        )
+            return true;
+        if (
+            direction === "pop" &&
+            from.previous?.path === path &&
+            normalize(window.location.pathname) === from.path
+        ) {
             this.cancel();
             this.pendingBack = { from, path };
             try {
@@ -284,20 +387,31 @@ export default class RoomNavigation extends Component<Props> {
         }
         const username = getProfileUsername(path.slice(1));
         const opensProfile = from.kind === "detail" && username !== null;
-        const profileMorphKey = opensProfile && username !== null
-            && source?.dataset.navigationMorphTarget === getProfileMorphKey(username)
-            ? getProfileMorphKey(username)
-            : undefined;
+        const profileMorphKey =
+            opensProfile &&
+            username !== null &&
+            source?.dataset.navigationMorphTarget ===
+                getProfileMorphKey(username)
+                ? getProfileMorphKey(username)
+                : undefined;
         if (!source && !isEditor(path) && !opensProfile) return false;
 
         this.cancel();
         // A direct detail visit has no previous feed history entry.
-        const key = direction === "pop" && listPaths.has(path) ? source?.dataset.navigationMorphTarget : undefined;
+        const key =
+            direction === "pop" && listPaths.has(path)
+                ? source?.dataset.navigationMorphTarget
+                : undefined;
         this.request = {
-            path, from, direction: opensProfile ? "push" : direction, source,
+            path,
+            from,
+            direction: opensProfile ? "push" : direction,
+            source,
             profileMorphKey,
             slide: opensProfile && !profileMorphKey,
-            selection: key ? { roomId: key, keyword: "", scrollTop: 0 } : undefined,
+            selection: key
+                ? { roomId: key, keyword: "", scrollTop: 0 }
+                : undefined,
             center: Boolean(key),
         };
         try {
@@ -328,30 +442,44 @@ export default class RoomNavigation extends Component<Props> {
         this.clearVisual();
         this.stopListWait();
         const request = this.request;
-        if (this.current && !request?.history) this.current.top = window.scrollY;
+        if (this.current && !request?.history)
+            this.current.top = window.scrollY;
         if (!request) return null;
         return { request, visual: this.capture(request) };
     }
 
     private capture(request: Request): Visual | undefined {
         const viewport = this.contentViewport();
-        if (!viewport || request.path !== this.path() || prefersReducedMotion()) return;
+        if (!viewport || request.path !== this.path() || prefersReducedMotion())
+            return;
         // Before DOM mutation both the current layout and scroll offset are
         // still available, independent of how long the route took to load.
-        if (request.slide || request.from.kind === "editor" || isEditor(request.path)) {
+        if (
+            request.slide ||
+            request.from.kind === "editor" ||
+            isEditor(request.path)
+        ) {
             return { kind: "slide", animation: capturePageSlide(viewport) };
         }
         if (!viewport.hasAttribute("data-room-browse")) return;
-        const key = request.profileMorphKey ?? (request.from.kind === "list"
-            ? request.history?.selectedRoom?.roomId
-            : request.center ? request.from.roomKey : request.relatedRoomKey);
+        const key =
+            request.profileMorphKey ??
+            (request.from.kind === "list"
+                ? request.history?.selectedRoom?.roomId
+                : request.center
+                  ? request.from.roomKey
+                  : request.relatedRoomKey);
         const source = request.source ?? morphTarget(viewport, key);
         if (!source || !viewport.contains(source)) return;
         const animation = capturePageMorph(viewport, source);
         if (animation) return { kind: "morph", animation };
     }
 
-    componentDidUpdate(previous: Props, _state: unknown, commit: Commit | null) {
+    componentDidUpdate(
+        previous: Props,
+        _state: unknown,
+        commit: Commit | null,
+    ) {
         if (previous.pathname === this.props.pathname) return;
         this.pendingBack = undefined;
         this.request = undefined;
@@ -369,14 +497,19 @@ export default class RoomNavigation extends Component<Props> {
             this.waiting = commit;
             this.beginListWait(commit);
             const viewport = this.contentViewport();
-            const list = viewport?.querySelector<HTMLElement>("[data-room-list]");
+            const list =
+                viewport?.querySelector<HTMLElement>("[data-room-list]");
             if (list?.dataset.roomList === "ready") this.listReady();
-            else if (viewport && commit.visual?.kind === "slide") this.holdSlide(viewport, commit.visual.animation);
+            else if (viewport && commit.visual?.kind === "slide")
+                this.holdSlide(viewport, commit.visual.animation);
             return;
         }
 
         // Scroll also on reduced motion and when a redirect prevents capture.
-        window.scrollTo({ top: matches ? request?.history?.top ?? 0 : 0, behavior: "instant" });
+        window.scrollTo({
+            top: matches ? (request?.history?.top ?? 0) : 0,
+            behavior: "instant",
+        });
         if (matches && !this.waitForRelatedCard(commit)) this.play(commit);
     }
 
@@ -386,12 +519,19 @@ export default class RoomNavigation extends Component<Props> {
         const viewport = this.contentViewport();
         const detail = viewport?.querySelector("[data-room-detail]");
         const pending = "[data-related-rooms-pending]";
-        if (!key || !viewport || request.direction !== "pop" || !detail?.querySelector(pending)
-            || morphTarget(viewport, key)) return false;
+        if (
+            !key ||
+            !viewport ||
+            request.direction !== "pop" ||
+            !detail?.querySelector(pending) ||
+            morphTarget(viewport, key)
+        )
+            return false;
 
         // The restored page can commit its shell before the card streams in.
         // Keep the outgoing frame visible until we can measure the live card.
-        const animation = visual?.kind === "morph" ? visual.animation : undefined;
+        const animation =
+            visual?.kind === "morph" ? visual.animation : undefined;
         const initialTop = window.scrollY;
         const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
         const onMotion = () => {
@@ -407,12 +547,16 @@ export default class RoomNavigation extends Component<Props> {
             this.disposeAnimation = undefined;
             // The shorter fallback may have clamped the first restoration.
             if (window.scrollY === initialTop) {
-                window.scrollTo({ top: request.history?.top ?? 0, behavior: "instant" });
+                window.scrollTo({
+                    top: request.history?.top ?? 0,
+                    behavior: "instant",
+                });
             }
             this.play(commit);
         };
         const observer = new MutationObserver(() => {
-            if (morphTarget(viewport, key) || !detail.querySelector(pending)) finish();
+            if (morphTarget(viewport, key) || !detail.querySelector(pending))
+                finish();
         });
         const timeout = window.setTimeout(finish, 1500);
         this.disposeAnimation = () => {
@@ -449,10 +593,14 @@ export default class RoomNavigation extends Component<Props> {
             window.clearTimeout(timer);
             window.removeEventListener("scroll", onScroll);
         };
-        commit.userScrolled = () => userScrolled || window.scrollY !== initialTop;
+        commit.userScrolled = () =>
+            userScrolled || window.scrollY !== initialTop;
     }
 
-    private holdSlide(viewport: HTMLElement, animation: ReturnType<typeof capturePageSlide>) {
+    private holdSlide(
+        viewport: HTMLElement,
+        animation: ReturnType<typeof capturePageSlide>,
+    ) {
         animation.hold(viewport);
         this.disposeAnimation = animation.dispose;
     }
@@ -464,11 +612,20 @@ export default class RoomNavigation extends Component<Props> {
         const userScrolled = commit.userScrolled?.();
         this.stopListWait();
         const { selection, center, history } = commit.request;
-        const card = center && Array.from(viewport.querySelectorAll<HTMLElement>("[data-room-list-card]"))
-            .find(element => element.dataset.roomListCard === selection?.roomId);
+        const card =
+            center &&
+            Array.from(
+                viewport.querySelectorAll<HTMLElement>("[data-room-list-card]"),
+            ).find(
+                (element) => element.dataset.roomListCard === selection?.roomId,
+            );
         if (!userScrolled) {
             if (card) centerRoomListCard(card);
-            else window.scrollTo({ top: history?.top ?? selection?.scrollTop ?? 0, behavior: "instant" });
+            else
+                window.scrollTo({
+                    top: history?.top ?? selection?.scrollTop ?? 0,
+                    behavior: "instant",
+                });
         }
         this.play(commit);
     };
@@ -495,6 +652,10 @@ export default class RoomNavigation extends Component<Props> {
     }
 
     render() {
-        return <RoomNavigationContext.Provider value={this}>{this.props.children}</RoomNavigationContext.Provider>;
+        return (
+            <RoomNavigationContext.Provider value={this}>
+                {this.props.children}
+            </RoomNavigationContext.Provider>
+        );
     }
 }

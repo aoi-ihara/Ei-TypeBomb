@@ -18,13 +18,30 @@ import {
 import { cookies } from "next/headers";
 import { createPrivateKey, randomUUID } from "node:crypto";
 import { readRoomAccess, readRoomAccessResult } from "./room-access";
-import { assertMatchingJwtKeys, parseEtbJwk, readPublicJwtConfig, JwtConfigError } from "../../../backend/shared/jwtKeys";
-import { AuthDiagnosticError, jwtDiagnostic, jwtConfigDiagnostic, reportAuthDiagnostic, type AuthPhase, type AuthCode } from "../../../backend/shared/authDiagnostics";
+import {
+    assertMatchingJwtKeys,
+    parseEtbJwk,
+    readPublicJwtConfig,
+    JwtConfigError,
+} from "../../../backend/shared/jwtKeys";
+import {
+    AuthDiagnosticError,
+    jwtDiagnostic,
+    jwtConfigDiagnostic,
+    reportAuthDiagnostic,
+    type AuthPhase,
+    type AuthCode,
+} from "../../../backend/shared/authDiagnostics";
 
 async function readRoomToken(diagnose = false) {
     const token = (await cookies()).get("jwt_token")?.value;
     if (!token) {
-        if (diagnose) reportAuthDiagnostic(new AuthDiagnosticError("room_token", "JWT_MISSING"), "web", "credentials");
+        if (diagnose)
+            reportAuthDiagnostic(
+                new AuthDiagnosticError("room_token", "JWT_MISSING"),
+                "web",
+                "credentials",
+            );
         return null;
     }
 
@@ -42,19 +59,30 @@ async function readRoomToken(diagnose = false) {
             payload.role !== "authenticated" ||
             typeof payload.id !== "string" ||
             !isUUID(payload.id, 4)
-        ) throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
+        )
+            throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
         return { token, payload, roomId: payload.id };
     } catch (error) {
-        if (diagnose) reportAuthDiagnostic(jwtDiagnostic(error, "room_token"), "web", "credentials");
+        if (diagnose)
+            reportAuthDiagnostic(
+                jwtDiagnostic(error, "room_token"),
+                "web",
+                "credentials",
+            );
         return null;
     }
 }
 
 async function getRoomVerificationKey() {
     try {
-        const { jwk, kid } = readPublicJwtConfig(process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID);
+        const { jwk, kid } = readPublicJwtConfig(
+            process.env.JWT_PUBLIC_KEY,
+            process.env.JWT_KEY_ID,
+        );
         return { publicKey: await importJWK(jwk, "ES256"), kid };
-    } catch (error) { throw jwtConfigDiagnostic(error, "room_token"); }
+    } catch (error) {
+        throw jwtConfigDiagnostic(error, "room_token");
+    }
 }
 
 async function roomTokenIsCurrent(
@@ -63,11 +91,18 @@ async function roomTokenIsCurrent(
     viewerId?: string | null,
 ) {
     if (access.visibility !== "private") return true;
-    if (access.auth_version === null || payload.room_auth_version !== access.auth_version)
+    if (
+        access.auth_version === null ||
+        payload.room_auth_version !== access.auth_version
+    )
         return false;
     if (payload.room_access === "password") return access.has_password;
     const userId = viewerId === undefined ? await getUser() : viewerId;
-    if (!userId || access.user_id !== userId || payload.room_owner_id !== userId)
+    if (
+        !userId ||
+        access.user_id !== userId ||
+        payload.room_owner_id !== userId
+    )
         return false;
     const sessionId = await getVerifiedSessionIdForUser(userId);
     return sessionId !== null && payload.room_owner_session_id === sessionId;
@@ -77,12 +112,20 @@ async function getAuthorizedRoomToken(roomId?: string, diagnose = false) {
     const auth = await readRoomToken(diagnose);
     if (!auth || (roomId !== undefined && auth.roomId !== roomId)) return null;
     const { access, failure } = await readRoomAccessResult(auth.roomId);
-    const authorized = access && (await roomTokenIsCurrent(auth.payload, access));
-    if (!authorized && diagnose) reportAuthDiagnostic(failure ?? new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED"), "web", "credentials");
+    const authorized =
+        access && (await roomTokenIsCurrent(auth.payload, access));
+    if (!authorized && diagnose)
+        reportAuthDiagnostic(
+            failure ??
+                new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED"),
+            "web",
+            "credentials",
+        );
     return authorized ? auth : null;
 }
 
-export const getAuthToken = async () => (await getAuthorizedRoomToken(undefined, true))?.token;
+export const getAuthToken = async () =>
+    (await getAuthorizedRoomToken(undefined, true))?.token;
 
 export const isRoomAuthorized = async (roomId: string) =>
     Boolean(await getAuthorizedRoomToken(roomId));
@@ -94,8 +137,11 @@ export const isPrivateRoomRevisionAuthorized = async (
     const auth = await readRoomToken();
     if (auth?.roomId !== roomId) return false;
     const access = await readRoomAccess(roomId);
-    return access?.visibility === "private" && access.edit_version === editVersion &&
-        await roomTokenIsCurrent(auth.payload, access);
+    return (
+        access?.visibility === "private" &&
+        access.edit_version === editVersion &&
+        (await roomTokenIsCurrent(auth.payload, access))
+    );
 };
 
 export const prepareRoomJoin = async (link: string) => {
@@ -124,7 +170,8 @@ export const prepareRoomJoin = async (link: string) => {
     }
     const userId = await getUser();
     if (userId && access.user_id === userId && access.auth_version !== null) {
-        if (!(await setOwnerAuthCookie(data.id, access.auth_version, userId))) return null;
+        if (!(await setOwnerAuthCookie(data.id, access.auth_version, userId)))
+            return null;
         return { id: data.id, requiresPassword: false };
     }
     return access.has_password ? { id: data.id, requiresPassword: true } : null;
@@ -158,7 +205,8 @@ export const signInToRoom = async (
     } else {
         const userId = await getUser();
         const authVersion = access.auth_version;
-        if (authVersion === null) return "セットの認証情報を取得できませんでした。";
+        if (authVersion === null)
+            return "セットの認証情報を取得できませんでした。";
 
         if (userId && access.user_id === userId) {
             if (!(await setOwnerAuthCookie(room.id, authVersion, userId))) {
@@ -168,28 +216,39 @@ export const signInToRoom = async (
             return "セットが見つかりません。";
         } else if (!room.password) {
             const current = await readRoomToken();
-            if (current?.roomId !== room.id || !(await roomTokenIsCurrent(current.payload, access, userId))) {
+            if (
+                current?.roomId !== room.id ||
+                !(await roomTokenIsCurrent(current.payload, access, userId))
+            ) {
                 return "パスワードを入力してください。";
             }
         } else {
-            if (validatePassword(room.password)) return "パスワードが正しくありません。";
-            if (!turnstileToken) return "ロボットではないことを確認してください。";
+            if (validatePassword(room.password))
+                return "パスワードが正しくありません。";
+            if (!turnstileToken)
+                return "ロボットではないことを確認してください。";
             if (!(await verifyTurnstile(turnstileToken))) {
                 return "ロボットではないことの確認に失敗しました。もう一度お試しください。";
             }
 
             const supabase = await createAdminClient();
-            const { data, error } = await supabase
-                .rpc("read_room_password_hash", { p_room_id: room.id });
+            const { data, error } = await supabase.rpc(
+                "read_room_password_hash",
+                { p_room_id: room.id },
+            );
 
             if (error || typeof data !== "string" || !data) {
                 return "セットのパスワードを確認できませんでした。";
             }
-            if (!(await argon2.verify(data, room.password))) return "パスワードが正しくありません。";
+            if (!(await argon2.verify(data, room.password)))
+                return "パスワードが正しくありません。";
 
             // Sign the generation read before verification. A concurrent
             // privacy/password change makes this credential unusable.
-            await setAuthCookie(room.id, { room_auth_version: authVersion, room_access: "password" });
+            await setAuthCookie(room.id, {
+                room_auth_version: authVersion,
+                room_access: "password",
+            });
         }
     }
 
@@ -198,7 +257,11 @@ export const signInToRoom = async (
     return null;
 };
 
-async function setOwnerAuthCookie(roomId: string, authVersion: number, userId: string) {
+async function setOwnerAuthCookie(
+    roomId: string,
+    authVersion: number,
+    userId: string,
+) {
     const sessionId = await getVerifiedSessionIdForUser(userId);
     if (!sessionId) return false;
     await setAuthCookie(roomId, {
@@ -226,7 +289,10 @@ const setAuthCookie = async (id: string, accessClaims?: JWTPayload) => {
         .setAudience("authenticated")
         .setIssuedAt()
         .setExpirationTime("4h")
-        .sign(privateKey).catch(() => { throw reportIssueFailure("room_issue", "JWT_ISSUE_FAILED"); });
+        .sign(privateKey)
+        .catch(() => {
+            throw reportIssueFailure("room_issue", "JWT_ISSUE_FAILED");
+        });
 
     const cookieStore = await cookies();
 
@@ -259,21 +325,31 @@ export const getClientSessionToken = async (): Promise<string> => {
         .setIssuedAt()
         .setExpirationTime("4h")
         .sign(privateKey)
-        .catch(() => { throw reportIssueFailure("session_issue", "JWT_ISSUE_FAILED"); });
+        .catch(() => {
+            throw reportIssueFailure("session_issue", "JWT_ISSUE_FAILED");
+        });
 };
 
 function reportIssueFailure(phase: AuthPhase, code: AuthCode) {
-    const diagnostic = reportAuthDiagnostic(new AuthDiagnosticError(phase, code), "web", "issue");
-    return new Error(`Authentication credentials could not be issued (${diagnostic.diagnosticId})`);
+    const diagnostic = reportAuthDiagnostic(
+        new AuthDiagnosticError(phase, code),
+        "web",
+        "issue",
+    );
+    return new Error(
+        `Authentication credentials could not be issued (${diagnostic.diagnosticId})`,
+    );
 }
 
 async function getSigningKey(phase: AuthPhase) {
     try {
         const { jwk: publicJwk, kid } = readPublicJwtConfig(
-            process.env.JWT_PUBLIC_KEY, process.env.JWT_KEY_ID,
+            process.env.JWT_PUBLIC_KEY,
+            process.env.JWT_KEY_ID,
         );
         const raw = process.env.JWT_PRIVATE_KEY;
-        if (!raw?.trim()) throw new JwtConfigError("JWT_CONFIG_PRIVATE_KEY_MISSING");
+        if (!raw?.trim())
+            throw new JwtConfigError("JWT_CONFIG_PRIVATE_KEY_MISSING");
 
         if (raw.trimStart().startsWith("{")) {
             const jwk = parseEtbJwk(raw, "private");
@@ -286,11 +362,21 @@ async function getSigningKey(phase: AuthPhase) {
             throw new JwtConfigError("JWT_CONFIG_PRIVATE_FORMAT_INVALID");
         const normalizedPem = raw.replace(/\\n/g, "\n");
         const key = createPrivateKey(normalizedPem);
-        const jwk = parseEtbJwk(JSON.stringify(key.export({ format: "jwk" })), "private");
+        const jwk = parseEtbJwk(
+            JSON.stringify(key.export({ format: "jwk" })),
+            "private",
+        );
         assertMatchingJwtKeys(jwk, publicJwk, kid);
         const pkcs8 = key.export({ type: "pkcs8", format: "pem" }).toString();
         return { privateKey: await importPKCS8(pkcs8, "ES256"), kid };
     } catch (error) {
-        throw reportIssueFailure(phase, jwtConfigDiagnostic(error, phase, "JWT_CONFIG_PRIVATE_IMPORT_FAILED").diagnosticCode);
+        throw reportIssueFailure(
+            phase,
+            jwtConfigDiagnostic(
+                error,
+                phase,
+                "JWT_CONFIG_PRIVATE_IMPORT_FAILED",
+            ).diagnosticCode,
+        );
     }
 }

@@ -1,6 +1,9 @@
 "use client";
 
-import type { InputChangeHandler, SelectionAnswerHandler } from "@/lib/recall-types";
+import type {
+    InputChangeHandler,
+    SelectionAnswerHandler,
+} from "@/lib/recall-types";
 
 import type { StudyAnswer } from "../../../backend/shared/study-formats";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";

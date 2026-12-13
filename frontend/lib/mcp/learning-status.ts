@@ -2,8 +2,12 @@ import type { Item } from "@/type";
 import { buildRoomMastery } from "../playground/room-mastery";
 import { masterySegments } from "../playground/mastery-graph";
 import { getGraphStability } from "../playground/stability-gradient";
-import { getRecognitionRetrievability, getRetrievability, MASTERY_RETRIEVABILITY_THRESHOLD,
-    type ItemMemoryState } from "../playground/memory";
+import {
+    getRecognitionRetrievability,
+    getRetrievability,
+    MASTERY_RETRIEVABILITY_THRESHOLD,
+    type ItemMemoryState,
+} from "../playground/memory";
 import { memoryStorageId } from "../playground/memory-storage-id";
 
 /** Same strongest-track selection and horizon counts as the set-list mastery bar.
@@ -14,9 +18,12 @@ export function summarizeMcpLearningStatus(
     stored: ReadonlyMap<string, ItemMemoryState>,
     now: number,
 ) {
-    const ids = [...new Set(items.map(item => item.id))];
+    const ids = [...new Set(items.map((item) => item.id))];
     const progress = buildRoomMastery(roomId, items, stored, now)?.progress ?? {
-        total: ids.length, masteredNow: 0, masteredAfter3Hours: 0, masteredAfter24Hours: 0,
+        total: ids.length,
+        masteredNow: 0,
+        masteredAfter3Hours: 0,
+        masteredAfter24Hours: 0,
     };
     let learned = 0;
     let sum = 0;
@@ -25,8 +32,10 @@ export function summarizeMcpLearningStatus(
         const recall = getGraphStability(memory, "input");
         const recognition = getGraphStability(memory, "selection");
         if (Math.max(recall, recognition) > 0) learned++;
-        const value = recognition > recall
-            ? getRecognitionRetrievability(memory, now) : getRetrievability(memory, now);
+        const value =
+            recognition > recall
+                ? getRecognitionRetrievability(memory, now)
+                : getRetrievability(memory, now);
         if (Number.isFinite(value)) sum += value;
     }
     const { segments } = masterySegments(progress);

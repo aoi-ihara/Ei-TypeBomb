@@ -48,7 +48,8 @@ const nextConfig: NextConfig = {
             afterFiles: [
                 {
                     source: "/ingest/static/:path*",
-                    destination: "https://us-assets.i.posthog.com/static/:path*",
+                    destination:
+                        "https://us-assets.i.posthog.com/static/:path*",
                 },
                 {
                     source: "/ingest/array/:path*",

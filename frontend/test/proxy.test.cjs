@@ -42,11 +42,23 @@ function proxyFixture({ beta = "true", refresh = false } = {}) {
                                 calls.push("claims");
                                 if (!refresh) return;
                                 cookies.setAll(
-                                    [{ name: "sb-example-auth-token.0", value: "fresh", options: cookieOptions }],
+                                    [
+                                        {
+                                            name: "sb-example-auth-token.0",
+                                            value: "fresh",
+                                            options: cookieOptions,
+                                        },
+                                    ],
                                     { "cache-control": "private, no-store" },
                                 );
                                 cookies.setAll(
-                                    [{ name: "sb-example-auth-token.1", value: "part", options: cookieOptions }],
+                                    [
+                                        {
+                                            name: "sb-example-auth-token.1",
+                                            value: "part",
+                                            options: cookieOptions,
+                                        },
+                                    ],
                                     {},
                                 );
                             },
@@ -63,14 +75,26 @@ function proxyFixture({ beta = "true", refresh = false } = {}) {
 test("requests without Supabase cookies reach pages and API handlers without session I/O", async () => {
     for (const beta of ["false", "true"]) {
         const { proxy, calls } = proxyFixture({ beta });
-        for (const url of ["/", "/latest", "/mine", "/sign-in", "/auth/confirm", "/api/oauth/token", "/api/mcp"]) {
-            const response = await proxy(new NextRequest("https://etb.example" + url));
+        for (const url of [
+            "/",
+            "/latest",
+            "/mine",
+            "/sign-in",
+            "/auth/confirm",
+            "/api/oauth/token",
+            "/api/mcp",
+        ]) {
+            const response = await proxy(
+                new NextRequest("https://etb.example" + url),
+            );
             assert.equal(response.headers.get("x-middleware-next"), "1", url);
         }
-        const action = await proxy(new NextRequest("https://etb.example/room/offline", {
-            method: "POST",
-            headers: { "next-action": "id" },
-        }));
+        const action = await proxy(
+            new NextRequest("https://etb.example/room/offline", {
+                method: "POST",
+                headers: { "next-action": "id" },
+            }),
+        );
         assert.equal(action.headers.get("x-middleware-next"), "1");
         assert.deepEqual(calls, []);
     }
@@ -92,11 +116,25 @@ test("cookie-bearing requests refresh Supabase claims and only rewrite feed page
                 response.headers.get("x-middleware-rewrite"),
                 destination ? "https://etb.example" + destination : null,
             );
-            if (!destination) assert.equal(response.headers.get("x-middleware-next"), "1");
-            assert.equal(request.cookies.get("sb-example-auth-token.0").value, "fresh");
-            assert.deepEqual(response.cookies.getAll().map(cookie => cookie.value), ["fresh", "part"]);
-            assert.ok(response.cookies.getAll().every(cookie => cookie.secure && cookie.httpOnly));
-            assert.equal(response.headers.get("cache-control"), "private, no-store");
+            if (!destination)
+                assert.equal(response.headers.get("x-middleware-next"), "1");
+            assert.equal(
+                request.cookies.get("sb-example-auth-token.0").value,
+                "fresh",
+            );
+            assert.deepEqual(
+                response.cookies.getAll().map((cookie) => cookie.value),
+                ["fresh", "part"],
+            );
+            assert.ok(
+                response.cookies
+                    .getAll()
+                    .every((cookie) => cookie.secure && cookie.httpOnly),
+            );
+            assert.equal(
+                response.headers.get("cache-control"),
+                "private, no-store",
+            );
         }
         assert.deepEqual(calls, ["claims", "claims", "claims"]);
     }
@@ -119,14 +157,30 @@ test("auth and API route groups preserve their public URLs", () => {
 });
 
 test("Next's matcher bypasses known assets and ingestion while covering app prefetch and POST", async () => {
-    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server.js");
+    const { unstable_doesMiddlewareMatch } =
+        await import("next/experimental/testing/server.js");
     const { config } = proxyFixture();
-    const matches = (url, headers) => unstable_doesMiddlewareMatch({ config, url, headers });
-    for (const url of ["/ingest", "/ingest/static/recorder.js", "/_next/static/chunk.js",
-        "/_next/image?url=foo", "/favicon-dark.ico", "/icon-light.png", "/Explosion_7.wav"])
+    const matches = (url, headers) =>
+        unstable_doesMiddlewareMatch({ config, url, headers });
+    for (const url of [
+        "/ingest",
+        "/ingest/static/recorder.js",
+        "/_next/static/chunk.js",
+        "/_next/image?url=foo",
+        "/favicon-dark.ico",
+        "/icon-light.png",
+        "/Explosion_7.wav",
+    ])
         assert.equal(matches(url), false, url);
-    for (const url of ["/ingestible", "/rooms/hero.png", "/favicon.ico/details",
-        "/api/mcp", "/api/room-list-viewer", "/room/offline", "/room/edit"]) {
+    for (const url of [
+        "/ingestible",
+        "/rooms/hero.png",
+        "/favicon.ico/details",
+        "/api/mcp",
+        "/api/room-list-viewer",
+        "/room/offline",
+        "/room/edit",
+    ]) {
         assert.equal(matches(url, { "next-router-prefetch": "1" }), true, url);
         assert.equal(matches(url, { "next-action": "id" }), true, url);
     }

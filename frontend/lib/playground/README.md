@@ -1,6 +1,5 @@
 # Practice, retention and session scheduling
 
-
 See [specification](../../docs/learning/SPECIFICATION.md), [architecture](../../docs/learning/ARCHITECTURE.md), and [testing](../../docs/learning/TESTING.md). The unified scheduler from #648 is the production policy for offline and online prompts. The beta diagnostic observer is read-only and optional.
 
 ## Responsibilities
@@ -123,7 +122,6 @@ fallbacks, holds, failed writes, actual Client callbacks and memory evidence.
 `npm run test:selection-browser --prefix frontend` exercises real selection UI
 interactions; these component fixtures do not constitute authenticated production
 end-to-end testing. Also run the frontend typecheck, relevant lint and Next build.
-
 
 ## Continuous early practice (v12)
 

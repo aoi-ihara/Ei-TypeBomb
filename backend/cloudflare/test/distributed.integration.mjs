@@ -16,7 +16,10 @@ import { build } from "esbuild";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { Identity } from "../../shared/distributed/identity.ts";
 import { parseETBClusterConfig } from "../../shared/clusterConfig.ts";
-import { getOnlineStudyFormat, onlineChoiceOptions } from "../../shared/study-formats.ts";
+import {
+    getOnlineStudyFormat,
+    onlineChoiceOptions,
+} from "../../shared/study-formats.ts";
 import { topologyStateDirectory } from "../../server/src/lib/peerStorage.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -70,9 +73,12 @@ for (const scenario of [
             );
             const urls = ports.map((port) => `http://127.0.0.1:${port}`);
             const roomId = randomUUID();
-            const disabledFormats = scenario === "browser-close-worker"
-                ? ["typing", "multiple_choice"]
-                : scenario === "browser-close-render" ? ["typing"] : [];
+            const disabledFormats =
+                scenario === "browser-close-worker"
+                    ? ["typing", "multiple_choice"]
+                    : scenario === "browser-close-render"
+                      ? ["typing"]
+                      : [];
             const row = {
                 id: roomId,
                 disabled_formats: disabledFormats,
@@ -88,7 +94,11 @@ for (const scenario of [
                 ],
             };
             if (scenario === "browser-close-render")
-                row.items.push({ ...row.items[0], id: "q2", answer: "distractor" });
+                row.items.push({
+                    ...row.items[0],
+                    id: "q2",
+                    answer: "distractor",
+                });
             let databaseReads = 0;
             let roomAccessRevoked = false;
             const unexpected = [];
@@ -107,11 +117,21 @@ for (const scenario of [
                     return;
                 }
                 if (req.url.startsWith("/rest/v1/playable_rooms")) {
-                    const { searchParams } = new URL(req.url, "http://localhost");
+                    const { searchParams } = new URL(
+                        req.url,
+                        "http://localhost",
+                    );
                     if (searchParams.get("select") !== "id") databaseReads++;
-                    const requested = searchParams.get("id")?.slice(3) ?? row.id;
+                    const requested =
+                        searchParams.get("id")?.slice(3) ?? row.id;
                     res.setHeader("Content-Type", "application/json");
-                    res.end(JSON.stringify(roomAccessRevoked ? [] : [{ ...row, id: requested }]));
+                    res.end(
+                        JSON.stringify(
+                            roomAccessRevoked
+                                ? []
+                                : [{ ...row, id: requested }],
+                        ),
+                    );
                 } else {
                     unexpected.push(req.url);
                     res.writeHead(500).end(
@@ -612,25 +632,59 @@ for (const scenario of [
                     const { id: bombId, turn, at } = bomb;
                     const item = room.items[bomb.wordIndex];
                     const gameId = room.gameId;
-                    const format = getOnlineStudyFormat(item, room.items, room.disabledFormats);
-                    const expected = workerOwner ? "flashcard" : disabledFormats.length ? "multiple_choice" : "typing";
+                    const format = getOnlineStudyFormat(
+                        item,
+                        room.items,
+                        room.disabledFormats,
+                    );
+                    const expected = workerOwner
+                        ? "flashcard"
+                        : disabledFormats.length
+                          ? "multiple_choice"
+                          : "typing";
                     assert.equal(format, expected);
                     const holder = room.users[bomb.holder].id;
                     const submission = {
-                        gameId, bombId, turn, format,
+                        gameId,
+                        bombId,
+                        turn,
+                        format,
                         ...(format === "typing" ? { value: item.answer } : {}),
                         ...(format === "multiple_choice"
-                            ? { option: onlineChoiceOptions(item, room.items, gameId, bombId, turn).indexOf(item.answer) }
+                            ? {
+                                  option: onlineChoiceOptions(
+                                      item,
+                                      room.items,
+                                      gameId,
+                                      bombId,
+                                      turn,
+                                  ).indexOf(item.answer),
+                              }
                             : {}),
                     };
                     const answering = pages[sessionIds.indexOf(holder)];
-                    assert.ok(answering, "the holder must be a connected browser");
-                    await answering.evaluate((data) => window.gameSocket.emit("word:success", data), submission);
-                    await Promise.all(pages.map((page) => page.waitForFunction(
-                        ({ bombId, turn, at }) => window.room.bombs.some(
-                            (bomb) => bomb.id === bombId && bomb.turn === turn + 1 && bomb.at === at,
-                        ), { bombId, turn, at },
-                    )));
+                    assert.ok(
+                        answering,
+                        "the holder must be a connected browser",
+                    );
+                    await answering.evaluate(
+                        (data) => window.gameSocket.emit("word:success", data),
+                        submission,
+                    );
+                    await Promise.all(
+                        pages.map((page) =>
+                            page.waitForFunction(
+                                ({ bombId, turn, at }) =>
+                                    window.room.bombs.some(
+                                        (bomb) =>
+                                            bomb.id === bombId &&
+                                            bomb.turn === turn + 1 &&
+                                            bomb.at === at,
+                                    ),
+                                { bombId, turn, at },
+                            ),
+                        ),
+                    );
                 };
                 // Complete the same game on the replacement authority.
                 await passTurn(pages, players);
@@ -714,7 +768,8 @@ for (const scenario of [
                 try {
                     await pages[0].close({ runBeforeUnload: true });
                     await pages[1].waitForFunction(
-                        (id) => !window.room.users.some((user) => user.id === id),
+                        (id) =>
+                            !window.room.users.some((user) => user.id === id),
                         players[0],
                         { timeout: 3000 },
                     );
@@ -725,7 +780,9 @@ for (const scenario of [
                 } finally {
                     roomAccessRevoked = false;
                 }
-                console.log(`Browser ${scenario}: tab closed and seat removed after access revocation`);
+                console.log(
+                    `Browser ${scenario}: tab closed and seat removed after access revocation`,
+                );
                 // Reopen with a NEW page identity: old seats cannot be hidden by reconnecting.
                 const replacementId = randomUUID();
                 const replacementToken = await new SignJWT({

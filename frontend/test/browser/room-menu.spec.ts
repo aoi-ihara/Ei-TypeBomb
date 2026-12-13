@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-test("offline play fills its room grid column before and after opening the menu", async ({ page }) => {
+test("offline play fills its room grid column before and after opening the menu", async ({
+    page,
+}) => {
     await page.addInitScript(() => {
         // Morph emits this synchronously after its first measurement, before a
         // ResizeObserver can correct an undersized trigger.
@@ -8,9 +10,9 @@ test("offline play fills its room grid column before and after opening the menu"
             const offline = document.querySelector(
                 'main button[aria-haspopup="menu"][aria-expanded="false"]',
             );
-            const online = Array.from(document.querySelectorAll("main button")).find(
-                (button) => button.textContent === "オンライン",
-            );
+            const online = Array.from(
+                document.querySelectorAll("main button"),
+            ).find((button) => button.textContent === "オンライン");
             if (
                 !offline ||
                 !online ||
@@ -21,12 +23,13 @@ test("offline play fills its room grid column before and after opening the menu"
             window.removeEventListener("morphcursorchange", sample);
             const { width, height } = offline.getBoundingClientRect();
             const reference = online.getBoundingClientRect();
-            document.documentElement.dataset.roomTriggerInitialSize = JSON.stringify({
-                width: Math.round(width),
-                height: Math.round(height),
-                onlineWidth: Math.round(reference.width),
-                onlineHeight: Math.round(reference.height),
-            });
+            document.documentElement.dataset.roomTriggerInitialSize =
+                JSON.stringify({
+                    width: Math.round(width),
+                    height: Math.round(height),
+                    onlineWidth: Math.round(reference.width),
+                    onlineHeight: Math.round(reference.height),
+                });
         };
         window.addEventListener("morphcursorchange", sample);
     });
@@ -41,19 +44,24 @@ test("offline play fills its room grid column before and after opening the menu"
         name: "オンライン",
         exact: true,
     });
-    const offline = page.getByRole("button", { name: "オフライン", exact: true });
+    const offline = page.getByRole("button", {
+        name: "オフライン",
+        exact: true,
+    });
     const expectEqualSize = async () => {
         const reference = (await online.boundingBox())!;
-        await expect.poll(async () => {
-            const trigger = (await offline.boundingBox())!;
-            return {
-                width: Math.round(trigger.width),
-                height: Math.round(trigger.height),
-            };
-        }).toEqual({
-            width: Math.round(reference.width),
-            height: Math.round(reference.height),
-        });
+        await expect
+            .poll(async () => {
+                const trigger = (await offline.boundingBox())!;
+                return {
+                    width: Math.round(trigger.width),
+                    height: Math.round(trigger.height),
+                };
+            })
+            .toEqual({
+                width: Math.round(reference.width),
+                height: Math.round(reference.height),
+            });
     };
 
     await expect(offline).toHaveAttribute("aria-expanded", "false");
@@ -62,26 +70,43 @@ test("offline play fills its room grid column before and after opening the menu"
     const { width, height, onlineWidth, onlineHeight } = JSON.parse(
         (await root.getAttribute("data-room-trigger-initial-size"))!,
     );
-    expect({ width, height }).toEqual({ width: onlineWidth, height: onlineHeight });
+    expect({ width, height }).toEqual({
+        width: onlineWidth,
+        height: onlineHeight,
+    });
     await expectEqualSize();
     await offline.click();
-    await expect(page.getByRole("menuitem", { name: "タイピング" })).toBeFocused();
+    await expect(
+        page.getByRole("menuitem", { name: "タイピング" }),
+    ).toBeFocused();
     await page.keyboard.press("End");
-    await expect(page.getByRole("menuitem", { name: "カード", exact: true })).toBeFocused();
+    await expect(
+        page.getByRole("menuitem", { name: "カード", exact: true }),
+    ).toBeFocused();
     await page.keyboard.press("Home");
-    await expect(page.getByRole("menuitem", { name: "タイピング" })).toBeFocused();
+    await expect(
+        page.getByRole("menuitem", { name: "タイピング" }),
+    ).toBeFocused();
     // This fixture disables selection practice; only input and card are available.
-    await expect(page.getByRole("menuitem", { name: "選択問題" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "選択問題" })).toHaveCount(
+        0,
+    );
     await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("menuitem", { name: "カード", exact: true })).toBeFocused();
+    await expect(
+        page.getByRole("menuitem", { name: "カード", exact: true }),
+    ).toBeFocused();
     await page.keyboard.press("ArrowUp");
-    await expect(page.getByRole("menuitem", { name: "タイピング" })).toBeFocused();
+    await expect(
+        page.getByRole("menuitem", { name: "タイピング" }),
+    ).toBeFocused();
     await page.keyboard.press("Shift+Enter");
     await expect(offline).toBeFocused();
     await expectEqualSize();
     const roomUrl = page.url();
     await offline.click();
-    await expect(page.getByRole("menuitem", { name: "タイピング" })).toBeFocused();
+    await expect(
+        page.getByRole("menuitem", { name: "タイピング" }),
+    ).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(offline).toBeFocused();
     await expect(page).toHaveURL(roomUrl);

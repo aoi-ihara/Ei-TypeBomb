@@ -1,4 +1,7 @@
-import { orderedDisabledFormats, type DisablableFormat } from "../../../backend/shared/study-formats";
+import {
+    orderedDisabledFormats,
+    type DisablableFormat,
+} from "../../../backend/shared/study-formats";
 import type { Room, TypedRecallItem } from "../../type";
 
 export type EditorSnapshot = {

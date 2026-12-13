@@ -41,7 +41,13 @@ function fixture(items: Room["items"] = room.items) {
             savedAt: now,
         },
         value: {
-            game: { room: { ...structuredClone(room), items: structuredClone(items) }, revision: 0 },
+            game: {
+                room: {
+                    ...structuredClone(room),
+                    items: structuredClone(items),
+                },
+                revision: 0,
+            },
             sessions: {},
             events: {},
         },
@@ -60,7 +66,11 @@ function fixture(items: Room["items"] = room.items) {
                     ownership: {
                         ...result.ownership,
                         revision: result.ownership.revision + 1,
-                        lifecycle: (args.value as NonNullable<ControlResult["value"]>).resumeUntil ? "MIGRATING" : "ACTIVE",
+                        lifecycle: (
+                            args.value as NonNullable<ControlResult["value"]>
+                        ).resumeUntil
+                            ? "MIGRATING"
+                            : "ACTIVE",
                         savedAt: now,
                     },
                 };
@@ -115,21 +125,28 @@ test("new checkpoints reserve space for live state by omitting optional distract
     for (const large of [false, true]) {
         const initial = {
             ...room,
-            explanation: large ? "x".repeat(MAX_SNAPSHOT_BYTES - 32 * 1024) : undefined,
+            explanation: large
+                ? "x".repeat(MAX_SNAPSHOT_BYTES - 32 * 1024)
+                : undefined,
             distractorConfig,
         };
         const control: Control = {
             async call(op, args) {
                 return {
-                    ...await fixture().control.call("open"),
-                    value: (op === "open" ? args?.initial : args?.value) as ControlResult["value"],
+                    ...(await fixture().control.call("open")),
+                    value: (op === "open"
+                        ? args?.initial
+                        : args?.value) as ControlResult["value"],
                 };
             },
         };
         const runtime = new DistributedRoom(room.id, control, () => {});
         await runtime.open(initial);
         assert.equal(runtime.state.room.explanation, initial.explanation);
-        assert.deepEqual(runtime.state.room.distractorConfig, large ? undefined : distractorConfig);
+        assert.deepEqual(
+            runtime.state.room.distractorConfig,
+            large ? undefined : distractorConfig,
+        );
     }
 });
 
@@ -137,7 +154,8 @@ test("duplicate transport loss cannot renew a player's first reconnect deadline"
     const f = fixture();
     await f.runtime.open(room);
     for (const id of ["a", "b", "spectator"]) await f.runtime.connect(id, id);
-    for (const id of ["a", "b"]) await f.runtime.command(f.command(id, "room:join"), id);
+    for (const id of ["a", "b"])
+        await f.runtime.command(f.command(id, "room:join"), id);
     await f.runtime.command(f.command("a", "game:start"), "a");
     await f.runtime.disconnect("a", "lobby", 8_000);
     const expires = f.runtime.checkpoint.value!.sessions.a.expires;
@@ -145,12 +163,23 @@ test("duplicate transport loss cannot renew a player's first reconnect deadline"
     f.advance(19_999);
     await f.runtime.disconnect("a", "lobby", 8_000);
     assert.equal(f.runtime.checkpoint.value!.sessions.a.expires, expires);
-    assert.equal(f.published.length, publications, "duplicate loss is not another commit");
+    assert.equal(
+        f.published.length,
+        publications,
+        "duplicate loss is not another commit",
+    );
     f.advance(1);
     await f.runtime.tick();
     assert.equal(f.runtime.checkpoint.value!.sessions.a, undefined);
-    assert.equal(f.runtime.state.room.users.some(p => p.id === "a"), false);
-    assert.equal(f.runtime.state.room.isStart, false, "expired participant uses ordinary game cancellation");
+    assert.equal(
+        f.runtime.state.room.users.some((p) => p.id === "a"),
+        false,
+    );
+    assert.equal(
+        f.runtime.state.room.isStart,
+        false,
+        "expired participant uses ordinary game cancellation",
+    );
 });
 
 test("a delayed disconnect for a replaced connection cannot remove the reconnected seat", async () => {
@@ -161,12 +190,21 @@ test("a delayed disconnect for a replaced connection cannot remove the reconnect
     // Queue both calls without awaiting: the connection fence must be checked
     // inside the room's serialized mutation, after the replacement commits.
     const reconnect = f.runtime.connect("a", "new");
-    const staleClose = f.runtime.disconnect("a", "lobby", 8_000, undefined, "old");
+    const staleClose = f.runtime.disconnect(
+        "a",
+        "lobby",
+        8_000,
+        undefined,
+        "old",
+    );
     await reconnect;
     await assert.rejects(staleClose, /replaced/);
     assert.equal(f.runtime.checkpoint.value!.sessions.a.connectionId, "new");
     assert.equal(f.runtime.checkpoint.value!.sessions.a.connected, true);
-    assert.deepEqual(f.runtime.state.room.users.map(p => p.id), ["a"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((p) => p.id),
+        ["a"],
+    );
     await f.runtime.disconnect("a", "lobby", 8_000, undefined, "new");
     await f.runtime.tick();
     assert.equal(f.runtime.deleted, true);
@@ -180,7 +218,10 @@ test("an unconfirmed explicit leave must reject after authority halts, so it can
     f.runtime.dispose();
     const before = structuredClone(f.runtime.checkpoint);
     await assert.rejects(f.runtime.leave("a"), /paused/);
-    await assert.rejects(f.runtime.closeSession("a", f.runtime.checkpoint.ownership.instance), /paused/);
+    await assert.rejects(
+        f.runtime.closeSession("a", f.runtime.checkpoint.ownership.instance),
+        /paused/,
+    );
     assert.deepEqual(f.runtime.checkpoint, before);
 });
 
@@ -191,13 +232,19 @@ test("repeated disconnect/reconnect sequences retain one seat and finally delete
         await f.runtime.connect("a", String(cycle));
         await f.runtime.command(f.command("a", "room:join"), "a");
         await f.runtime.command(f.command("a", "room:join"), "a");
-        assert.deepEqual(f.runtime.state.room.users.map(p => p.id), ["a"]);
+        assert.deepEqual(
+            f.runtime.state.room.users.map((p) => p.id),
+            ["a"],
+        );
         await f.runtime.disconnect("a", false, 8_000);
         f.advance(7_999);
         await f.runtime.connect("a", String(cycle + 1));
         f.advance(2);
         await f.runtime.tick();
-        assert.deepEqual(f.runtime.state.room.users.map(p => p.id), ["a"]);
+        assert.deepEqual(
+            f.runtime.state.room.users.map((p) => p.id),
+            ["a"],
+        );
         await f.runtime.leave("a");
         await f.runtime.leave("a");
         assert.deepEqual(f.runtime.state.room.users, []);
@@ -300,15 +347,24 @@ test("pause shifts all deadlines together without changing questions, bombs or s
 test("distributed mode requires public topology and refuses plaintext public endpoints", () => {
     assert.equal(clusterConfig({}, "socket.io"), null);
     // Former per-node topology values may not silently reenable clustering.
-    assert.equal(clusterConfig({
-        SERVER_PUBLIC_URL: "https://primary.test",
-    }, "socket.io"), null);
+    assert.equal(
+        clusterConfig(
+            {
+                SERVER_PUBLIC_URL: "https://primary.test",
+            },
+            "socket.io",
+        ),
+        null,
+    );
     assert.throws(
         () =>
             clusterConfig(
                 {
                     SERVER_PUBLIC_URL: "http://primary.test",
-                    ETB_CLUSTER_CONFIG: JSON.stringify({version:1,servers:["http://primary.test"]}),
+                    ETB_CLUSTER_CONFIG: JSON.stringify({
+                        version: 1,
+                        servers: ["http://primary.test"],
+                    }),
                 },
                 "socket.io",
             ),
@@ -351,13 +407,22 @@ test("explicit distributed leave removes the player and broadcasts before grace 
     await f.runtime.command(f.command("b", "room:join"), "b");
     const before = f.published.length;
     await f.runtime.leave("a");
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["b"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["b"],
+    );
     assert.equal(f.runtime.checkpoint.value?.sessions.a?.connected, true);
     assert.ok(f.published.length > before);
     await f.runtime.command(f.command("a", "room:join"), "a");
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["b", "a"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["b", "a"],
+    );
     await f.runtime.leave("a");
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["b"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["b"],
+    );
 });
 
 test("temporary disconnect retains player until grace window expires", async () => {
@@ -383,11 +448,23 @@ test("reliable leave command permits rejoining over the same authenticated sessi
     const leave = f.command("a", "room:join");
     leave.event = { type: "room:leave", playerId: "a", reason: "room_leave" };
     assert.equal(await f.runtime.command(leave, "a"), "accepted");
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["b"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["b"],
+    );
     assert.equal(await f.runtime.command(leave, "a"), "accepted");
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["b"]);
-    assert.equal(await f.runtime.command(f.command("a", "room:join"), "a"), "accepted");
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["b", "a"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["b"],
+    );
+    assert.equal(
+        await f.runtime.command(f.command("a", "room:join"), "a"),
+        "accepted",
+    );
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["b", "a"],
+    );
 });
 
 test("Node socket disconnect removes a distributed player immediately and publishes the room", async () => {
@@ -399,7 +476,10 @@ test("Node socket disconnect removes a distributed player immediately and publis
     await f.runtime.command(f.command("b", "room:join"), "b");
     const before = f.published.length;
     await f.runtime.disconnect("a", true);
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["b"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["b"],
+    );
     assert.equal(f.runtime.checkpoint.value?.sessions.a, undefined);
     assert.ok(f.published.length > before);
     // Duplicate disconnects must not remove other players or publish again.
@@ -417,8 +497,14 @@ test("a disconnected Node player can authenticate again and rejoin", async () =>
     await f.runtime.command(f.command("b", "room:join"), "b");
     await f.runtime.disconnect("a", true);
     await f.runtime.connect("a");
-    assert.equal(await f.runtime.command(f.command("a", "room:join"), "a"), "accepted");
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["b", "a"]);
+    assert.equal(
+        await f.runtime.command(f.command("a", "room:join"), "a"),
+        "accepted",
+    );
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["b", "a"],
+    );
 });
 
 test("last player disconnect retires the distributed room without a second grace period", async () => {
@@ -446,8 +532,14 @@ test("last explicit leave retains a room while its socket remains connected", as
     assert.equal(f.runtime.deleted, false);
     // Rejoin without reauthenticating or creating a new room instance.
     const instance = f.runtime.checkpoint.ownership.instance;
-    assert.equal(await f.runtime.command(f.command("a", "room:join"), "a"), "accepted");
-    assert.deepEqual(f.runtime.state.room.users.map((p) => p.id), ["a"]);
+    assert.equal(
+        await f.runtime.command(f.command("a", "room:join"), "a"),
+        "accepted",
+    );
+    assert.deepEqual(
+        f.runtime.state.room.users.map((p) => p.id),
+        ["a"],
+    );
     assert.equal(f.runtime.checkpoint.ownership.instance, instance);
     await f.runtime.leave("a");
     await f.runtime.disconnect("a", false, 8_000);
@@ -474,10 +566,16 @@ test("empty room is retained until every authenticated socket has disconnected",
     // A spectator socket is still authenticated and can become a player.
     assert.equal(f.runtime.deleted, false);
     assert.equal(
-        await f.runtime.command(f.command("spectator", "room:join"), "spectator"),
+        await f.runtime.command(
+            f.command("spectator", "room:join"),
+            "spectator",
+        ),
         "accepted",
     );
-    assert.deepEqual(f.runtime.state.room.users.map((p) => p.id), ["spectator"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((p) => p.id),
+        ["spectator"],
+    );
     await f.runtime.leave("spectator");
     await f.runtime.disconnect("spectator", false, 8_000);
     f.advance(8_001);
@@ -501,7 +599,10 @@ test("connected spectator prevents a temporary player disconnect cancelling a ma
     await f.runtime.tick();
     assert.equal(f.runtime.state.room.isStart, true);
     assert.equal(f.runtime.state.room.gameId, gameId);
-    assert.deepEqual(f.runtime.state.room.users.map((p) => p.id), ["a", "b"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((p) => p.id),
+        ["a", "b"],
+    );
     await f.runtime.connect("a");
     assert.equal(f.runtime.state.room.gameId, gameId);
 });
@@ -513,7 +614,6 @@ test("fresh empty room keeps the initial grace window until the first participan
     await f.runtime.tick();
     assert.equal(f.runtime.deleted, false);
 });
-
 
 test("transient Node disconnect preserves an active game and player seat past lobby grace", async () => {
     const f = fixture();
@@ -531,10 +631,16 @@ test("transient Node disconnect preserves an active game and player seat past lo
     await f.runtime.tick();
     assert.equal(f.runtime.state.room.isStart, true);
     assert.equal(f.runtime.state.room.gameId, originalGameId);
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), seats);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        seats,
+    );
     await f.runtime.connect("a");
     assert.equal(f.runtime.checkpoint.value?.sessions.a?.connected, true);
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), seats);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        seats,
+    );
 });
 
 test("abandoned live-game seat is cleaned when reconnect grace expires", async () => {
@@ -548,7 +654,10 @@ test("abandoned live-game seat is cleaned when reconnect grace expires", async (
     await f.runtime.disconnect("a", false, 8_000);
     f.advance(19_999);
     await f.runtime.tick();
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["a", "b"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["a", "b"],
+    );
     f.advance(2);
     await f.runtime.tick();
     assert.equal(f.runtime.state.room.isStart, false);
@@ -568,12 +677,17 @@ test("briefly disconnected lobby players leave after the Node grace window", asy
     await f.runtime.disconnect("a", false, 8_000);
     f.advance(7_999);
     await f.runtime.tick();
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["a", "b"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["a", "b"],
+    );
     f.advance(2);
     await f.runtime.tick();
-    assert.deepEqual(f.runtime.state.room.users.map((player) => player.id), ["b"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((player) => player.id),
+        ["b"],
+    );
 });
-
 
 test("Socket.IO lobby disconnect removes a seat and its session immediately", async () => {
     const f = fixture();
@@ -585,10 +699,16 @@ test("Socket.IO lobby disconnect removes a seat and its session immediately", as
     const published = f.published.length;
 
     await f.runtime.disconnect("a", "lobby", 8_000);
-    assert.deepEqual(f.runtime.state.room.users.map((user) => user.id), ["b"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((user) => user.id),
+        ["b"],
+    );
     assert.equal(f.runtime.checkpoint.value?.sessions.a, undefined);
     assert.equal(f.runtime.checkpoint.value?.sessions.b?.connected, true);
-    assert.ok(f.published.length > published, "Other players see the departure promptly");
+    assert.ok(
+        f.published.length > published,
+        "Other players see the departure promptly",
+    );
 });
 
 test("an active match is not canceled by the lobby-only immediate disconnect", async () => {
@@ -618,7 +738,10 @@ test("last disconnected lobby player retires its room on the next tick", async (
     await f.runtime.command(f.command("a", "room:join"), "a");
     await f.runtime.disconnect("a", "lobby", 8_000);
     assert.deepEqual(f.runtime.state.room.users, []);
-    assert.equal(Object.keys(f.runtime.checkpoint.value?.sessions ?? {}).length, 0);
+    assert.equal(
+        Object.keys(f.runtime.checkpoint.value?.sessions ?? {}).length,
+        0,
+    );
     await f.runtime.tick();
     assert.equal(f.runtime.deleted, true);
 });
@@ -639,12 +762,16 @@ test("all players disconnect: freeze deadlines and retain seats through recovery
     await f.runtime.tick();
     assert.equal(f.runtime.state.room.isStart, true);
     assert.equal(f.runtime.state.room.gameId, gameId);
-    assert.deepEqual(f.runtime.state.room.users.map((p) => p.id), ["a", "b"]);
+    assert.deepEqual(
+        f.runtime.state.room.users.map((p) => p.id),
+        ["a", "b"],
+    );
     assert.ok(f.runtime.checkpoint.value!.resumeUntil);
     await f.runtime.connect("a");
     await f.runtime.connect("b");
     assert.equal(f.runtime.checkpoint.value!.resumeUntil, undefined);
-    if (wordAt !== undefined) assert.equal(f.runtime.state.wordAt, wordAt + 9_000);
+    if (wordAt !== undefined)
+        assert.equal(f.runtime.state.wordAt, wordAt + 9_000);
 });
 
 test("a closed game tab expires even while another player remains connected", async () => {
@@ -659,11 +786,17 @@ test("a closed game tab expires even while another player remains connected", as
     f.advance(19_999);
     await f.runtime.tick();
     assert.equal(f.runtime.state.room.isStart, true);
-    assert.equal(f.runtime.state.room.users.some((p) => p.id === "a"), true);
+    assert.equal(
+        f.runtime.state.room.users.some((p) => p.id === "a"),
+        true,
+    );
     f.advance(2);
     await f.runtime.tick();
     assert.equal(f.runtime.checkpoint.value!.sessions.a, undefined);
-    assert.equal(f.runtime.state.room.users.some((p) => p.id === "a"), false);
+    assert.equal(
+        f.runtime.state.room.users.some((p) => p.id === "a"),
+        false,
+    );
     assert.equal(f.runtime.checkpoint.value!.sessions.b.connected, true);
     assert.equal(f.runtime.deleted, false);
 });
@@ -674,7 +807,13 @@ test("a new page session cannot keep the closed page's old name alive past grace
     for (const id of ["old-page", "opponent"]) {
         await f.runtime.connect(id);
         const join = f.command(id, "room:join");
-        join.event = { type: "room:join", player: { id, displayName: id === "old-page" ? "Previous name" : "Opponent" } };
+        join.event = {
+            type: "room:join",
+            player: {
+                id,
+                displayName: id === "old-page" ? "Previous name" : "Opponent",
+            },
+        };
         await f.runtime.command(join, id);
     }
     await f.runtime.command(f.command("old-page", "game:start"), "old-page");
@@ -685,9 +824,15 @@ test("a new page session cannot keep the closed page's old name alive past grace
     await f.runtime.tick();
     assert.equal(f.runtime.checkpoint.value!.sessions["old-page"], undefined);
     const join = f.command("new-page", "room:join");
-    join.event = { type: "room:join", player: { id: "new-page", displayName: "New name" } };
+    join.event = {
+        type: "room:join",
+        player: { id: "new-page", displayName: "New name" },
+    };
     await f.runtime.command(join, "new-page");
-    assert.deepEqual(f.runtime.snapshot().users.map((user) => user.displayName), ["New name"]);
+    assert.deepEqual(
+        f.runtime.snapshot().users.map((user) => user.displayName),
+        ["New name"],
+    );
 });
 
 test("an active match does not extend a closed spectator's shorter cleanup deadline", async () => {
@@ -705,7 +850,6 @@ test("an active match does not extend a closed spectator's shorter cleanup deadl
     assert.equal(f.runtime.checkpoint.value!.sessions.spectator, undefined);
     assert.equal(f.runtime.state.room.isStart, true);
 });
-
 
 test("reopening an already migrating room preserves the original reconnect deadline", async () => {
     const f = fixture();
@@ -742,8 +886,14 @@ test("leaving a paused match clears migration wait so a new page can join immedi
     await f.runtime.connect("new-page");
     await f.runtime.leave("a");
     assert.equal(f.runtime.snapshot().migrating, false);
-    assert.equal(await f.runtime.command(f.command("new-page", "room:join"), "new-page"), "accepted");
-    assert.deepEqual(f.runtime.state.room.users.map((user) => user.id), ["new-page"]);
+    assert.equal(
+        await f.runtime.command(f.command("new-page", "room:join"), "new-page"),
+        "accepted",
+    );
+    assert.deepEqual(
+        f.runtime.state.room.users.map((user) => user.id),
+        ["new-page"],
+    );
 });
 
 test("restoring an expired migration wait cannot create a fresh grace period", async () => {
@@ -764,10 +914,19 @@ test("restoring an expired migration wait cannot create a fresh grace period", a
     await reopened.connect("new-page");
     await reopened.tick();
     assert.equal(reopened.snapshot().migrating, false);
-    assert.equal(await reopened.command({ ...f.command("new-page", "room:join"),
-        instance: reopened.checkpoint.ownership.instance,
-        epoch: reopened.checkpoint.ownership.epoch,
-        revision: reopened.state.revision, originRevision: reopened.state.revision }, "new-page"), "accepted");
+    assert.equal(
+        await reopened.command(
+            {
+                ...f.command("new-page", "room:join"),
+                instance: reopened.checkpoint.ownership.instance,
+                epoch: reopened.checkpoint.ownership.epoch,
+                revision: reopened.state.revision,
+                originRevision: reopened.state.revision,
+            },
+            "new-page",
+        ),
+        "accepted",
+    );
 });
 
 test("intentional page exit immediately clears the active seat and session, unlike transport loss", async () => {
@@ -779,15 +938,24 @@ test("intentional page exit immediately clears the active seat and session, unli
     }
     await f.runtime.command(f.command("a", "game:start"), "a");
     const instance = f.runtime.checkpoint.ownership.instance;
-    await assert.rejects(f.runtime.closeSession("a", "retired-instance"), /Room instance changed/);
+    await assert.rejects(
+        f.runtime.closeSession("a", "retired-instance"),
+        /Room instance changed/,
+    );
     assert.equal(f.runtime.state.room.isStart, true);
     assert.equal(f.runtime.checkpoint.value!.sessions.a.connected, true);
     await f.runtime.connect("a", "a-new");
-    await assert.rejects(f.runtime.closeSession("a", instance, "a-old"), /Page session was replaced/);
+    await assert.rejects(
+        f.runtime.closeSession("a", instance, "a-old"),
+        /Page session was replaced/,
+    );
     assert.equal(f.runtime.state.room.isStart, true);
     await f.runtime.closeSession("a", instance, "a-new");
     assert.equal(f.runtime.state.room.isStart, false);
-    assert.equal(f.runtime.state.room.users.some(player => player.id === "a"), false);
+    assert.equal(
+        f.runtime.state.room.users.some((player) => player.id === "a"),
+        false,
+    );
     assert.equal(f.runtime.checkpoint.value!.sessions.a, undefined);
     assert.equal(f.runtime.checkpoint.value!.sessions.b.connected, true);
     await f.runtime.closeSession("a", instance); // duplicate unload delivery is harmless
@@ -811,14 +979,20 @@ test("recommendations are single-use, accept eligible refreshes, and reject repe
     f.advance(3_001);
     await f.runtime.tick();
     assert.equal(f.runtime.state.room.wordIndex, 1);
-    assert.equal(f.runtime.checkpoint.value!.sessions.a.recommendation, undefined);
+    assert.equal(
+        f.runtime.checkpoint.value!.sessions.a.recommendation,
+        undefined,
+    );
 
     // No fresh recommendation. B receives q, then A receives r again
     // through fallback after another word has been presented.
     await f.runtime.command(f.command("a", "word:success"), "a");
     await f.runtime.command(f.command("b", "word:success"), "b");
     assert.equal(f.runtime.state.room.wordIndex, 1);
-    assert.equal(f.runtime.checkpoint.value!.sessions.a.recommendation, undefined);
+    assert.equal(
+        f.runtime.checkpoint.value!.sessions.a.recommendation,
+        undefined,
+    );
 
     // A refreshed recommendation for s is eligible. It must be respected
     // even though the deterministic fallback would choose r instead.
@@ -827,7 +1001,10 @@ test("recommendations are single-use, accept eligible refreshes, and reject repe
     assert.equal(f.runtime.state.room.wordIndex, 0);
     await f.runtime.command(f.command("b", "word:success"), "b");
     assert.equal(f.runtime.state.room.wordIndex, 2);
-    assert.equal(f.runtime.checkpoint.value!.sessions.a.recommendation, undefined);
+    assert.equal(
+        f.runtime.checkpoint.value!.sessions.a.recommendation,
+        undefined,
+    );
 
     // A newly refreshed q recommendation becomes ineligible when B's
     // immediately preceding question is also q. Reject it and consume it,
@@ -837,5 +1014,8 @@ test("recommendations are single-use, accept eligible refreshes, and reject repe
     assert.equal(f.runtime.state.room.wordIndex, 0);
     await f.runtime.command(f.command("b", "word:success"), "b");
     assert.equal(f.runtime.state.room.wordIndex, 1);
-    assert.equal(f.runtime.checkpoint.value!.sessions.a.recommendation, undefined);
+    assert.equal(
+        f.runtime.checkpoint.value!.sessions.a.recommendation,
+        undefined,
+    );
 });

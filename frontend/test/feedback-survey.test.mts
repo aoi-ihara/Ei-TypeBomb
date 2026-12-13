@@ -98,7 +98,10 @@ test("showing and dismissing the form sends the survey lifecycle events", () => 
 test("sending feedback records one completed response keyed by question id", () => {
     const accepted = { uuid: "event-1", event: "survey sent", properties: {} };
     const { survey, calls } = load(accepted);
-    const result = survey.captureFeedbackSurveySent("  Improve the editor  ", "submission-1");
+    const result = survey.captureFeedbackSurveySent(
+        "  Improve the editor  ",
+        "submission-1",
+    );
 
     assert.equal(result, accepted);
     assert.equal(calls.length, 1);
@@ -121,6 +124,9 @@ test("sending feedback records one completed response keyed by question id", () 
 
 test("sending feedback propagates a local capture rejection", () => {
     const { survey, calls } = load();
-    assert.equal(survey.captureFeedbackSurveySent("Improve the editor", "submission-1"), undefined);
+    assert.equal(
+        survey.captureFeedbackSurveySent("Improve the editor", "submission-1"),
+        undefined,
+    );
     assert.equal(calls.length, 1);
 });

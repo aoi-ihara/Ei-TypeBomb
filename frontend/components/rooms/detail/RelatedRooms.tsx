@@ -8,8 +8,7 @@ import { useRoomListViewer } from "@/components/rooms/RoomListViewerProvider";
 import { useRoomMastery } from "@/components/rooms/RoomMasteryProvider";
 
 export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
-    const { snapshot, ensureLoaded, toggleSaved } =
-        useRoomListViewer();
+    const { snapshot, ensureLoaded, toggleSaved } = useRoomListViewer();
     const { currentUser, ownedRoomIds, savedRoomIds } = snapshot;
     const mastery = useRoomMastery(rooms.map((room) => room.id));
 

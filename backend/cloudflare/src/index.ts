@@ -1,7 +1,13 @@
-import { AuthDiagnosticError, reportAuthDiagnostic } from "../../shared/authDiagnostics";
+import {
+    AuthDiagnosticError,
+    reportAuthDiagnostic,
+} from "../../shared/authDiagnostics";
 import { reportWorkerIncident } from "./lib/incidents";
 import { parsePageExit } from "../../shared/distributed/pageExit";
-import { recoveryFailure, transientRecoveryFailure } from "../../shared/distributed/recovery";
+import {
+    recoveryFailure,
+    transientRecoveryFailure,
+} from "../../shared/distributed/recovery";
 import { readLimitedBody } from "../../shared/distributed/replication";
 import type { Env } from "./types";
 import { clusterConfig } from "../../shared/distributed/control";
@@ -69,15 +75,21 @@ export default {
                     Number(request.headers.get("Content-Length") ?? 0) > 8192
                 )
                     return new Response(null, { status: 400, headers: cors });
-                const { verifyRoomToken, verifySignedRoomToken, verifyClientSessionToken } =
-                    await import("./lib/auth");
+                const {
+                    verifyRoomToken,
+                    verifySignedRoomToken,
+                    verifyClientSessionToken,
+                } = await import("./lib/auth");
                 const body = await readLimitedBody(request, 8192);
                 if (body.length > 8192)
                     return new Response(null, { status: 413, headers: cors });
                 const data = JSON.parse(body);
                 if (url.pathname.endsWith("leave")) {
                     const exit = parsePageExit(data);
-                    const roomId = await verifySignedRoomToken(exit.jwtToken, env);
+                    const roomId = await verifySignedRoomToken(
+                        exit.jwtToken,
+                        env,
+                    );
                     const id = await verifyClientSessionToken(
                         exit.sessionToken,
                         roomId,
@@ -96,7 +108,10 @@ export default {
                 const roomId = await verifyRoomToken(data.jwtToken, env);
                 const report = url.pathname.endsWith("report");
                 if (data.roomId && data.roomId !== roomId)
-                    throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
+                    throw new AuthDiagnosticError(
+                        "room_token",
+                        "JWT_INVALID_CLAIMS",
+                    );
                 if (report) {
                     await verifyClientSessionToken(
                         data.sessionToken,
@@ -127,9 +142,20 @@ export default {
                 );
             } catch (error) {
                 if (error instanceof AuthDiagnosticError) {
-                    const operation = url.pathname.endsWith("leave") ? "leave" : url.pathname.endsWith("report") ? "report" : "route";
-                    const diagnostic = reportAuthDiagnostic(error, "worker", operation);
-                    return Response.json(diagnostic, { status: 503, headers: cors });
+                    const operation = url.pathname.endsWith("leave")
+                        ? "leave"
+                        : url.pathname.endsWith("report")
+                          ? "report"
+                          : "route";
+                    const diagnostic = reportAuthDiagnostic(
+                        error,
+                        "worker",
+                        operation,
+                    );
+                    return Response.json(diagnostic, {
+                        status: 503,
+                        headers: cors,
+                    });
                 }
                 // Diagnose failed promotion/peer lookups in Worker logs without
                 // exposing cluster internals or secrets to unauthenticated clients.
@@ -142,8 +168,8 @@ export default {
                 return failure
                     ? Response.json(failure, { status: 409, headers: cors })
                     : transient
-                        ? Response.json(transient, { status: 503, headers: cors })
-                        : new Response(null, { status: 503, headers: cors });
+                      ? Response.json(transient, { status: 503, headers: cors })
+                      : new Response(null, { status: 503, headers: cors });
             }
         }
         const match = /^\/ws\/([^/]+)$/.exec(url.pathname);

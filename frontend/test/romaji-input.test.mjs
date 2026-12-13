@@ -408,11 +408,20 @@ test("timed hints clear pre-existing mistakes, including incorrect kana", () => 
     assert.equal(shouldClearForTimedHint("さくら", ["さ", "た", ""], 2), true);
     assert.equal(shouldClearForTimedHint("さくら", ["さ", "た", ""], 3), true);
     assert.equal(shouldClearForTimedHint("ふぁ", ["ふ", ""], 2), false);
-    assert.equal(shouldClearForTimedHint("てすと", ["", "", ""], 1, 0, "s"), true);
-    assert.equal(shouldClearForTimedHint("てすと", ["", "", ""], 1, 0, "t"), false);
+    assert.equal(
+        shouldClearForTimedHint("てすと", ["", "", ""], 1, 0, "s"),
+        true,
+    );
+    assert.equal(
+        shouldClearForTimedHint("てすと", ["", "", ""], 1, 0, "t"),
+        false,
+    );
     assert.equal(shouldClearForTimedHint("ちゃ", ["", ""], 2, 0, "ch"), false);
     // A pending key outside the newly hinted prefix must not be cleared.
-    assert.equal(shouldClearForTimedHint("さくら", ["さ", "", ""], 1, 1, "t"), false);
+    assert.equal(
+        shouldClearForTimedHint("さくら", ["さ", "", ""], 1, 1, "t"),
+        false,
+    );
 });
 
 test("hinted Latin cells ignore wrong keys but accept spaces and literal hyphens", () => {
@@ -421,7 +430,10 @@ test("hinted Latin cells ignore wrong keys but accept spaces and literal hyphens
     assert.equal(shouldIgnoreIncorrectHintKey("cat", 1, "", "x", 1), false);
     assert.equal(shouldIgnoreIncorrectHintKey("co－", 2, "", "-", 3), false);
     assert.equal(shouldIgnoreIncorrectHintKey("co－", 2, "", "x", 3), true);
-    assert.equal(shouldIgnoreIncorrectHintKey("ice cream", 3, "", " ", 4), false);
+    assert.equal(
+        shouldIgnoreIncorrectHintKey("ice cream", 3, "", " ", 4),
+        false,
+    );
 });
 
 test("hinted kana accepts every valid romanization and ignores wrong keys", () => {
@@ -457,9 +469,23 @@ test("hinted kana accepts every valid romanization and ignores wrong keys", () =
     assert.deepEqual(typeWithHint("ちゃ", "tya").cells, ["ち", "ゃ"]);
     assert.deepEqual(typeWithHint("ちゃ", "cha").cells, ["ち", "ゃ"]);
     assert.deepEqual(typeWithHint("だんな", "danna").cells, ["だ", "ん", "な"]);
-    assert.deepEqual(typeWithHint("だんな", "dannna").cells, ["だ", "ん", "な"]);
-    assert.deepEqual(typeWithHint("がっこう", "gakkou").cells, ["が", "っ", "こ", "う"]);
-    assert.deepEqual(typeWithHint("ちーたー", "ti-ta-").cells, ["ち", "ー", "た", "ー"]);
+    assert.deepEqual(typeWithHint("だんな", "dannna").cells, [
+        "だ",
+        "ん",
+        "な",
+    ]);
+    assert.deepEqual(typeWithHint("がっこう", "gakkou").cells, [
+        "が",
+        "っ",
+        "こ",
+        "う",
+    ]);
+    assert.deepEqual(typeWithHint("ちーたー", "ti-ta-").cells, [
+        "ち",
+        "ー",
+        "た",
+        "ー",
+    ]);
 
     const withMistakes = typeWithHint("ちゃ", "tzya");
     assert.deepEqual(withMistakes.cells, ["ち", "ゃ"]);
@@ -550,7 +576,6 @@ test("space-only cells ignore any non-space key without counting a miss", () => 
     assert.deepEqual(accepted.cells, ["あ", " ", ""]);
 });
 
-
 test("Latin input commits the answer's original case in both directions", () => {
     for (const [answer, keys] of [
         ["Apple", "apple"],
@@ -563,7 +588,10 @@ test("Latin input commits the answer's original case in both directions", () => 
             normalizeTypingInput(answer[index], key),
         ).join("");
         assert.equal(entered, answer);
-        assert.deepEqual(type(answer, keys), { committed: answer, composing: "" });
+        assert.deepEqual(type(answer, keys), {
+            committed: answer,
+            composing: "",
+        });
     }
     assert.equal(normalizeTypingInput("a", "X"), "X");
     assert.equal(normalizeTypingInput("A", "x"), "x");
@@ -588,7 +616,10 @@ test("case normalization also applies to editable mixed kana answers and hints",
     }
     assert.equal(cells.join(""), answer);
     assert.equal(result.correct, true);
-    assert.deepEqual(type("Aさb", "aSAB"), { committed: "Aさb", composing: "" });
+    assert.deepEqual(type("Aさb", "aSAB"), {
+        committed: "Aさb",
+        composing: "",
+    });
     assert.equal(shouldIgnoreIncorrectHintKey("Apple", 0, "", "a", 1), false);
     assert.equal(shouldIgnoreIncorrectHintKey("apple", 0, "", "A", 1), false);
     assert.equal(shouldIgnoreIncorrectHintKey("Apple", 0, "", "x", 1), true);
@@ -598,20 +629,41 @@ test("case normalization also applies to editable mixed kana answers and hints",
 });
 
 test("spectators canonicalize an older client's Latin prefix without consuming pending romaji", () => {
-    assert.deepEqual(decodeKanaProgress("Apple", "aPP"), { committed: "App", composing: "" });
-    assert.deepEqual(decodeKanaProgress("apple", "APP"), { committed: "app", composing: "" });
-    assert.deepEqual(decodeKanaProgress("Aちゃ", "at"), { committed: "A", composing: "t" });
-    assert.deepEqual(decodeKanaProgress("aちゃ", "AT"), { committed: "a", composing: "T" });
-    assert.deepEqual(decodeKanaProgress("aちゃ", "x"), { committed: "", composing: "x" });
+    assert.deepEqual(decodeKanaProgress("Apple", "aPP"), {
+        committed: "App",
+        composing: "",
+    });
+    assert.deepEqual(decodeKanaProgress("apple", "APP"), {
+        committed: "app",
+        composing: "",
+    });
+    assert.deepEqual(decodeKanaProgress("Aちゃ", "at"), {
+        committed: "A",
+        composing: "t",
+    });
+    assert.deepEqual(decodeKanaProgress("aちゃ", "AT"), {
+        committed: "a",
+        composing: "T",
+    });
+    assert.deepEqual(decodeKanaProgress("aちゃ", "x"), {
+        committed: "",
+        composing: "x",
+    });
 });
 
 test("thi and the support combined kana in normal and editable input", () => {
-    for (const [kana, roman] of [["てぃ", "thi"], ["てぇ", "the"]]) {
+    for (const [kana, roman] of [
+        ["てぃ", "thi"],
+        ["てぇ", "the"],
+    ]) {
         assert.deepEqual(type(kana, roman), { committed: kana, composing: "" });
         let cells = ["", ""];
         let composing = "";
         for (const key of roman) {
-            assert.equal(shouldIgnoreIncorrectHintKey(kana, 0, composing, key, 2), false);
+            assert.equal(
+                shouldIgnoreIncorrectHintKey(kana, 0, composing, key, 2),
+                false,
+            );
             const result = editKanaCell(kana, cells, 0, composing, key);
             assert.equal(result.accepted, true);
             cells = result.cells;
@@ -626,13 +678,35 @@ test("thi and the support combined kana in normal and editable input", () => {
 });
 
 test("roman and IME input advance the same reading across event boundaries", () => {
-    for (const events of [["k", "a", "n", "n", "i"], ["kanni"], ["ka", "ＮＮ", "i"], ["かんに"]]) {
-        let cells = ["", "", ""], cursor = 0, composing = "";
+    for (const events of [
+        ["k", "a", "n", "n", "i"],
+        ["kanni"],
+        ["ka", "ＮＮ", "i"],
+        ["かんに"],
+    ]) {
+        let cells = ["", "", ""],
+            cursor = 0,
+            composing = "";
         for (const event of events) {
             for (const char of event) {
                 const key = normalizeKanaKey(char, "かんに"[cursor]);
-                assert.equal(shouldIgnoreIncorrectHintKey("かんに", cursor, composing, key, 3), false);
-                const edit = editKanaCell("かんに", cells, cursor, composing, key);
+                assert.equal(
+                    shouldIgnoreIncorrectHintKey(
+                        "かんに",
+                        cursor,
+                        composing,
+                        key,
+                        3,
+                    ),
+                    false,
+                );
+                const edit = editKanaCell(
+                    "かんに",
+                    cells,
+                    cursor,
+                    composing,
+                    key,
+                );
                 assert.equal(edit.accepted, true);
                 ({ cells, cursor, composing } = edit);
             }
@@ -640,7 +714,16 @@ test("roman and IME input advance the same reading across event boundaries", () 
         assert.equal(cells.join(""), "かんに");
         assert.equal(composing, "");
     }
-    assert.deepEqual(decodeKanaProgress("ほんと", "ほnn"), { committed: "ほん", composing: "" });
-    assert.deepEqual(decodeKanaProgress("きょう", "kyo"), { committed: "きょ", composing: "" });
-    assert.deepEqual(decodeKanaProgress("Ann", "Ann"), { committed: "Ann", composing: "" });
+    assert.deepEqual(decodeKanaProgress("ほんと", "ほnn"), {
+        committed: "ほん",
+        composing: "",
+    });
+    assert.deepEqual(decodeKanaProgress("きょう", "kyo"), {
+        committed: "きょ",
+        composing: "",
+    });
+    assert.deepEqual(decodeKanaProgress("Ann", "Ann"), {
+        committed: "Ann",
+        composing: "",
+    });
 });

@@ -2,12 +2,31 @@ import type { BeforeSendFn } from "posthog-js";
 import { getProfileUsername, parseRoomPath } from "../room/urls";
 
 const staticRoutes = new Set([
-    "/", "/latest", "/mine", "/saved", "/server-url", "/server-health",
-    "/sign-up", "/sign-up/check-email", "/sign-up/confirm", "/sign-up/profile",
-    "/oauth/consent", "/sign-in", "/sign-in/reset-password",
-    "/account", "/account/apps", "/account/integrations", "/account/settings", "/account/settings/appearance",
-    "/account/settings/audio", "/account/info", "/account/security", "/account/security/password",
-    "/account/security/email", "/docs/law/terms-of-use", "/docs/guides/mcp",
+    "/",
+    "/latest",
+    "/mine",
+    "/saved",
+    "/server-url",
+    "/server-health",
+    "/sign-up",
+    "/sign-up/check-email",
+    "/sign-up/confirm",
+    "/sign-up/profile",
+    "/oauth/consent",
+    "/sign-in",
+    "/sign-in/reset-password",
+    "/account",
+    "/account/apps",
+    "/account/integrations",
+    "/account/settings",
+    "/account/settings/appearance",
+    "/account/settings/audio",
+    "/account/info",
+    "/account/security",
+    "/account/security/password",
+    "/account/security/email",
+    "/docs/law/terms-of-use",
+    "/docs/guides/mcp",
 ]);
 
 function pageRoute(pathname: string): string {
@@ -24,9 +43,18 @@ function pageRoute(pathname: string): string {
 // Keep the identifiers needed for visitor and session counts. SDK-generated
 // navigation properties can include URLs, referrers, titles or query values.
 const pageviewProperties = [
-    "distinct_id", "$device_id", "$user_id", "$session_id", "$window_id",
-    "$pageview_id", "$insert_id", "$lib", "$lib_version", "$is_identified",
-    "$process_person_profile", "token",
+    "distinct_id",
+    "$device_id",
+    "$user_id",
+    "$session_id",
+    "$window_id",
+    "$pageview_id",
+    "$insert_id",
+    "$lib",
+    "$lib_version",
+    "$is_identified",
+    "$process_person_profile",
+    "token",
 ];
 
 export const sanitizePageview: BeforeSendFn = (event) => {
@@ -47,9 +75,9 @@ export const sanitizePageview: BeforeSendFn = (event) => {
             app: "ei-typebomb",
             page_route: route,
             // Restore only redacted navigation fields after the SDK denylist.
-            "$pathname": route,
-            "$current_url": origin + route,
-            "$host": host,
+            $pathname: route,
+            $current_url: origin + route,
+            $host: host,
         },
     };
 };

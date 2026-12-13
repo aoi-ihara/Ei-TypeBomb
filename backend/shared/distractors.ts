@@ -1,5 +1,10 @@
 import type { Item } from "./types";
-import { activeCategoryCount, hasActiveTagScores, unitWeightSimilarity, type TagScores } from "./tag-similarity";
+import {
+    activeCategoryCount,
+    hasActiveTagScores,
+    unitWeightSimilarity,
+    type TagScores,
+} from "./tag-similarity";
 
 export const DISTRACTOR_FLAG = "etb-distractor-selection";
 export const DEFAULT_SIMILARITY_STRENGTH = 5;
@@ -44,67 +49,114 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 function parseScores(value: unknown): TagScores | undefined {
     if (!isRecord(value)) return;
     const entries = Object.entries(value);
-    if (!entries.length || !entries.every(([, tags]) => isRecord(tags) &&
-        Object.values(tags).every(score =>
-            typeof score === "number" && Number.isInteger(score) && score >= 0 && score <= 99,
-        ))) return;
+    if (
+        !entries.length ||
+        !entries.every(
+            ([, tags]) =>
+                isRecord(tags) &&
+                Object.values(tags).every(
+                    (score) =>
+                        typeof score === "number" &&
+                        Number.isInteger(score) &&
+                        score >= 0 &&
+                        score <= 99,
+                ),
+        )
+    )
+        return;
     return value as TagScores;
 }
 
 function validatedStrength(value: unknown): number {
     return typeof value === "number" && Number.isFinite(value) && value >= 0
-        ? value : DEFAULT_SIMILARITY_STRENGTH;
+        ? value
+        : DEFAULT_SIMILARITY_STRENGTH;
 }
 
 export function similarityStrengthFromPayload(payload: unknown): number {
     if (typeof payload === "string") {
-        try { payload = JSON.parse(payload); } catch { return DEFAULT_SIMILARITY_STRENGTH; }
+        try {
+            payload = JSON.parse(payload);
+        } catch {
+            return DEFAULT_SIMILARITY_STRENGTH;
+        }
     }
     if (!isRecord(payload)) return DEFAULT_SIMILARITY_STRENGTH;
     return validatedStrength(payload.similarityStrength);
 }
 
 export function similarityStrengthFromFlagResponse(response: unknown): number {
-    if (!isRecord(response) || response.errorsWhileComputingFlags === true) return DEFAULT_SIMILARITY_STRENGTH;
-    const detail = isRecord(response.flags) ? response.flags[DISTRACTOR_FLAG] : undefined;
+    if (!isRecord(response) || response.errorsWhileComputingFlags === true)
+        return DEFAULT_SIMILARITY_STRENGTH;
+    const detail = isRecord(response.flags)
+        ? response.flags[DISTRACTOR_FLAG]
+        : undefined;
     if (isRecord(detail)) {
         if (detail.enabled !== true) return DEFAULT_SIMILARITY_STRENGTH;
         if (isRecord(detail.metadata) && detail.metadata.payload != null)
             return similarityStrengthFromPayload(detail.metadata.payload);
     }
-    const legacy = isRecord(response.featureFlags) ? response.featureFlags[DISTRACTOR_FLAG] : undefined;
-    const legacyEnabled = legacy === true || (typeof legacy === "string" && legacy.length > 0);
-    if (legacy === false || (!isRecord(detail) && !legacyEnabled)) return DEFAULT_SIMILARITY_STRENGTH;
-    return similarityStrengthFromPayload(isRecord(response.featureFlagPayloads)
-        ? response.featureFlagPayloads[DISTRACTOR_FLAG] : undefined);
+    const legacy = isRecord(response.featureFlags)
+        ? response.featureFlags[DISTRACTOR_FLAG]
+        : undefined;
+    const legacyEnabled =
+        legacy === true || (typeof legacy === "string" && legacy.length > 0);
+    if (legacy === false || (!isRecord(detail) && !legacyEnabled))
+        return DEFAULT_SIMILARITY_STRENGTH;
+    return similarityStrengthFromPayload(
+        isRecord(response.featureFlagPayloads)
+            ? response.featureFlagPayloads[DISTRACTOR_FLAG]
+            : undefined,
+    );
 }
 
-async function fetchSimilarityStrength(roomId: string, env: FlagEnvironment, signal: AbortSignal): Promise<number> {
-    const token = env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || env.NEXT_PUBLIC_POSTHOG_KEY;
+async function fetchSimilarityStrength(
+    roomId: string,
+    env: FlagEnvironment,
+    signal: AbortSignal,
+): Promise<number> {
+    const token =
+        env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || env.NEXT_PUBLIC_POSTHOG_KEY;
     if (!token) return DEFAULT_SIMILARITY_STRENGTH;
     try {
         // Assignment is room-scoped, not player-scoped, so all online players
         // and replacement servers agree. Do not send room content or its raw ID.
-        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(roomId));
-        const roomKey = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, "0")).join("");
-        const host = (env.POSTHOG_HOST || env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com").replace(/\/$/, "");
+        const digest = await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(roomId),
+        );
+        const roomKey = Array.from(new Uint8Array(digest), (n) =>
+            n.toString(16).padStart(2, "0"),
+        ).join("");
+        const host = (
+            env.POSTHOG_HOST ||
+            env.NEXT_PUBLIC_POSTHOG_HOST ||
+            "https://us.i.posthog.com"
+        ).replace(/\/$/, "");
         const response = await fetch(host + "/flags?v=2", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ token, distinct_id: "etb-distractor-room:" + roomKey }),
+            body: JSON.stringify({
+                token,
+                distinct_id: "etb-distractor-room:" + roomKey,
+            }),
             signal,
             cache: "no-store",
         });
-        return response.ok ? similarityStrengthFromFlagResponse(await response.json()) : DEFAULT_SIMILARITY_STRENGTH;
+        return response.ok
+            ? similarityStrengthFromFlagResponse(await response.json())
+            : DEFAULT_SIMILARITY_STRENGTH;
     } catch {
         return DEFAULT_SIMILARITY_STRENGTH;
     }
 }
 
 export function buildDistractorConfig(
-    items: readonly Item[], rows: readonly DistractorTagRow[], similarityStrength = DEFAULT_SIMILARITY_STRENGTH,
+    items: readonly Item[],
+    rows: readonly DistractorTagRow[],
+    similarityStrength = DEFAULT_SIMILARITY_STRENGTH,
 ): DistractorConfig | undefined {
-    const byId = new Map(items.map(item => [item.id, item]));
+    const byId = new Map(items.map((item) => [item.id, item]));
     const scores = new Map<string, TagScores>();
     const dictionary = new Map<string, Set<string>>();
     for (const row of rows) {
@@ -112,8 +164,14 @@ export function buildDistractorConfig(
         const item = byId.get(id);
         // The playable JSON uses source_item_id when present. Reject outdated
         // analysis or a row changed between the two database reads.
-        if (!item || row.question !== item.prompt || row.answer !== item.answer ||
-            row.tags_version == null || row.tags_version !== row.edit_version) continue;
+        if (
+            !item ||
+            row.question !== item.prompt ||
+            row.answer !== item.answer ||
+            row.tags_version == null ||
+            row.tags_version !== row.edit_version
+        )
+            continue;
         const tags = parseScores(row.tags_json);
         if (!tags || !hasActiveTagScores(tags)) continue;
         scores.set(id, tags);
@@ -124,28 +182,55 @@ export function buildDistractorConfig(
         }
     }
     if (!scores.size) return;
-    const categories = [...dictionary.keys()].sort().map(category => ({
-        category, tags: [...dictionary.get(category)!].sort(),
+    const categories = [...dictionary.keys()].sort().map((category) => ({
+        category,
+        tags: [...dictionary.get(category)!].sort(),
     }));
-    const scoresByItemId = Object.fromEntries([...scores].map(([id, values]) => [
-        id, categories.flatMap(({ category, tags }) => tags.map(tag =>
-            (values[category]?.[tag] ?? 0).toString(36).padStart(2, "0"),
-        )).join(""),
-    ]));
-    return { similarityStrength: validatedStrength(similarityStrength), categories, scoresByItemId };
+    const scoresByItemId = Object.fromEntries(
+        [...scores].map(([id, values]) => [
+            id,
+            categories
+                .flatMap(({ category, tags }) =>
+                    tags.map((tag) =>
+                        (values[category]?.[tag] ?? 0)
+                            .toString(36)
+                            .padStart(2, "0"),
+                    ),
+                )
+                .join(""),
+        ]),
+    );
+    return {
+        similarityStrength: validatedStrength(similarityStrength),
+        categories,
+        scoresByItemId,
+    };
 }
 
-function decodeScores(config: DistractorConfig, id: string): TagScores | undefined {
-    const encoded = Object.hasOwn(config.scoresByItemId, id) ? config.scoresByItemId[id] : undefined;
+function decodeScores(
+    config: DistractorConfig,
+    id: string,
+): TagScores | undefined {
+    const encoded = Object.hasOwn(config.scoresByItemId, id)
+        ? config.scoresByItemId[id]
+        : undefined;
     if (typeof encoded !== "string") return;
     let index = 0;
-    const scores = Object.fromEntries(config.categories.map(({ category, tags }) => [
-        category, Object.fromEntries(tags.map(tag => {
-            const value = Number.parseInt(encoded.slice(index, index + 2), 36);
-            index += 2;
-            return [tag, value];
-        })),
-    ]));
+    const scores = Object.fromEntries(
+        config.categories.map(({ category, tags }) => [
+            category,
+            Object.fromEntries(
+                tags.map((tag) => {
+                    const value = Number.parseInt(
+                        encoded.slice(index, index + 2),
+                        36,
+                    );
+                    index += 2;
+                    return [tag, value];
+                }),
+            ),
+        ]),
+    );
     if (index !== encoded.length || !parseScores(scores)) return;
     return scores;
 }
@@ -167,7 +252,12 @@ export function sampleWeightedDistractors(
     const scores = new Map<string, number>();
     let hasTaggedCandidate = false;
     for (const candidate of items) {
-        if (candidate.id === item.id || !candidate.answer.trim() || candidate.answer === item.answer) continue;
+        if (
+            candidate.id === item.id ||
+            !candidate.answer.trim() ||
+            candidate.answer === item.answer
+        )
+            continue;
         const tags = decodeScores(config, candidate.id);
         let similarity = 0;
         if (tags && hasActiveTagScores(tags)) {
@@ -175,17 +265,26 @@ export function sampleWeightedDistractors(
             similarity = unitWeightSimilarity(query, tags, categoryCount);
         }
         // One draw per displayed answer, using its best matching item.
-        scores.set(candidate.answer, Math.max(scores.get(candidate.answer) ?? 0, similarity));
+        scores.set(
+            candidate.answer,
+            Math.max(scores.get(candidate.answer) ?? 0, similarity),
+        );
     }
     if (!hasTaggedCandidate || scores.size <= count) return;
 
     const ranked = Array.from(scores, ([answer, similarity]) => {
-        const uniform = Math.min(1 - Number.EPSILON, Math.max(Number.MIN_VALUE, random()));
+        const uniform = Math.min(
+            1 - Number.EPSILON,
+            Math.max(Number.MIN_VALUE, random()),
+        );
         return { answer, similarity, noise: -Math.log(-Math.log(uniform)) };
     });
     // Compare strength × similarity + Gumbel noise without rounding away the
     // noise for equally similar answers at very large strengths.
-    ranked.sort((a, b) => (b.similarity - a.similarity) * strength + (b.noise - a.noise));
+    ranked.sort(
+        (a, b) =>
+            (b.similarity - a.similarity) * strength + (b.noise - a.noise),
+    );
     return ranked.slice(0, count).map(({ answer }) => answer);
 }
 
@@ -194,7 +293,10 @@ export function sampleWeightedDistractors(
 export async function loadRoomDistractorConfig(
     roomId: string,
     items: readonly Item[],
-    readPage: (offset: number, signal: AbortSignal) => Promise<readonly DistractorTagRow[]>,
+    readPage: (
+        offset: number,
+        signal: AbortSignal,
+    ) => Promise<readonly DistractorTagRow[]>,
     env: FlagEnvironment,
 ): Promise<DistractorConfig | undefined> {
     try {
@@ -209,14 +311,22 @@ export async function loadRoomDistractorConfig(
                 // Each page contains only current scores. If the master changes
                 // mid-read, discard the incomplete snapshot.
                 signature ??= row.tags_master_signature;
-                if (!signature || row.tags_master_signature !== signature) return;
+                if (!signature || row.tags_master_signature !== signature)
+                    return;
                 rows.push(row);
             }
             if (page.length < DISTRACTOR_PAGE_SIZE) break;
         }
         const config = buildDistractorConfig(items, rows);
         if (!config || deadline.aborted) return;
-        return { ...config, similarityStrength: await fetchSimilarityStrength(roomId, env, deadline) };
+        return {
+            ...config,
+            similarityStrength: await fetchSimilarityStrength(
+                roomId,
+                env,
+                deadline,
+            ),
+        };
     } catch {
         // Missing migrations, RLS denial, network failures and untagged rooms
         // all fall back to the original random choice generation.

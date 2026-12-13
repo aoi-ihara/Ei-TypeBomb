@@ -82,7 +82,10 @@ export default function FeedbackForm() {
             className="button-group-col"
             onSubmit={handleSubmit}
             onKeyDown={(event) => {
-                if (event.key === "Escape" && event.target instanceof HTMLTextAreaElement) {
+                if (
+                    event.key === "Escape" &&
+                    event.target instanceof HTMLTextAreaElement
+                ) {
                     event.stopPropagation();
                 }
             }}

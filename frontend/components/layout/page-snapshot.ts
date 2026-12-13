@@ -3,11 +3,15 @@ import type { MorphRect } from "./morph-motion";
 // A layout with a sidebar supplies its own viewport inside the content column.
 // Standalone routes, including the editor, use the site viewport.
 export function getNavigationViewport(root: HTMLElement) {
-    return root.querySelector<HTMLElement>("[data-navigation-viewport]") ?? root;
+    return (
+        root.querySelector<HTMLElement>("[data-navigation-viewport]") ?? root
+    );
 }
 
 export function navigationWidth(viewport: HTMLElement) {
-    const shell = viewport.querySelector<HTMLElement>("[data-navigation-shell-width]");
+    const shell = viewport.querySelector<HTMLElement>(
+        "[data-navigation-shell-width]",
+    );
     return shell?.offsetWidth || viewport.clientWidth;
 }
 
@@ -102,7 +106,9 @@ export function createPageOverlay(kind: "slide" | "morph") {
 function consumeSuppressedAppear(overlay: HTMLElement) {
     const viewport = overlay.parentElement;
     if (!viewport?.matches("[data-navigation-viewport]")) return;
-    for (const element of viewport.querySelectorAll<HTMLElement>(".animate-appear")) {
+    for (const element of viewport.querySelectorAll<HTMLElement>(
+        ".animate-appear",
+    )) {
         if (!element.closest("[data-room-navigation-overlay]"))
             element.dataset.navigationAppearConsumed = "";
     }

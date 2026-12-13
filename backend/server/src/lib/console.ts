@@ -5,7 +5,11 @@ import { capturePostHogEvent } from "./posthog";
 import { capturePostHogLog } from "./posthogLogs";
 import { logErrorToFile, logToFile } from "./fileLogger";
 import { renderDashboard, type DashboardSnapshot } from "./console/renderer";
-import { appendActivity, authFailureActivity, type ConsoleActivity } from "./console/activity";
+import {
+    appendActivity,
+    authFailureActivity,
+    type ConsoleActivity,
+} from "./console/activity";
 
 type ConsolePlayer = {
     id: string;
@@ -40,7 +44,9 @@ let animationTimer: NodeJS.Timeout | undefined;
 let snapshotProvider: (() => DashboardSnapshot) | undefined;
 let listenPort = 0;
 let lastFrame = "";
-export const setConsoleSnapshotProvider = (provider: () => DashboardSnapshot) => {
+export const setConsoleSnapshotProvider = (
+    provider: () => DashboardSnapshot,
+) => {
     snapshotProvider = provider;
 };
 
@@ -63,8 +69,14 @@ const renderState = () => {
     if (frame === lastFrame) return;
     lastFrame = frame;
     // Repaint in place without clearing the entire terminal before each frame.
-    process.stdout.write("\x1b[H" + frame.split("\n").map((line) =>
-        "\x1b[2K" + line).join("\n") + "\x1b[J");
+    process.stdout.write(
+        "\x1b[H" +
+            frame
+                .split("\n")
+                .map((line) => "\x1b[2K" + line)
+                .join("\n") +
+            "\x1b[J",
+    );
 };
 
 const scheduleRender = () => {
@@ -114,7 +126,11 @@ const recordLocalEvent = (
         return;
     }
 
-    appendActivity(recentEvents, { context, message, at: Date.now() }, MAX_ACTIVITY);
+    appendActivity(
+        recentEvents,
+        { context, message, at: Date.now() },
+        MAX_ACTIVITY,
+    );
 
     if (isInteractive) scheduleRender();
     else console.log(`> [${context}] ${message}`);
@@ -142,11 +158,17 @@ export const logEvent = (
 /** Auth rejections are local errors, not automatic operational incidents.
  * Preserve one JSON record per failure for Better Stack and correlation. */
 export const logLocalAuthFailure = (record: LogMetadata) => {
-    logErrorToFile("authentication_failed", undefined, { ...record, level: "error" });
+    logErrorToFile("authentication_failed", undefined, {
+        ...record,
+        level: "error",
+    });
     const event = authFailureActivity(record, Date.now());
     appendActivity(recentEvents, event, MAX_ACTIVITY);
     if (isInteractive) scheduleRender();
-    else console.error(`[ERROR] ${event.message}${event.diagnosticId ? " · " + event.diagnosticId : ""}`);
+    else
+        console.error(
+            `[ERROR] ${event.message}${event.diagnosticId ? " · " + event.diagnosticId : ""}`,
+        );
 };
 
 export const logError = (
@@ -159,7 +181,9 @@ export const logError = (
     // no room/user identifiers, raw messages or stacks.
     if (!(error instanceof ClientError)) {
         const code = incidentCode(error);
-        capturePostHogLog("ERROR", "ERROR", "Server operation failed", { error_code: code });
+        capturePostHogLog("ERROR", "ERROR", "Server operation failed", {
+            error_code: code,
+        });
         capturePostHogEvent("server_error", { error_name: code });
         void reportNodeIncident("operation", error);
     }
@@ -169,7 +193,11 @@ export const logError = (
         roomIssues.set(roomId, Date.now() + 60_000);
     }
 
-    appendActivity(recentEvents, { context: "ERROR", message, at: Date.now() }, MAX_ACTIVITY);
+    appendActivity(
+        recentEvents,
+        { context: "ERROR", message, at: Date.now() },
+        MAX_ACTIVITY,
+    );
 
     if (isInteractive) {
         scheduleRender();

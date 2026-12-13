@@ -3,7 +3,10 @@ export function morphLerp(from: number, to: number, progress: number) {
     return from + (to - from) * progress;
 }
 
-export function createMorphClock(element: HTMLElement, timing: KeyframeAnimationOptions) {
+export function createMorphClock(
+    element: HTMLElement,
+    timing: KeyframeAnimationOptions,
+) {
     const clock = new Animation(
         new KeyframeEffect(element, [], { ...timing, fill: "both" }),
         document.timeline,
@@ -13,7 +16,11 @@ export function createMorphClock(element: HTMLElement, timing: KeyframeAnimation
 }
 
 export type MorphRect = { x: number; y: number; width: number; height: number };
-export function interpolateMorphRect(from: MorphRect, to: MorphRect, progress: number): MorphRect {
+export function interpolateMorphRect(
+    from: MorphRect,
+    to: MorphRect,
+    progress: number,
+): MorphRect {
     return {
         x: morphLerp(from.x, to.x, progress),
         y: morphLerp(from.y, to.y, progress),
@@ -23,8 +30,12 @@ export function interpolateMorphRect(from: MorphRect, to: MorphRect, progress: n
 }
 
 export function sameMorphRect(a: MorphRect, b: MorphRect) {
-    return Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 &&
-        Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
+    return (
+        Math.abs(a.x - b.x) < 0.5 &&
+        Math.abs(a.y - b.y) < 0.5 &&
+        Math.abs(a.width - b.width) < 0.5 &&
+        Math.abs(a.height - b.height) < 0.5
+    );
 }
 
 /** Spend only the newly elapsed fraction of the remaining eased motion.
@@ -32,7 +43,12 @@ export function sameMorphRect(a: MorphRect, b: MorphRect) {
  * moving target it starts from the last painted rectangle without restarting
  * the clock or freezing opacity, even when the target changes every frame.
  */
-export function advanceMorphRect(current: MorphRect, target: MorphRect, previous: number, progress: number) {
+export function advanceMorphRect(
+    current: MorphRect,
+    target: MorphRect,
+    previous: number,
+    progress: number,
+) {
     const next = Math.min(1, Math.max(previous, progress));
     const fraction = previous >= 1 ? 1 : (next - previous) / (1 - previous);
     return {
@@ -42,22 +58,37 @@ export function advanceMorphRect(current: MorphRect, target: MorphRect, previous
 }
 
 /** Intersect in viewport coordinates, without changing the element's layout. */
-export function intersectMorphRect(rect: MorphRect, bounds: MorphRect): MorphRect {
+export function intersectMorphRect(
+    rect: MorphRect,
+    bounds: MorphRect,
+): MorphRect {
     const x = Math.max(rect.x, bounds.x);
     const y = Math.max(rect.y, bounds.y);
     return {
-        x, y,
-        width: Math.max(0, Math.min(rect.x + rect.width, bounds.x + bounds.width) - x),
-        height: Math.max(0, Math.min(rect.y + rect.height, bounds.y + bounds.height) - y),
+        x,
+        y,
+        width: Math.max(
+            0,
+            Math.min(rect.x + rect.width, bounds.x + bounds.width) - x,
+        ),
+        height: Math.max(
+            0,
+            Math.min(rect.y + rect.height, bounds.y + bounds.height) - y,
+        ),
     };
 }
 
 /** Map only the visible portion of the full DOM box to the animated rectangle. */
-export function visibleMorphTransform(full: MorphRect, visible: MorphRect, current: MorphRect) {
+export function visibleMorphTransform(
+    full: MorphRect,
+    visible: MorphRect,
+    current: MorphRect,
+) {
     const sx = current.width / visible.width;
     const sy = current.height / visible.height;
     return {
-        sx, sy,
+        sx,
+        sy,
         dx: current.x - full.x - (visible.x - full.x) * sx,
         dy: current.y - full.y - (visible.y - full.y) * sy,
     };

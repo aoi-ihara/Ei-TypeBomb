@@ -12,12 +12,12 @@ students). The logger accepts only an allowlist of public diagnostic fields;
 it never prints JWTs, session tokens, room/player IDs, display names, input
 content, or raw server errors. No additional server-side disk writes are added.
 
-| Prefix | Examples | Level |
-| --- | --- | --- |
-| `[CONNECTION]` | Resolving authoritative server / Route lookup rejected / Socket handshake failed | `log` for normal status, `error` for failures |
-| `[CONNECTED]` | Connected to primary/secondary/fallback server | `log` |
-| `[AUTH]` | Sending authentication request / Authentication succeeded / Credentials unavailable | `log` or `error` |
-| `[FALLBACK]` | Starting connection recovery / Requesting ownership verification / Ownership verification rejected / Connection recovered / Automatic recovery stopped | `log` or `error` |
+| Prefix         | Examples                                                                                                                                               | Level                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| `[CONNECTION]` | Resolving authoritative server / Route lookup rejected / Socket handshake failed                                                                       | `log` for normal status, `error` for failures |
+| `[CONNECTED]`  | Connected to primary/secondary/fallback server                                                                                                         | `log`                                         |
+| `[AUTH]`       | Sending authentication request / Authentication succeeded / Credentials unavailable                                                                    | `log` or `error`                              |
+| `[FALLBACK]`   | Starting connection recovery / Requesting ownership verification / Ownership verification rejected / Connection recovered / Automatic recovery stopped | `log` or `error`                              |
 
 ## Diagnosing background tab recovery
 
