@@ -21,9 +21,12 @@ export type ClientPayloads = {
     "health:database": string;
     ping: undefined;
 };
-export type WireRoom = Omit<Room, "password"> & {
+export type WireRoom = Omit<
+    Room,
+    "password" | "bombHolder" | "bombStatus" | "wordIndex" | "bombs"
+> & {
     revision: number;
-    words: { jp: string; en: string }[];
+    bombs: NonNullable<Room["bombs"]>;
 };
 export type ServerPayloads = {
     connect: { id: string };
@@ -40,9 +43,7 @@ export type ServerPayloads = {
     };
     "hint:updated": { playerId: string; bombId: string; length: number };
     "game:end": {
-        holderUserId: string;
-        holderDisplayName?: string;
-        losers?: GameLoser[];
+        losers: GameLoser[];
     };
     "game:quited": undefined;
     "health:pong": string;
@@ -67,10 +68,13 @@ export type EventHandlers<T> = {
     [K in keyof T]: T[K] extends undefined ? () => void : (data: T[K]) => void;
 };
 export function roomSnapshot(room: Room, revision = 0): WireRoom {
-    const { password: _password, ...publicRoom } = room;
-    return {
-        ...publicRoom,
-        revision,
-        words: room.items.map((item) => ({ jp: item.prompt, en: item.answer })),
-    };
+    const {
+        password: _password,
+        bombHolder: _bombHolder,
+        bombStatus: _bombStatus,
+        wordIndex: _wordIndex,
+        bombs = [],
+        ...publicRoom
+    } = room;
+    return { ...publicRoom, revision, bombs };
 }

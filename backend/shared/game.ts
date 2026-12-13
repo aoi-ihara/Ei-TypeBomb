@@ -565,14 +565,9 @@ export function applyGameEvent(
             if (!due) return ignored();
             if (!room.bombs?.length) {
                 const losers = room.losers ?? [];
-                const last = losers[losers.length - 1];
                 broadcast({
                     event: "game:end",
-                    data: {
-                        holderUserId: last?.id ?? "",
-                        holderDisplayName: last?.displayName,
-                        losers,
-                    },
+                    data: { losers },
                 });
                 activity("game_finished");
                 reset();
