@@ -13,6 +13,7 @@ import {
 import {
     AuthDiagnosticError,
     isRetryableAuthFailure,
+    isOperationalAuthDiagnostic,
     reportAuthDiagnostic,
 } from "../../shared/authDiagnostics";
 import { getRoomFromId } from "./lib/get";
@@ -244,6 +245,8 @@ for (const path of ["/cluster/route", "/cluster/report"]) {
             res.json({ ownership: result.ownership, servers: result.servers });
         } catch (error) {
             if (error instanceof AuthDiagnosticError) {
+                if (isOperationalAuthDiagnostic(error))
+                    void reportNodeIncident("room_auth", { code: error.diagnosticCode }, true, { outcome: "failed", retryable: isRetryableAuthFailure(error) });
                 const diagnostic = reportAuthDiagnostic(
                     error,
                     "node",
@@ -899,6 +902,8 @@ io.on("connection", (socket) => {
             sendRoomInfo(roomId);
         } catch (error) {
             if (error instanceof AuthDiagnosticError) {
+                if (isOperationalAuthDiagnostic(error))
+                    void reportNodeIncident("room_auth", { code: error.diagnosticCode }, true, { outcome: "failed", retryable: isRetryableAuthFailure(error) });
                 const diagnostic = reportAuthDiagnostic(
                     error,
                     "node",

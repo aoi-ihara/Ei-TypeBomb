@@ -1,6 +1,8 @@
 import { ClientError } from "../../shared/validation";
 import {
     AuthDiagnosticError,
+    isOperationalAuthDiagnostic,
+    isRetryableAuthFailure,
     reportAuthDiagnostic,
 } from "../../shared/authDiagnostics";
 import { reportWorkerIncident } from "./lib/incidents";
@@ -120,7 +122,7 @@ export default {
                         env,
                     );
                     if (data.failure !== true)
-                        throw new Error("Missing report");
+                        throw new ClientError("Missing report");
                 }
                 const control = new WorkerControl(env);
                 const result = await control.call(report ? "report" : "read", {
@@ -143,6 +145,11 @@ export default {
                 );
             } catch (error) {
                 if (error instanceof AuthDiagnosticError) {
+                    if (isOperationalAuthDiagnostic(error)) {
+                        const report = reportWorkerIncident(env, "cluster_auth", { code: error.diagnosticCode }, { outcome: "failed", retryable: isRetryableAuthFailure(error) });
+                        if (ctx) ctx.waitUntil(report);
+                        else void report;
+                    }
                     const operation = url.pathname.endsWith("leave")
                         ? "leave"
                         : url.pathname.endsWith("report")

@@ -1,6 +1,7 @@
 import {
     AuthDiagnosticError,
     isRetryableAuthFailure,
+    isOperationalAuthDiagnostic,
     reportAuthDiagnostic,
 } from "../../shared/authDiagnostics";
 import { reportWorkerIncident } from "./lib/incidents";
@@ -369,7 +370,7 @@ export class RoomDO extends DurableObject<Env> {
             throw new Error("Migration cannot load database settings");
         const initial =
             !saved.ownership || saved.ownership.lifecycle === "DELETED"
-                ? await loadRoom(roomId, jwtToken!, this.env)
+                ? await loadRoom(roomId, jwtToken!, this.env, (task) => this.ctx.waitUntil(task))
                 : undefined;
         if (initial) requireRoomItems(initial);
         if (
@@ -457,6 +458,8 @@ export class RoomDO extends DurableObject<Env> {
         error: unknown,
     ) {
         if (error instanceof AuthDiagnosticError) {
+            if (isOperationalAuthDiagnostic(error))
+                this.ctx.waitUntil(reportWorkerIncident(this.env, "room_auth", { code: error.diagnosticCode }, { outcome: "failed", retryable: isRetryableAuthFailure(error) }));
             const diagnostic = reportAuthDiagnostic(error, "worker", "socket");
             this.send(ws, "error", {
                 message: "認証に失敗しました。セットに入り直してください。",
@@ -635,6 +638,7 @@ export class RoomDO extends DurableObject<Env> {
             authenticatedRoomId,
             response.jwtToken,
             this.env,
+            (task) => this.ctx.waitUntil(task),
         );
         if (!room) throw new ClientError("セット情報を取得できませんでした。");
         requireRoomItems(room);

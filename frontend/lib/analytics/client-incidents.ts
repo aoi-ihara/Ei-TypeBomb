@@ -54,6 +54,8 @@ export function createClientIncidentReporter({
     const recent = new Map<string, number>();
     return (operation: ClientOperation, error: unknown, handled = true, impact?: IncidentImpact): void => {
         try {
+            // Next.js uses thrown control-flow signals for expected navigation.
+            if (error && typeof error === "object" && "digest" in error && typeof error.digest === "string" && (error.digest.startsWith("NEXT_REDIRECT;") || error.digest.startsWith("NEXT_HTTP_ERROR_FALLBACK;404") || error.digest === "NEXT_NOT_FOUND")) return;
             const code = incidentCode(error);
             const key = operation + ":" + code;
             const time = now();

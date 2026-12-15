@@ -192,7 +192,7 @@ export async function getMcpPresentation<T extends McpTool>(
                 fallback: JSON.stringify({ server: fallbackInstructions }),
             });
             managed = parseDescriptions(result.prompt);
-        } catch (error) {
+        } catch {
             if (lastIncidentAt === undefined || Date.now() - lastIncidentAt >= 60_000) {
                 lastIncidentAt = Date.now();
                 reportServerIncident({ service: "web", stage: "mcp", code: "MCP_DESCRIPTIONS_UNAVAILABLE", operation: "mcp.descriptions", outcome: "degraded" });

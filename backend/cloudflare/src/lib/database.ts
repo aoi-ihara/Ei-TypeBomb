@@ -19,6 +19,7 @@ export async function loadRoom(
     id: string,
     jwtToken: string,
     env: Env,
+    waitUntil?: (task: Promise<unknown>) => void,
 ): Promise<Room | null> {
     if (
         !env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -76,7 +77,11 @@ export async function loadRoom(
                   return (await tagsResponse.json()) as DistractorTagRow[];
               },
               env,
-              (error) => { void reportWorkerIncident(env, "distractor_tags", error, { outcome: "degraded", fallback: "random_choices" }); },
+              (error) => {
+                  const report = reportWorkerIncident(env, "distractor_tags", error, { outcome: "degraded", fallback: "random_choices" });
+                  if (waitUntil) waitUntil(report);
+                  else void report;
+              },
           );
     return { ...room, distractorConfig };
 }

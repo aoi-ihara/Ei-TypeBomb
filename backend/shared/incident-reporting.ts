@@ -1,5 +1,7 @@
 // Deliberately independent of Node/Next and the browser SDK. Only fixed
 // operational labels and vetted release metadata cross the telemetry boundary.
+import { JWT_CONFIG_CODES } from "./jwtKeys";
+
 export type IncidentService =
     "web" | "mcp-oauth" | "mcp-auth" | "node-server" | "worker";
 export type IncidentOutcome = "degraded" | "failed" | "fatal";
@@ -27,7 +29,16 @@ export type IncidentConfig = {
     region?: string;
 };
 
-const safeCodes = new Set([
+const safeCodes = new Set<string>([
+    ...JWT_CONFIG_CODES,
+    "JWT_CONFIG_INVALID",
+    "JWT_ISSUE_FAILED",
+    "ROOM_ACCESS_CONFIG_INVALID",
+    "ROOM_ACCESS_HTTP_ERROR",
+    "ROOM_ACCESS_UNAVAILABLE",
+    "CHECKPOINT_UNAVAILABLE",
+    "VOTER_STATE_LOST",
+    "VOTER_NOT_IN_COHORT",
     "SELF_SIGNED_CERT_IN_CHAIN",
     "DEPTH_ZERO_SELF_SIGNED_CERT",
     "UNABLE_TO_VERIFY_LEAF_SIGNATURE",

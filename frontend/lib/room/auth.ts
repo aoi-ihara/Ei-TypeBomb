@@ -28,6 +28,7 @@ import {
 import {
     AuthDiagnosticError,
     jwtDiagnostic,
+    isOperationalAuthDiagnostic,
     jwtConfigDiagnostic,
     reportAuthDiagnostic,
     type AuthPhase,
@@ -64,9 +65,12 @@ async function readRoomToken(diagnose = false) {
             throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
         return { token, payload, roomId: payload.id };
     } catch (error) {
+        const failure = jwtDiagnostic(error, "room_token");
+        if (isOperationalAuthDiagnostic(failure))
+            serverError("Room verification failed", { code: failure.diagnosticCode }, "AUTH", "room.verify_token");
         if (diagnose)
             reportAuthDiagnostic(
-                jwtDiagnostic(error, "room_token"),
+                failure,
                 "web",
                 "credentials",
             );
@@ -334,6 +338,7 @@ export const getClientSessionToken = async (): Promise<string> => {
 };
 
 function reportIssueFailure(phase: AuthPhase, code: AuthCode) {
+    serverError("Room credentials could not be issued", { code }, "AUTH", "room.issue_token");
     const diagnostic = reportAuthDiagnostic(
         new AuthDiagnosticError(phase, code),
         "web",
