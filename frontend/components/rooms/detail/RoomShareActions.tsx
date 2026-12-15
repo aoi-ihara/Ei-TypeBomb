@@ -9,16 +9,20 @@ import Menu from "@/components/ui/Menu";
 import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 
 export default function RoomShareActions({
-    roomUrl,
+    roomPath,
     roomId,
     visibility,
 }: {
-    roomUrl: string;
+    roomPath: string;
     roomId: string;
     visibility: RoomVisibility;
 }) {
     const [isCopied, setIsCopied] = useState(false);
     const [showQrCode, setShowQrCode] = useState(false);
+    const roomUrl = new URL(
+        roomPath,
+        process.env.NEXT_PUBLIC_JOIN_LINK!,
+    ).toString();
 
     useEffect(() => {
         if (!showQrCode) return;

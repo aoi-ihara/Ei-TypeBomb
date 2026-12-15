@@ -4,7 +4,6 @@ import RoomDetailShell from "@/components/rooms/detail/RoomDetailShell";
 import { fixtureRoomAddress } from "./room-address";
 import Button from "@/components/ui/Button";
 import { getRoomPath } from "@/lib/room/urls";
-import { getEtbUrl } from "@/lib/config/base-url";
 import RoomAuthorLink from "@/components/rooms/detail/RoomAuthorLink";
 import RoomShareActions from "@/components/rooms/detail/RoomShareActions";
 import RoomSaveAction from "@/components/rooms/detail/RoomSaveAction";
@@ -41,7 +40,7 @@ export default async function Detail({
                     <div className="flex w-full items-start gap-4">
                         <RoomSaveAction roomId={link} visibility="public" />
                         <RoomShareActions
-                            roomUrl={getEtbUrl(getRoomPath(room))}
+                            roomPath={getRoomPath(room)}
                             roomId={link}
                             visibility="public"
                         />
