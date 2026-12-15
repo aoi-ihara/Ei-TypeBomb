@@ -445,7 +445,6 @@ before(
                 NEXT_TELEMETRY_DISABLED: "1",
                 NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fontFixture,
                 NEXT_PUBLIC_BETA_ENVIRONMENT: "false",
-                NEXT_PUBLIC_JOIN_LINK: "https://etb.test",
                 NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "fixture-token",
                 NEXT_PUBLIC_POSTHOG_HOST: `http://127.0.0.1:${db.address().port}`,
                 NEXT_PUBLIC_POSTHOG_KEY: "",
@@ -604,6 +603,7 @@ test("rooms validate the owner and allow a slug that matches an existing subrout
         body,
         /rel="canonical" href="https:\/\/etb\.test\/@test_user\.name\/study-room"/,
     );
+    assert.match(body, />https:\/\/etb\.test\/@test_user\.name\/study-room</);
     for (const handle of ["other.user", "missing.user"]) {
         const wrongOwner = await get(
             "/@" + handle + "/study-room?key=a+b&key=c&empty=",
