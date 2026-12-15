@@ -41,11 +41,15 @@ const notoSerifJp = Noto_Serif_JP({
     display: "swap",
 });
 
+// Preview builds without a canonical origin can still render pages.
+// Auth and OAuth continue to require the explicitly configured trusted origin.
+const metadataOrigin = process.env.ETB_BASE_URL ? getEtbBaseUrl() : undefined;
+
 export const metadata: Metadata = {
     ...(process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true"
         ? { robots: { index: false, follow: false } }
         : {}),
-    metadataBase: new URL(getEtbBaseUrl()),
+    ...(metadataOrigin ? { metadataBase: new URL(metadataOrigin) } : {}),
     title: "ETB",
     description:
         "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。",
@@ -53,16 +57,16 @@ export const metadata: Metadata = {
         title: "ETB",
         description:
             "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。",
-        url: getEtbBaseUrl(),
+        ...(metadataOrigin ? { url: metadataOrigin } : {}),
         siteName: "ETB",
-        images: [
+        images: metadataOrigin ? [
             {
                 url: "/hero.png",
                 width: 1280,
                 height: 640,
                 alt: "ETB",
             },
-        ],
+        ] : [],
         type: "website",
     },
     twitter: {
@@ -70,7 +74,7 @@ export const metadata: Metadata = {
         title: "ETB",
         description:
             "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。",
-        images: ["/hero.png"],
+        images: metadataOrigin ? ["/hero.png"] : [],
     },
     icons: {
         icon: [

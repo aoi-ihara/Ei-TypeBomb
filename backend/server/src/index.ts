@@ -266,6 +266,8 @@ for (const path of ["/cluster/route", "/cluster/report"]) {
             exposeTimings();
             const failure = recoveryFailure(error);
             const transient = transientRecoveryFailure(error);
+            if (!transient && !(error instanceof ClientError) && !(error instanceof SyntaxError))
+                void reportNodeIncident(path.endsWith("report") ? "cluster_report" : "cluster_route", failure ? { code: failure.code } : error, true, { outcome: failure ? "fatal" : "failed", retryable: !failure });
             if (failure) res.status(409).json(failure);
             else if (transient) res.status(503).json(transient);
             else res.status(503).end();
@@ -341,6 +343,8 @@ app.post(
             }
             res.status(204).end();
         } catch (error) {
+            if (!(error instanceof ClientError) && !(error instanceof SyntaxError) && !(error instanceof AuthDiagnosticError))
+                void reportNodeIncident("cluster_leave", error, true, { outcome: "failed" });
             console.error(
                 "Page exit rejected:",
                 error instanceof Error ? error.message : "Unknown error",

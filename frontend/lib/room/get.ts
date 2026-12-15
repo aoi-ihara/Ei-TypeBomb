@@ -568,7 +568,7 @@ export const getRoomFromId = async (id: string) => {
     }
 
     if (!data || data.user_id !== userId) {
-        serverError("room access denied", undefined, "AUTH");
+        serverLog("AUTH", "room access denied");
         return null;
     }
 

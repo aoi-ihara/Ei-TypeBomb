@@ -1,3 +1,4 @@
+import { ClientError } from "../../shared/validation";
 import {
     AuthDiagnosticError,
     reportAuthDiagnostic,
@@ -32,7 +33,7 @@ export default {
             throw error;
         }
     },
-    async fetch(request: Request, env: Env): Promise<Response> {
+    async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
         const url = new URL(request.url);
         const topology = parseServerTopology(env, "websocket");
         if (url.pathname === "/health") {
@@ -165,6 +166,11 @@ export default {
                 );
                 const failure = recoveryFailure(error);
                 const transient = transientRecoveryFailure(error);
+                if (!transient && !(error instanceof ClientError) && !(error instanceof SyntaxError)) {
+                    const report = reportWorkerIncident(env, url.pathname.endsWith("leave") ? "cluster_leave" : url.pathname.endsWith("report") ? "cluster_report" : "cluster_route", failure ? { code: failure.code } : error, { outcome: failure ? "fatal" : "failed", retryable: !failure });
+                    if (ctx) ctx.waitUntil(report);
+                    else void report;
+                }
                 return failure
                     ? Response.json(failure, { status: 409, headers: cors })
                     : transient

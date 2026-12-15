@@ -1,3 +1,4 @@
+import { reportNodeIncident } from "./incidents";
 import {
     DISTRACTOR_PAGE_SIZE,
     DISTRACTOR_TAG_COLUMNS,
@@ -98,6 +99,7 @@ export const getRoomFromId = async (id: string, jwtToken: string) => {
                       return (data ?? []) as unknown as DistractorTagRow[];
                   },
                   process.env,
+                  (error) => { void reportNodeIncident("distractor_tags", error, true, { outcome: "degraded", fallback: "random_choices" }); },
               );
         return { ...room, distractorConfig };
     } catch (error) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     listAuthorizedApps,
@@ -26,7 +27,8 @@ export default function Integrations() {
             const result = await listAuthorizedApps();
             if (result.error) setError(result.error);
             else setApps(result.apps);
-        } catch {
+        } catch (error) {
+            reportClientIncident("oauth.list_request", error);
             setError("連携済みアプリを取得できませんでした。");
         } finally {
             setLoading(false);
@@ -41,7 +43,8 @@ export default function Integrations() {
                 if (!active) return;
                 if (result.error) setError(result.error);
                 else setApps(result.apps);
-            } catch {
+            } catch (error) {
+                if (active) reportClientIncident("oauth.list_request", error);
                 if (active) setError("連携済みアプリを取得できませんでした。");
             } finally {
                 if (active) setLoading(false);
@@ -66,7 +69,8 @@ export default function Integrations() {
                 setApps((current) =>
                     current.filter((app) => app.clientId !== clientId),
                 );
-        } catch {
+        } catch (error) {
+            reportClientIncident("oauth.revoke_request", error);
             setError("連携の解除に失敗しました。");
         } finally {
             revokingRef.current = false;

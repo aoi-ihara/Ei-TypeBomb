@@ -34,6 +34,8 @@ function load({
         URL,
         FormData,
         require(id) {
+            if (id === "@/lib/server-console") return { serverError() {} };
+            if (id === "@/lib/auth/incident-policy") return { isUnexpectedAuthFailure: (error) => error?.status >= 500 };
             if (id === "next/server") return { NextResponse };
             if (id.endsWith("/config/base-url"))
                 return { getEtbBaseUrl: () => origin };

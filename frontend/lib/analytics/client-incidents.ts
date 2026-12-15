@@ -1,13 +1,40 @@
 import {
     buildIncidentEvent,
     incidentCode,
+    type IncidentImpact,
 } from "../../../backend/shared/incident-reporting";
 
 type ClientOperation =
     | "browser.uncaught"
     | "browser.unhandled_rejection"
     | "room.save_request"
-    | "learning.exit_flush";
+    | "learning.exit_flush"
+    | "learning.storage_write"
+    | "learning.storage_read"
+    | "learning.storage_corrupt"
+    | "learning.sync_request"
+    | "learning.memory_load_request"
+    | "learning.auth_subscription"
+    | "room.editor_refresh"
+    | "room.update_request"
+    | "room.delete_request"
+    | "room.visibility_request"
+    | "room.create_request"
+    | "room.viewer_request"
+    | "room.mastery_request"
+    | "room.authorize_request"
+    | "room.semantic_search_request"
+    | "room.export"
+    | "ai.usage_request"
+    | "ai.generate_request"
+    | "account.request"
+    | "account.profile_request"
+    | "account.signout_request"
+    | "oauth.list_request"
+    | "oauth.revoke_request"
+    | "settings.read"
+    | "settings.write"
+    | "connection.credentials";
 
 type ReporterOptions = {
     token: string;
@@ -25,7 +52,7 @@ export function createClientIncidentReporter({
     now = Date.now,
 }: ReporterOptions) {
     const recent = new Map<string, number>();
-    return (operation: ClientOperation, error: unknown, handled = true): void => {
+    return (operation: ClientOperation, error: unknown, handled = true, impact?: IncidentImpact): void => {
         try {
             const code = incidentCode(error);
             const key = operation + ":" + code;
@@ -36,7 +63,7 @@ export function createClientIncidentReporter({
             recent.set(key, time);
             const event = buildIncidentEvent(
                 { token, environment },
-                { service: "web", stage: "browser", operation, code, handled },
+                { service: "web", stage: "browser", operation, code, handled, ...impact },
             );
             void transport(endpoint, {
                 method: "POST",
@@ -61,6 +88,7 @@ export function reportClientIncident(
     operation: ClientOperation,
     error: unknown,
     handled = true,
+    impact?: IncidentImpact,
 ): void {
     if (typeof window === "undefined" || process.env.NODE_ENV !== "production")
         return;
@@ -82,7 +110,7 @@ export function reportClientIncident(
             environment: process.env.NEXT_PUBLIC_VERCEL_ENV || "production",
             transport: window.fetch.bind(window),
         });
-        reporter(operation, error, handled);
+        reporter(operation, error, handled, impact);
     } catch {
         // Invalid telemetry configuration is not a product failure.
     }

@@ -44,7 +44,8 @@ export async function readRoomAccessResult(
             };
         }
         return { access: data, failure: null };
-    } catch {
+    } catch (error) {
+        serverError("Room access lookup failed", error, "DB", "room.access_lookup");
         return {
             access: null,
             failure: new AuthDiagnosticError(

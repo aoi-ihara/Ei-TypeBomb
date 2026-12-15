@@ -465,6 +465,8 @@ export class RoomDO extends DurableObject<Env> {
             });
             return;
         }
+        if (!(error instanceof ClientError))
+            this.ctx.waitUntil(reportWorkerIncident(this.env, "room_event", error, { outcome: "failed" }));
         console.error("Worker room event failed", {
             roomId: session.roomId,
             playerId: session.id,
@@ -747,6 +749,8 @@ export class RoomDO extends DurableObject<Env> {
                 this.sendRoomInfo();
                 this.send(ws, "command:ack", { id: command.id, status });
             } catch (error) {
+                if (!(error instanceof ClientError))
+                    this.ctx.waitUntil(reportWorkerIncident(this.env, "room_command", error, { outcome: this.distributed.halted ? "fatal" : "failed" }));
                 console.error("Worker command failed", {
                     roomId: session.roomId,
                     playerId: session.id,

@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
@@ -96,7 +97,8 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                             // Pending changes stay unchanged until /auth/confirm redirects to /account.
                             if (mode === "email") router.refresh();
                         }
-                    } catch {
+                    } catch (error) {
+                        reportClientIncident("account.request", error);
                         setError("通信に失敗しました。再度お試しください。");
                     } finally {
                         lock.current = false;

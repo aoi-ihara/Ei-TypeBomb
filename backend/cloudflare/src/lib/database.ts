@@ -1,3 +1,4 @@
+import { reportWorkerIncident } from "./incidents";
 import {
     DISTRACTOR_PAGE_SIZE,
     DISTRACTOR_TAG_COLUMNS,
@@ -75,6 +76,7 @@ export async function loadRoom(
                   return (await tagsResponse.json()) as DistractorTagRow[];
               },
               env,
+              (error) => { void reportWorkerIncident(env, "distractor_tags", error, { outcome: "degraded", fallback: "random_choices" }); },
           );
     return { ...room, distractorConfig };
 }

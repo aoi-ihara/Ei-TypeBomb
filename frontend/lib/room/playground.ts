@@ -80,5 +80,6 @@ export async function getPlaygroundDistractorConfig(room: Room) {
             POSTHOG_HOST: process.env.POSTHOG_HOST,
             NEXT_PUBLIC_POSTHOG_HOST: process.env.NEXT_PUBLIC_POSTHOG_HOST,
         },
+        (error) => serverError("Distractor tags unavailable", error, "DB", "learning.distractor_tags", { outcome: "degraded", fallback: "random_choices" }),
     );
 }

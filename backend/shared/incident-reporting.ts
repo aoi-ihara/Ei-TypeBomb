@@ -2,7 +2,13 @@
 // operational labels and vetted release metadata cross the telemetry boundary.
 export type IncidentService =
     "web" | "mcp-oauth" | "mcp-auth" | "node-server" | "worker";
-export type Incident = {
+export type IncidentOutcome = "degraded" | "failed" | "fatal";
+export type IncidentImpact = {
+    outcome?: IncidentOutcome;
+    fallback?: "volatile_memory" | "empty_memory" | "legacy_memory" | "random_choices" | "keyword_search" | "retry" | "default_settings";
+    retryable?: boolean;
+};
+export type Incident = IncidentImpact & {
     service: IncidentService;
     stage: string;
     code: string;
@@ -32,6 +38,8 @@ const safeCodes = new Set([
     "28000",
     "42501",
     "42P01",
+    "42703",
+    "PGRST204",
     "3F000",
     "53300",
     "57P01",
@@ -67,6 +75,8 @@ const safeCodes = new Set([
     "UND_ERR_SOCKET",
 ]);
 const safeNames = new Set([
+    "QuotaExceededError",
+    "SecurityError",
     "TypeError",
     "RangeError",
     "ReferenceError",
@@ -189,6 +199,9 @@ export function buildIncidentEvent(config: IncidentConfig, incident: Incident) {
             source,
             ...(operation ? { operation } : {}),
             environment,
+            ...(incident.outcome === "degraded" || incident.outcome === "failed" || incident.outcome === "fatal" ? { outcome: incident.outcome } : {}),
+            ...(["volatile_memory", "empty_memory", "legacy_memory", "random_choices", "keyword_search", "retry", "default_settings"].includes(incident.fallback ?? "") ? { fallback: incident.fallback } : {}),
+            ...(typeof incident.retryable === "boolean" ? { retryable: incident.retryable } : {}),
             ...(config.commit && /^[a-f0-9]{40}$/i.test(config.commit)
                 ? { git_commit: config.commit }
                 : {}),

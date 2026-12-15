@@ -1,5 +1,6 @@
 "use server";
 
+import { serverError } from "@/lib/server-console";
 import { createAdminClient } from "../db/server";
 import type { Room } from "@/type";
 import isUUID from "validator/es/lib/isUUID";
@@ -155,7 +156,7 @@ export const prepareRoomJoin = async (link: string) => {
         .maybeSingle();
 
     if (error) {
-        console.error(error);
+        serverError("Room authorization lookup failed", error, "DB", "room.authorize_lookup");
         return {
             error: "セット情報を取得できませんでした。しばらくしてから再度お試しください。",
         };
@@ -238,6 +239,8 @@ export const signInToRoom = async (
             );
 
             if (error || typeof data !== "string" || !data) {
+                if (error && error.code !== "42501")
+                    serverError("Room password lookup failed", error, "DB", "room.password_lookup");
                 return "セットのパスワードを確認できませんでした。";
             }
             if (!(await argon2.verify(data, room.password)))
