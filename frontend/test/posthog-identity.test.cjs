@@ -21,15 +21,24 @@ function load() {
     const exports = {};
     const source = ts.transpileModule(
         readFileSync(
-            new URL("../lib/analytics/posthog-identity.ts", `file://${__filename}`),
+            new URL(
+                "../lib/analytics/posthog-identity.ts",
+                `file://${__filename}`,
+            ),
             "utf8",
         ),
-        { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } },
+        {
+            compilerOptions: {
+                module: ts.ModuleKind.CommonJS,
+                esModuleInterop: true,
+            },
+        },
     ).outputText;
     vm.runInNewContext(source, {
         exports,
         require(id) {
-            if (id === "posthog-js") return { __esModule: true, default: client };
+            if (id === "posthog-js")
+                return { __esModule: true, default: client };
             throw Error(id);
         },
     });
@@ -38,7 +47,11 @@ function load() {
 
 test("identification uses UUID and sends both email person properties", () => {
     const { identify, calls } = load();
-    identify({ id: "uuid-1", email: "new@example.com", displayName: "New name" });
+    identify({
+        id: "uuid-1",
+        email: "new@example.com",
+        displayName: "New name",
+    });
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], "identify");
     assert.equal(calls[0][1], "uuid-1");
@@ -61,7 +74,10 @@ test("switching signed-in accounts resets the previous identity", () => {
     const { identify, calls } = load();
     identify({ id: "uuid-1", email: "first@example.com", displayName: null });
     identify({ id: "uuid-2", email: "second@example.com", displayName: null });
-    assert.deepEqual(calls.map((call) => call[0]), ["identify", "reset", "identify"]);
+    assert.deepEqual(
+        calls.map((call) => call[0]),
+        ["identify", "reset", "identify"],
+    );
     assert.equal(calls[2][1], "uuid-2");
 });
 
@@ -74,16 +90,23 @@ test("missing email does not create a fabricated person email", () => {
 
 test("room feed and confirmed account page both synchronize person details", () => {
     const roomList = readFileSync(
-        new URL("../app/(game)/(browse)/RoomBrowser.tsx", `file://${__filename}`), "utf8",
+        new URL("../components/layout/RoomBrowser.tsx", `file://${__filename}`),
+        "utf8",
     );
     const account = readFileSync(
-        new URL("../components/account/settings/AccountSignOut.tsx", `file://${__filename}`), "utf8",
+        new URL(
+            "../components/account/settings/AccountSignOut.tsx",
+            `file://${__filename}`,
+        ),
+        "utf8",
     );
     const accountPage = readFileSync(
-        new URL("../app/(auth)/account/layout.tsx", `file://${__filename}`), "utf8",
+        new URL("../app/(auth)/account/layout.tsx", `file://${__filename}`),
+        "utf8",
     );
     const form = readFileSync(
-        new URL("../components/account/AuthForm.tsx", `file://${__filename}`), "utf8",
+        new URL("../components/account/AuthForm.tsx", `file://${__filename}`),
+        "utf8",
     );
     assert.match(roomList, /identifyPostHogUser\(currentUser\)/);
     assert.match(account, /identifyPostHogUser\(user\)/);

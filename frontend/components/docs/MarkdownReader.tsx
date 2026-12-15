@@ -3,6 +3,51 @@
 import ReactMarkdown from "react-markdown";
 import Button from "@/components/ui/Button";
 import Shell from "@/components/layout/Shell";
+import {
+    useState,
+    useRef,
+    useEffect,
+    isValidElement,
+    type ReactNode,
+} from "react";
+import Image from "next/image";
+
+function CopyCodeBlock({ code }: { code: string }) {
+    const [copied, setCopied] = useState(false);
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (timer.current) clearTimeout(timer.current);
+        };
+    }, []);
+
+    const handleCopy = async () => {
+        await navigator.clipboard.writeText(code);
+
+        setCopied(true);
+
+        if (timer.current) clearTimeout(timer.current);
+
+        timer.current = setTimeout(() => {
+            setCopied(false);
+            timer.current = null;
+        }, 3000);
+    };
+
+    return (
+        <div className="mb-2">
+            <Button
+                variant="text"
+                iconName={copied ? "check" : "copy"}
+                onClick={handleCopy}
+                font="mono"
+            >
+                {code}
+            </Button>
+        </div>
+    );
+}
 
 export function MarkdownReader({
     title,
@@ -70,6 +115,32 @@ export function MarkdownReader({
                                 {children}
                             </Button>
                         ),
+                        pre: ({ children }) => {
+                            const code = isValidElement<{
+                                children?: ReactNode;
+                            }>(children)
+                                ? String(children.props.children ?? "").replace(
+                                      /\n$/,
+                                      "",
+                                  )
+                                : "";
+
+                            return <CopyCodeBlock code={code} />;
+                        },
+                        img: ({ src, alt }) => {
+                            if (typeof src !== "string" || !src) return null;
+
+                            return (
+                                <Image
+                                    src={src}
+                                    alt={alt ?? ""}
+                                    width={1200}
+                                    height={800}
+                                    className="w-auto max-w-full h-auto rounded-lg mb-2"
+                                    loading="lazy"
+                                />
+                            );
+                        },
                     }}
                 >
                     {content}

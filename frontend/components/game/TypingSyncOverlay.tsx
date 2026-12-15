@@ -3,20 +3,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { io } from "@/lib/room/socket";
 import { getAuthToken } from "@/lib/room/auth";
-import type { Item, LegacyWord } from "@/type";
+import type { WireRoom } from "../../../backend/shared/protocol";
 import { getTypingAnswer } from "@/lib/answer-mode";
-import { legacyWireWordsToItems } from "@/lib/item";
 import KanaTypingBoxes from "@/components/recall/KanaTypingBoxes";
-import { decodeKanaProgress, hasHiragana } from "@/lib/romaji-input.mjs";
+import {
+    decodeKanaProgress,
+    hasHiragana,
+    normalizeTypingInput,
+} from "@/lib/romaji-input.mjs";
 
-type RoomSnapshot = {
-    users: { id: string; displayName?: string }[];
-    isStart: boolean;
-    bombHolder: number;
-    wordIndex?: number;
-    items?: Item[];
-    words?: LegacyWord[];
-};
+type RoomSnapshot = Pick<
+    WireRoom,
+    "users" | "isStart" | "bombs" | "items" | "typingFocusPlayerId"
+>;
+
+const getFocusedBomb = (room: RoomSnapshot) =>
+    room.bombs?.find(
+        (bomb) => room.users[bomb.holder]?.id === room.typingFocusPlayerId,
+    ) ?? room.bombs?.[0];
 
 export default function TypingSyncOverlay({
     serverUrl,
@@ -46,7 +50,10 @@ export default function TypingSyncOverlay({
 
         socket.on("room:broadcast", (nextRoom: RoomSnapshot) => {
             setRoom(nextRoom);
-            if (!nextRoom.isStart || nextRoom.wordIndex === undefined) {
+            if (
+                !nextRoom.isStart ||
+                getFocusedBomb(nextRoom)?.wordIndex === undefined
+            ) {
                 setCurrentInput("");
                 setHintLength(0);
             }
@@ -73,13 +80,15 @@ export default function TypingSyncOverlay({
         };
     }, [serverUrl]);
 
-    const currentUser = useMemo(() => room?.users?.[room.bombHolder], [room]);
-
-    const currentItem = useMemo(() => {
-        if (!room || room.wordIndex === undefined) return null;
-        const items = room.items ?? legacyWireWordsToItems(room.words);
-        return items[room.wordIndex] ?? null;
-    }, [room]);
+    const focusedBomb = useMemo(
+        () => (room ? getFocusedBomb(room) : undefined),
+        [room],
+    );
+    const currentUser = focusedBomb && room?.users[focusedBomb.holder];
+    const currentItem =
+        focusedBomb?.wordIndex === undefined
+            ? null
+            : (room?.items[focusedBomb.wordIndex] ?? null);
 
     const typingAnswer = currentItem && getTypingAnswer(currentItem);
     const shouldShow = Boolean(
@@ -91,7 +100,7 @@ export default function TypingSyncOverlay({
         currentInput,
     );
 
-    if (!shouldShow || !typingAnswer) return null;
+    if (!shouldShow || !typingAnswer || !currentItem) return null;
     const kanaProgress = decodeKanaProgress(typingAnswer, currentInput);
 
     return (
@@ -101,6 +110,7 @@ export default function TypingSyncOverlay({
                     {hasHiragana(typingAnswer) ? (
                         <KanaTypingBoxes
                             answer={typingAnswer}
+                            surface={currentItem.answer}
                             confirmed={kanaProgress.committed}
                             composing={kanaProgress.composing}
                             hintLength={hintLength}
@@ -114,7 +124,10 @@ export default function TypingSyncOverlay({
                                 className={`${char === " " ? "w-4" : "w-8"} h-16 p-1 font-serif text-3xl font-bold`}
                             >
                                 <div className="flex h-full w-full items-center justify-center border-b border-(--color-border)">
-                                    {currentInput[index] ?? ""}
+                                    {normalizeTypingInput(
+                                        char,
+                                        currentInput[index] ?? "",
+                                    )}
                                 </div>
                             </div>
                         ))

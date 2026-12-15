@@ -14,18 +14,14 @@ export default function UsersView({
     users,
     positions,
     userId,
-    currentTurn,
-    bombStatus,
     bombRef,
     exploded = false,
-    bombs,
+    bombs = [],
     loserIds = [],
 }: Readonly<{
     users: User[];
     positions: Position[];
     userId: string | null;
-    currentTurn: number | null;
-    bombStatus: number;
     bombRef?: Ref<HTMLDivElement>;
     exploded?: boolean;
     bombs?: GameBomb[];
@@ -80,23 +76,10 @@ export default function UsersView({
                     );
                 })}
 
-                {(
-                    bombs ??
-                    (currentTurn === null
-                        ? []
-                        : [
-                              {
-                                  id: "legacy",
-                                  holder: currentTurn,
-                                  status: bombStatus,
-                                  at: 0,
-                                  turn: 0,
-                              },
-                          ])
-                ).map((bomb, index) => {
+                {bombs.map((bomb, index) => {
                     const place = positions[bomb.holder];
                     if (!place) return null;
-                    const stackIndex = (bombs ?? [])
+                    const stackIndex = bombs
                         .slice(0, index)
                         .filter((item) => item.holder === bomb.holder).length;
                     return (

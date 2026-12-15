@@ -15,18 +15,17 @@ import {
 } from "./memory";
 
 // Product hypotheses. Turns count USER questions only, never BOT presentations.
-export const SHORT_RETRY_GAP = 2;
-export const CONFIRM_RETRY_GAP = 5;
+export const SHORT_RETRY_GAP = 3;
+const REPEATED_FAILURE_RETRY_GAP = 2;
+export const CONFIRM_RETRY_GAP = 7;
 export const RETRY_WINDOW_WIDTH = 3;
 export const CYCLE_STRIDE = 2;
 export const REQUIRED_RETRY_SUCCESSES = 2;
-// One corrected typo can start a confirmation halfway when recall is confident.
-export const CONFIDENT_TYPO_QUALITY = 0.8;
 export const BOT_LOOKAHEAD = 3;
 // Do not introduce more words while this many still need recall practice.
 export const MAX_ACTIVE_RELEARNING = 4;
 // A soft introduction quota: keep learning new cards without missing retry deadlines.
-export const INTRODUCTION_STRIDE = 6;
+export const INTRODUCTION_STRIDE = 4;
 
 // Product hypotheses to calibrate with retention outcomes.
 export const INITIAL_SUSPENSION_FAILURES = 4;
@@ -94,28 +93,58 @@ const hasRecognitionHistory = (memory: ItemMemoryState | undefined) => {
 };
 type SchedulerAnswerMode = "input" | "selection";
 type ItemModes = Readonly<Record<string, SchedulerAnswerMode>>;
-function reviewPriority(memory: ItemMemoryState | undefined, now: number, mode: SchedulerAnswerMode) {
+function reviewPriority(
+    memory: ItemMemoryState | undefined,
+    now: number,
+    mode: SchedulerAnswerMode,
+) {
     const choice = mode === "selection";
-    const known = choice ? hasRecognitionHistory(memory) : Boolean(memory?.reviewCount);
+    const known = choice
+        ? hasRecognitionHistory(memory)
+        : Boolean(memory?.reviewCount);
     if (!known) return { group: 1, risk: 0, detail: 0, time: 0 };
-    const retention = choice ? getRecognitionRetrievability(memory, now) : getRetrievability(memory, now);
+    const retention = choice
+        ? getRecognitionRetrievability(memory, now)
+        : getRetrievability(memory, now);
     const stats = memory?.answerModeStats?.recognition;
     // Within five percentage points of recognition probability, use choice
     // accuracy and active response time to distinguish similarly urgent words.
     return {
         group: retention < MASTERY_RETRIEVABILITY_THRESHOLD ? 0 : 2,
         risk: Math.floor(retention * 20),
-        detail: choice && stats ? -(getRecognitionFailureRate(stats) +
-            getRecognitionSpeedAdjustment(stats.correctStreak ? stats.averageResponseMs : undefined)) : retention,
-        time: choice && stats?.lastAttemptAt ? Date.parse(stats.lastAttemptAt) : -(memory?.difficulty ?? 5),
+        detail:
+            choice && stats
+                ? -(
+                      getRecognitionFailureRate(stats) +
+                      getRecognitionSpeedAdjustment(
+                          stats.correctStreak
+                              ? stats.averageResponseMs
+                              : undefined,
+                      )
+                  )
+                : retention,
+        time:
+            choice && stats?.lastAttemptAt
+                ? Date.parse(stats.lastAttemptAt)
+                : -(memory?.difficulty ?? 5),
     };
 }
-function compareMemoryPriority(a: string, b: string, memories: Record<string, ItemMemoryState>,
-    now: number, mode: SchedulerAnswerMode, modes?: ItemModes) {
+function compareMemoryPriority(
+    a: string,
+    b: string,
+    memories: Record<string, ItemMemoryState>,
+    now: number,
+    mode: SchedulerAnswerMode,
+    modes?: ItemModes,
+) {
     const left = reviewPriority(memories[a], now, modes?.[a] ?? mode);
     const right = reviewPriority(memories[b], now, modes?.[b] ?? mode);
-    return left.group - right.group || left.risk - right.risk ||
-        left.detail - right.detail || left.time - right.time;
+    return (
+        left.group - right.group ||
+        left.risk - right.risk ||
+        left.detail - right.detail ||
+        left.time - right.time
+    );
 }
 export const createScheduler = (
     ids: string[],
@@ -198,8 +227,7 @@ const trackStruggle = (
         evaluation.memoryEvidence === "recall" ||
         evaluation.memoryEvidence === "strong_recall"
     ) {
-        // A corrected typing error is still unaided recall. Confirm it again
-        // in the short-term queue, but never count it as another failure.
+        // A corrected typing error is still unaided recall, not a failure.
         // One unaided recall unblocks the word, but repeated failures still
         // matter. Several successes are needed to fully erase its hold level.
         const level = Math.max(0, previous.suspensionLevel - 1);
@@ -247,14 +275,6 @@ const trackStruggle = (
     return true;
 };
 
-// A single independently corrected typo is still unaided retrieval. It can
-// advance short-term confirmation without claiming a clean or spaced review.
-const isMinorCorrectedRecall = (evaluation: AttemptEvaluation) =>
-    evaluation.minorCorrection === true &&
-    evaluation.independent &&
-    evaluation.retryNeed === "confirm" &&
-    evaluation.memoryEvidence === "recall";
-
 export const recordUserAnswer = (
     state: SchedulerState,
     evaluation: AttemptEvaluation,
@@ -278,9 +298,6 @@ export const recordUserAnswer = (
         state.current = null;
         return;
     }
-    const minorCorrection = isMinorCorrectedRecall(evaluation);
-    const confidentCorrection = minorCorrection &&
-        (evaluation.quality ?? 0) >= CONFIDENT_TYPO_QUALITY;
     if (
         !selected.retry &&
         evaluation.retryNeed !== "none" &&
@@ -291,15 +308,17 @@ export const recordUserAnswer = (
         if (!state.cycleQueue.includes(selected.itemId))
             state.cycleQueue.push(selected.itemId);
     } else if (evaluation.retryNeed === "short") {
+        const repeatedFailure =
+            evaluation.reason === "failed_recall" &&
+            selected.retry?.reason === "failed_recall";
         enqueueRetry(
             state,
             selected.itemId,
             evaluation.reason ?? "failed_recall",
             0,
-            SHORT_RETRY_GAP,
+            repeatedFailure ? REPEATED_FAILURE_RETRY_GAP : SHORT_RETRY_GAP,
         );
-    } else if (selected.retry &&
-        (evaluation.retryNeed === "none" || minorCorrection)) {
+    } else if (selected.retry && evaluation.retryNeed === "none") {
         const successes = selected.retry.successCount + 1;
         if (successes < REQUIRED_RETRY_SUCCESSES)
             enqueueRetry(
@@ -314,8 +333,8 @@ export const recordUserAnswer = (
             state,
             selected.itemId,
             "uncertain_recall",
-            confidentCorrection ? 1 : 0,
-            confidentCorrection ? CONFIRM_RETRY_GAP : SHORT_RETRY_GAP,
+            0,
+            SHORT_RETRY_GAP,
         );
     }
     state.current = null;
@@ -358,7 +377,13 @@ export const chooseNextUserItem = (
     if (state.current) return state.current;
     const schedulerBefore = observe ? structuredClone(state) : null;
     const randomDraws: number[] = [];
-    const trackedRandom = observe ? () => { const value = random(); randomDraws.push(value); return value; } : random;
+    const trackedRandom = observe
+        ? () => {
+              const value = random();
+              randomDraws.push(value);
+              return value;
+          }
+        : random;
     let candidateOrder: string[] = [];
     const turn = state.turn + 1;
     const pending = Object.values(state.retries);
@@ -368,7 +393,7 @@ export const chooseNextUserItem = (
                 !isOnHold(state, entry.itemId) && entry.earliestTurn <= turn,
         )
         .sort((a, b) => a.latestTurn - b.latestTurn);
-    if (observe) candidateOrder = eligible.map(entry => entry.itemId);
+    if (observe) candidateOrder = eligible.map((entry) => entry.itemId);
     let itemId = eligible[0]?.itemId;
     let reason: SchedulerReason = "retry";
     if (!itemId && pending.length < MAX_ACTIVE_RELEARNING) {
@@ -389,27 +414,27 @@ export const chooseNextUserItem = (
         modes?.[id] === "selection" || (!modes?.[id] && mode === "selection")
             ? hasRecognitionHistory(memories[id])
             : Boolean(memories[id]?.reviewCount);
-    // Active retries must not monopolize the entire session.
-    // Introduce a new card at a bounded cadence (at most one in six turns),
-    // even if difficult cards keep renewing their retry deadlines. The
-    // preselected retry stays queued and will be considered on the next turn.
-    // An expired suspension is never overwritten: its deadline and state
-    // must be preserved until the suspended item is actually presented.
-    if (pending.length > 0 &&
+    const due = (id: string) => {
+        const at = getNextMemoryReviewAt(memories[id], modes?.[id] ?? mode);
+        return known(id) && at !== null && at <= now;
+    };
+    // Reserve a new-word slot every fourth turn when reviews compete.
+    // Never displace an expired suspension or a retry at its deadline.
+    if (
         turn % INTRODUCTION_STRIDE === 0 &&
-        reason !== "suspension_due") {
-        const nextUnseen = state.cycleQueue.find(id =>
-            !known(id) && !state.retries[id] && !isOnHold(state, id));
+        reason !== "suspension_due" &&
+        (!eligible[0] || eligible[0].latestTurn > turn) &&
+        (pending.length > 0 || state.itemIds.some(due))
+    ) {
+        const nextUnseen = state.cycleQueue.find(
+            (id) => !known(id) && !state.retries[id] && !isOnHold(state, id),
+        );
         if (nextUnseen) {
             itemId = nextUnseen;
             reason = "cycle";
             if (observe) candidateOrder = [nextUnseen, ...candidateOrder];
         }
     }
-    const due = (id: string) => {
-        const at = getNextMemoryReviewAt(memories[id], modes?.[id] ?? mode);
-        return known(id) && at !== null && at <= now;
-    };
     // A word that has never demonstrated independent recall needs its first
     // *spaced* confirmation. Cycling it before that time repeatedly resets
     // the exposure interval, preventing its first anchor and keeping the
@@ -418,9 +443,10 @@ export const chooseNextUserItem = (
         if (!known(id)) return false;
         const memory = memories[id];
         const effectiveMode = modes?.[id] ?? mode;
-        const track = effectiveMode === "selection"
-            ? memory?.answerModeStats?.recognition
-            : memory?.answerModeStats?.recall;
+        const track =
+            effectiveMode === "selection"
+                ? memory?.answerModeStats?.recognition
+                : memory?.answerModeStats?.recall;
         // A currently failed, not-yet-recovered word still needs ordinary
         // short-term relearning priority. Successful rehearsal without enough
         // spacing is the case we must protect from repeated cycle exposures.
@@ -429,8 +455,7 @@ export const chooseNextUserItem = (
             ? !recognitionMemory(track).anchor
             : !memory?.lastReviewedAt;
     };
-    const readyForRound = (id: string) =>
-        !awaitingFirstReview(id) || due(id);
+    const readyForRound = (id: string) => !awaitingFirstReview(id) || due(id);
     if (!itemId) {
         if (!state.cycleQueue.length) {
             state.cycle++;
@@ -439,10 +464,9 @@ export const chooseNextUserItem = (
         // A review that becomes genuinely due must remain eligible even if
         // its round entry was already consumed. The memory model uses the
         // latest exposure, so an immediate repeat cannot count as spaced.
-        const pool = [...new Set([
-            ...state.cycleQueue,
-            ...state.itemIds.filter(due),
-        ])];
+        const pool = [
+            ...new Set([...state.cycleQueue, ...state.itemIds.filter(due)]),
+        ];
         const candidates = pool.filter(
             (id) =>
                 !state.retries[id] &&
@@ -515,14 +539,14 @@ export const chooseNextUserItem = (
             (id) => !state.retries[id] && !isOnHold(state, id),
         );
         const fallback = available.length ? available : [...state.itemIds];
-        fallback.sort((a, b) =>
-            (state.userAnswered[a] ?? 0) - (state.userAnswered[b] ?? 0) ||
-            (Date.parse(memories[a]?.lastPresentedAt ?? "") || 0) -
-                (Date.parse(memories[b]?.lastPresentedAt ?? "") || 0),
+        fallback.sort(
+            (a, b) =>
+                (state.userAnswered[a] ?? 0) - (state.userAnswered[b] ?? 0) ||
+                (Date.parse(memories[a]?.lastPresentedAt ?? "") || 0) -
+                    (Date.parse(memories[b]?.lastPresentedAt ?? "") || 0),
         );
         itemId =
-            fallback.find((id) => id !== state.lastUserItem) ??
-            fallback[0];
+            fallback.find((id) => id !== state.lastUserItem) ?? fallback[0];
         reason = "early_practice";
     }
     const retry = state.retries[itemId];
@@ -544,28 +568,50 @@ export const chooseNextUserItem = (
     };
     if (observe && schedulerBefore) {
         try {
-            const candidates = schedulerBefore.itemIds.map(id => {
+            const candidates = schedulerBefore.itemIds.map((id) => {
                 const effectiveMode = modes?.[id] ?? mode;
-                const heldUntil = schedulerBefore.struggles[id]?.suspendedUntil ?? null;
+                const heldUntil =
+                    schedulerBefore.struggles[id]?.suspendedUntil ?? null;
                 const pendingRetry = schedulerBefore.retries[id];
                 const rank = candidateOrder.indexOf(id);
-                const probability = effectiveMode === "selection"
-                    ? getRecognitionRetrievability(memories[id], now)
-                    : getRetrievability(memories[id], now);
-                return { itemId: id, mode: effectiveMode,
+                const probability =
+                    effectiveMode === "selection"
+                        ? getRecognitionRetrievability(memories[id], now)
+                        : getRetrievability(memories[id], now);
+                return {
+                    itemId: id,
+                    mode: effectiveMode,
                     introduced: (schedulerBefore.userAnswered[id] ?? 0) > 0,
                     stage: reason,
-                    status: pendingRetry ? "pending_retry" : heldUntil !== null && heldUntil > now ? "held" :
-                        candidateOrder.includes(id) ? "candidate" : "not_in_pool",
+                    status: pendingRetry
+                        ? "pending_retry"
+                        : heldUntil !== null && heldUntil > now
+                          ? "held"
+                          : candidateOrder.includes(id)
+                            ? "candidate"
+                            : "not_in_pool",
                     score: Number.isFinite(probability) ? probability : null,
                     ...(rank >= 0 ? { rank } : {}),
                     dueAt: getNextMemoryReviewAt(memories[id], effectiveMode),
-                    exposureGapMs: getExposureGap(memories[id], effectiveMode, now) };
+                    exposureGapMs: getExposureGap(
+                        memories[id],
+                        effectiveMode,
+                        now,
+                    ),
+                };
             });
-            observe({ schemaVersion: 1, algorithmVersion: SCHEDULER_VERSION,
-                selectedAt: now, schedulerBefore, candidates, randomDraws,
-                selection: structuredClone(state.current) });
-        } catch { /* Diagnostic failure must never change learning selection. */ }
+            observe({
+                schemaVersion: 1,
+                algorithmVersion: SCHEDULER_VERSION,
+                selectedAt: now,
+                schedulerBefore,
+                candidates,
+                randomDraws,
+                selection: structuredClone(state.current),
+            });
+        } catch {
+            /* Diagnostic failure must never change learning selection. */
+        }
     }
     return state.current;
 };
@@ -615,8 +661,7 @@ export const chooseBotItem = (
         return ties[Math.floor(random() * ties.length)];
     }
 
-    // Before the user has answered anything, keep the old behavior: skip the
-    // BOT turn rather than reveal a learning target at session start.
+    // Skip the BOT turn rather than reveal a learning target at session start.
     const hasUserHistory = Object.values(state.userAnswered).some(
         (count) => count > 0,
     );

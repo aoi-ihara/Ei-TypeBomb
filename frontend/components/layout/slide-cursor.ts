@@ -54,8 +54,11 @@ export function endNativeSlideCursor() {
 }
 
 function cursorElement(hit: Element | null): HTMLElement | null {
-    return hit?.closest<HTMLElement>('[data-cursor="button"]') ??
-        hit?.closest<HTMLElement>('[data-cursor="text"]') ?? null;
+    return (
+        hit?.closest<HTMLElement>('[data-cursor="button"]') ??
+        hit?.closest<HTMLElement>('[data-cursor="text"]') ??
+        null
+    );
 }
 
 /** Native view transitions suppress normal hit testing on captured elements.
@@ -63,30 +66,50 @@ function cursorElement(hit: Element | null): HTMLElement | null {
  * Only do this during a native slide; ordinary hover retains browser hit testing.
  */
 function nativeTarget(x: number, y: number): CursorTarget | null {
-    const elements = document.querySelectorAll<HTMLElement>('[data-cursor="button"], [data-cursor="text"]');
+    const elements = document.querySelectorAll<HTMLElement>(
+        '[data-cursor="button"], [data-cursor="text"]',
+    );
     for (const candidate of Array.from(elements).reverse()) {
         if (candidate.closest('[inert], [aria-hidden="true"]')) continue;
         const style = getComputedStyle(candidate);
-        if (style.visibility !== "visible" || style.pointerEvents === "none" ||
-            !candidate.getClientRects().length) continue;
+        if (
+            style.visibility !== "visible" ||
+            style.pointerEvents === "none" ||
+            !candidate.getClientRects().length
+        )
+            continue;
         const element = cursorElement(candidate);
         if (!element) continue;
         const rect = element.getBoundingClientRect();
-        if (rect.width && rect.height && x >= rect.left && x < rect.right &&
-            y >= rect.top && y < rect.bottom) return { element, rect };
+        if (
+            rect.width &&
+            rect.height &&
+            x >= rect.left &&
+            x < rect.right &&
+            y >= rect.top &&
+            y < rect.bottom
+        )
+            return { element, rect };
     }
     return null;
 }
 
 /** Temporarily remove just the entrance transforms for a synchronous
  * hit test. Restore them before returning, so no rendered frame jumps. */
-export function getSlideCursorTarget(x: number, y: number): CursorTarget | null {
+export function getSlideCursorTarget(
+    x: number,
+    y: number,
+): CursorTarget | null {
     if (!nativeSlide && !entrances.size && !morphElements.size) return null;
     const restore: (() => void)[] = [];
     try {
         const moving = new Set(morphElements);
         for (const [element, animation] of entrances) {
-            if (animation.playState !== "idle" && animation.playState !== "finished") moving.add(element);
+            if (
+                animation.playState !== "idle" &&
+                animation.playState !== "finished"
+            )
+                moving.add(element);
         }
         for (const element of moving) {
             if (!element.isConnected) continue;

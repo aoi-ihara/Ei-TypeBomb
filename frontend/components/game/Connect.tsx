@@ -49,7 +49,7 @@ export default function Connect({
                     className="text-sm text-(--color-foreground) mt-2 font-bold"
                     data-cursor="text"
                 >
-                    ルームは満員です
+                    満員です
                 </p>
             )}
         </div>

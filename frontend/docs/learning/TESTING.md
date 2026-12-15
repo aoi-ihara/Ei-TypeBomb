@@ -2,16 +2,16 @@
 
 Run from the repository root (`npm --prefix frontend run ...`):
 
-| Command | Responsibility |
-| --- | --- |
-| test:learning | mode/memory, adaptive scheduler, diagnostics and reload units |
-| test:simulation | short deterministic scenarios; CI-safe fixed seed |
-| test:simulation:long | explicit 20-seed × 7-size × 3-pattern × 500-turn experiment |
-| test:game | retained legacy online/offline integration and callback suites |
-| test:fsrs | isolated experimental FSRS-7 engine |
-| test:playground | compatibility entry point running all four groups |
-| test:selection-browser | real Client and controls in Chromium and WebKit |
-| simulate:learning -- test/fixtures/learning/mixed.json --json | detailed replay timeline |
+| Command                                                       | Responsibility                                                 |
+| ------------------------------------------------------------- | -------------------------------------------------------------- |
+| test:learning                                                 | mode/memory, adaptive scheduler, diagnostics and reload units  |
+| test:simulation                                               | short deterministic scenarios; CI-safe fixed seed              |
+| test:simulation:long                                          | explicit 20-seed × 7-size × 3-pattern × 500-turn experiment    |
+| test:game                                                     | retained legacy online/offline integration and callback suites |
+| test:fsrs                                                     | isolated experimental FSRS-7 engine                            |
+| test:playground                                               | compatibility entry point running all four groups              |
+| test:selection-browser                                        | real Client and controls in Chromium and WebKit                |
+| simulate:learning -- test/fixtures/learning/mixed.json --json | detailed replay timeline                                       |
 
 The existing online-memory workflow keeps `test:playground` and therefore also
 runs the new focused tests. Frontend-input CI runs the browser tests including
@@ -86,48 +86,48 @@ Move/split one responsibility at a time once an equivalent guarantee is tested;
 new work uses `test/learning` and `test/browser`. Deprecate a test only when the
 spec explicitly removes its guarantee or another test proves the same behavior.
 
-| Existing suite | Class / responsibility | Decision |
-| --- | --- | --- |
-| playground.test.cjs | Unit + scenario + extracted Client/Input callbacks; legacy selection, memory, holds, storage, save failure | Maintain; mixed historical suite explicitly in game group; inject disabled diagnostic flag into its VM |
-| scheduler-policy.test.mts / practice-policy.test.mts | Unit / current offline priorities and early-practice credit | Maintain in learning |
-| answer-mode.test.mts | Unit / mode resolution, recognition, mixed mastery | Maintain in learning |
-| online-memory.test.cjs | Integration / online timing, sync, history | Maintain in game |
-| retry-gap.test.cjs | Unit / shared retry spacing | Maintain in game; guards online compatibility |
-| automatic-hint-evidence.test.cjs | Unit / hint evidence and retry | Maintain in game |
-| fsrs7-engine.test.mts | Unit / experimental independent engine | Maintain separately |
-| browser/selection.spec.ts | Browser integration / choice keyboard, Client, pause, guest reload | Maintain unchanged |
-| learning/*.test.mts | Unit/scenario / new replay, graph, privacy, reload | Added |
-| browser/learning-diagnostics.spec.ts | Browser integration / graph-copy consistency and gating | Added |
+| Existing suite                                       | Class / responsibility                                                                                     | Decision                                                                                               |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| playground.test.cjs                                  | Unit + scenario + extracted Client/Input callbacks; legacy selection, memory, holds, storage, save failure | Maintain; mixed historical suite explicitly in game group; inject disabled diagnostic flag into its VM |
+| scheduler-policy.test.mts / practice-policy.test.mts | Unit / current offline priorities and early-practice credit                                                | Maintain in learning                                                                                   |
+| answer-mode.test.mts                                 | Unit / mode resolution, recognition, mixed mastery                                                         | Maintain in learning                                                                                   |
+| online-memory.test.cjs                               | Integration / online timing, sync, history                                                                 | Maintain in game                                                                                       |
+| retry-gap.test.cjs                                   | Unit / shared retry spacing                                                                                | Maintain in game; guards online compatibility                                                          |
+| automatic-hint-evidence.test.cjs                     | Unit / hint evidence and retry                                                                             | Maintain in game                                                                                       |
+| fsrs7-engine.test.mts                                | Unit / experimental independent engine                                                                     | Maintain separately                                                                                    |
+| browser/selection.spec.ts                            | Browser integration / choice keyboard, Client, pause, guest reload                                         | Maintain unchanged                                                                                     |
+| learning/*.test.mts                                  | Unit/scenario / new replay, graph, privacy, reload                                                         | Added                                                                                                  |
+| browser/learning-diagnostics.spec.ts                 | Browser integration / graph-copy consistency and gating                                                    | Added                                                                                                  |
 
 Other test domains are not silently folded into learning. The inventory below
 records every existing non-learning suite's ownership and preservation decision.
 
-| Other suite | Domain / class | Decision |
-| --- | --- | --- |
-| account-auth.test.cjs | auth/MCP; unit/integration | Maintain existing command and assertions |
-| backfill-readings.sh | room/editor; unit/integration | Maintain existing command and assertions |
-| beta-access.test.cjs | room/editor; unit/integration | Maintain existing command and assertions |
-| bot-typing.test.mjs | input/content; unit/integration | Maintain existing command and assertions |
-| editor-rebase.test.mts | room/editor; unit/integration | Maintain existing command and assertions |
-| generate-words.test.mjs | input/content; unit/integration | Maintain existing command and assertions |
-| import-words.test.mjs | input/content; unit/integration | Maintain existing command and assertions |
-| json-export-duplicates.test.mjs | input/content; unit/integration | Maintain existing command and assertions |
-| mcp-authorization-server.test.mts | auth/MCP; unit/integration | Maintain existing command and assertions |
-| mcp-database-tls.test.mts | auth/MCP; unit/integration | Maintain existing command and assertions |
-| mcp-etb-auth.test.cjs | auth/MCP; unit/integration | Maintain existing command and assertions |
-| mcp-oauth-diagnostics.test.mts | auth/MCP; unit/integration | Maintain existing command and assertions |
-| mcp-oauth-discovery.test.mjs | auth/MCP; unit/integration | Maintain existing command and assertions |
-| partial-update.test.mts | room/editor; unit/integration | Maintain existing command and assertions |
-| posthog-identity.test.cjs | auth/MCP; unit/integration | Maintain existing command and assertions |
-| public-feed-isr.test.cjs | room/editor; unit/integration | Maintain existing command and assertions |
-| public-room-cache.test.cjs | room/editor; unit/integration | Maintain existing command and assertions |
-| romaji-input.test.mjs | input/content; unit/integration | Maintain existing command and assertions |
-| room-data-cache.test.cjs | room/editor; unit/integration | Maintain existing command and assertions |
-| room-delete-security.test.cjs | room/editor; unit/integration | Maintain existing command and assertions |
-| room-edit-version.sh | room/editor; unit/integration | Maintain existing command and assertions |
-| room-list.test.mts | room/editor; unit/integration | Maintain existing command and assertions |
-| room-readings.test.mts | room/editor; unit/integration | Maintain existing command and assertions |
-| room-update-security.test.cjs | room/editor; unit/integration | Maintain existing command and assertions |
+| Other suite                       | Domain / class                   | Decision                                      |
+| --------------------------------- | -------------------------------- | --------------------------------------------- |
+| account-auth.test.cjs             | auth/MCP; unit/integration       | Maintain existing command and assertions      |
+| backfill-readings.sh              | room/editor; unit/integration    | Maintain existing command and assertions      |
+| bot-typing.test.mjs               | input/content; unit/integration  | Maintain existing command and assertions      |
+| editor-rebase.test.mts            | room/editor; unit/integration    | Maintain existing command and assertions      |
+| generate-words.test.mjs           | input/content; unit/integration  | Maintain existing command and assertions      |
+| import-words.test.mjs             | input/content; unit/integration  | Maintain existing command and assertions      |
+| json-export-duplicates.test.mjs   | input/content; unit/integration  | Maintain existing command and assertions      |
+| mcp-authorization-server.test.mts | auth/MCP; unit/integration       | Maintain existing command and assertions      |
+| mcp-database-tls.test.mts         | auth/MCP; unit/integration       | Maintain existing command and assertions      |
+| mcp-etb-auth.test.cjs             | auth/MCP; unit/integration       | Maintain existing command and assertions      |
+| mcp-oauth-diagnostics.test.mts    | auth/MCP; unit/integration       | Maintain existing command and assertions      |
+| mcp-oauth-discovery.test.mjs      | auth/MCP; unit/integration       | Maintain existing command and assertions      |
+| partial-update.test.mts           | room/editor; unit/integration    | Maintain existing command and assertions      |
+| posthog-identity.test.cjs         | auth/MCP; unit/integration       | Maintain existing command and assertions      |
+| proxy.test.cjs                    | auth/room feed; unit/integration | Session refresh, routing and matcher coverage |
+| public-feed-isr.test.cjs          | room/editor; unit/integration    | Maintain existing command and assertions      |
+| public-room-cache.test.cjs        | room/editor; unit/integration    | Maintain existing command and assertions      |
+| romaji-input.test.mjs             | input/content; unit/integration  | Maintain existing command and assertions      |
+| room-data-cache.test.cjs          | room/editor; unit/integration    | Maintain existing command and assertions      |
+| room-delete-security.test.cjs     | room/editor; unit/integration    | Maintain existing command and assertions      |
+| room-edit-version.sh              | room/editor; unit/integration    | Maintain existing command and assertions      |
+| room-list.test.mts                | room/editor; unit/integration    | Maintain existing command and assertions      |
+| room-readings.test.mts            | room/editor; unit/integration    | Maintain existing command and assertions      |
+| room-update-security.test.cjs     | room/editor; unit/integration    | Maintain existing command and assertions      |
 
 Case-level names and parameterized size/seed labels are emitted by Node test.
 Use `node --import tsx --test --test-reporter=spec <file>` from frontend to inspect
@@ -157,7 +157,6 @@ update function separately. The mixed six-step fixture initially showed zero
 selection, input-update and graph differences from the starting HEAD.
 
 Final executed results and remaining evidence gates: [validation record](VALIDATION.md).
-
 
 ## Merge note (#648 → #650)
 

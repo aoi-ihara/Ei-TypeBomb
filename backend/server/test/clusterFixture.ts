@@ -3,9 +3,15 @@ import { PeerControl } from "../../shared/distributed/peers";
 import type { Room } from "../../shared/types";
 import { randomUUID } from "node:crypto";
 export async function credentials(ids: string[]) {
-    const servers = ids.map((origin, depth) => ({ origin, endpoint: origin,
-        transport: depth === 1 ? "websocket" as const : "socket.io" as const }));
-    return Promise.all(ids.map(async id => JSON.parse(await Identity.generate(servers, id))));
+    const servers = ids.map((origin, depth) => ({
+        origin,
+        endpoint: origin,
+        transport:
+            depth === 1 ? ("websocket" as const) : ("socket.io" as const),
+    }));
+    return Promise.all(
+        ids.map(async (id) => JSON.parse(await Identity.generate(servers, id))),
+    );
 }
 export const freshRoom = (): Room => ({
     id: randomUUID(),

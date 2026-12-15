@@ -13,23 +13,23 @@ The audit covered both browser and server PostHog runtimes. The SDKs are install
 
 **Problematic items**
 
-| Severity | Area | Check | File | Details |
-|----------|------|-------|------|---------|
-| `error` | Identification | Same distinct_id across client and server | `lib/AI/generateWords.ts:54` | Server-side AI captures do not source the browser client's distinct_id. |
-| `error` | Identification | reset() called on logout / account switch | `components/account/AccountDetails.tsx:50` | Account settings sign-out does not call `posthog.reset()`. |
-| `error` | Event Capture | Event names are static and consistent | `app/(game)/[link]/offline/Client.tsx:920` | A capture event name uses a conditional expression rather than a static string literal. |
-| `error` | Live Data | Web SDK out of date |  | Web SDK 1.438.7 still handled more than 20% of recent events. |
-| `error` | Live Data | Node SDK out of date |  | posthog-node 5.52.1 still handled more than 10% of recent events. |
-| `warning` | Installation | SDK version up to date | `package.json:29` | Several PostHog packages are more than one minor behind. |
-| `warning` | Installation | Initialization is correct | `app/providers.tsx:13` | Browser init is non-canonical, the canonical token variable is unset, and server init can use an empty token. |
-| `warning` | Installation | One initialization per runtime | `instrumentation-client.ts:12; app/providers.tsx:13` | Two browser init sites can execute together if both token variables are configured. |
-| `warning` | Identification | identify() called before captures / flag evals | `app/(game)/RoomList.tsx:161` | Identification happens only when the room list mounts. |
-| `warning` | Event Capture | Captures route through a reverse proxy | `app/providers.tsx:18` | One browser init can fall back to the default PostHog host. |
-| `warning` | Event Capture | Key activation events captured | `lib/auth/account.ts:38` | Signup is not explicitly captured; purchase/subscription events are also absent. |
-| `warning` | Live Data | No pageleave events |  | PostHog received pageviews but no pageleave events in 30 days. |
-| `warning` | Live Data | Warehouse sync failed |  | A Supabase external-data sync is failing. |
-| `warning` | Live Data | No reverse proxy detected |  | Live data indicates direct browser ingestion. |
-| `warning` | Live Data | Second warehouse sync failed |  | A second Supabase external-data sync is failing. |
+| Severity  | Area           | Check                                          | File                                                 | Details                                                                                                       |
+| --------- | -------------- | ---------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `error`   | Identification | Same distinct_id across client and server      | `lib/AI/generateWords.ts:54`                         | Server-side AI captures do not source the browser client's distinct_id.                                       |
+| `error`   | Identification | reset() called on logout / account switch      | `components/account/AccountDetails.tsx:50`           | Account settings sign-out does not call `posthog.reset()`.                                                    |
+| `error`   | Event Capture  | Event names are static and consistent          | `app/(game)/[link]/offline/Client.tsx:920`           | A capture event name uses a conditional expression rather than a static string literal.                       |
+| `error`   | Live Data      | Web SDK out of date                            |                                                      | Web SDK 1.438.7 still handled more than 20% of recent events.                                                 |
+| `error`   | Live Data      | Node SDK out of date                           |                                                      | posthog-node 5.52.1 still handled more than 10% of recent events.                                             |
+| `warning` | Installation   | SDK version up to date                         | `package.json:29`                                    | Several PostHog packages are more than one minor behind.                                                      |
+| `warning` | Installation   | Initialization is correct                      | `app/providers.tsx:13`                               | Browser init is non-canonical, the canonical token variable is unset, and server init can use an empty token. |
+| `warning` | Installation   | One initialization per runtime                 | `instrumentation-client.ts:12; app/providers.tsx:13` | Two browser init sites can execute together if both token variables are configured.                           |
+| `warning` | Identification | identify() called before captures / flag evals | `app/(game)/RoomList.tsx:161`                        | Identification happens only when the room list mounts.                                                        |
+| `warning` | Event Capture  | Captures route through a reverse proxy         | `app/providers.tsx:18`                               | One browser init can fall back to the default PostHog host.                                                   |
+| `warning` | Event Capture  | Key activation events captured                 | `lib/auth/account.ts:38`                             | Signup is not explicitly captured; purchase/subscription events are also absent.                              |
+| `warning` | Live Data      | No pageleave events                            |                                                      | PostHog received pageviews but no pageleave events in 30 days.                                                |
+| `warning` | Live Data      | Warehouse sync failed                          |                                                      | A Supabase external-data sync is failing.                                                                     |
+| `warning` | Live Data      | No reverse proxy detected                      |                                                      | Live data indicates direct browser ingestion.                                                                 |
+| `warning` | Live Data      | Second warehouse sync failed                   |                                                      | A second Supabase external-data sync is failing.                                                              |
 
 ## Recommended actions
 
@@ -55,12 +55,12 @@ The audit covered both browser and server PostHog runtimes. The SDKs are install
 
 Whether the PostHog SDK is present, current, and initialized the way the framework expects. Everything downstream depends on this: a missing or stale SDK silently changes which events exist and which config options are honoured.
 
-| Check | Status | File | Details |
-|-------|--------|------|---------|
-| PostHog SDK installed | `pass` | `package.json:29` | posthog-js@^1.438.7, posthog-node@^5.52.1, @posthog/react@^1.11.3, @posthog/ai@^8.13.4 |
-| SDK version up to date | `warning` | `package.json:29` | posthog-js installed 1.438.7 latest 1.449.2; posthog-node installed 5.52.1 latest 5.73.1; @posthog/react installed/latest 1.11.3; @posthog/ai installed 8.13.4 latest 8.20.0 |
-| Initialization is correct | `warning` | `app/providers.tsx:13` | Browser init uses a configured env token but is in a non-canonical provider; canonical instrumentation-client.ts uses unset NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN, and server init constructs a client with an empty token when missing. |
-| One initialization per runtime | `warning` | `instrumentation-client.ts:12; app/providers.tsx:13` | Two browser-runtime init sites exist. Only the provider currently initializes because its env key is configured, but both can run on the same page if NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is later set. |
+| Check                          | Status    | File                                                 | Details                                                                                                                                                                                                                              |
+| ------------------------------ | --------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PostHog SDK installed          | `pass`    | `package.json:29`                                    | posthog-js@^1.438.7, posthog-node@^5.52.1, @posthog/react@^1.11.3, @posthog/ai@^8.13.4                                                                                                                                               |
+| SDK version up to date         | `warning` | `package.json:29`                                    | posthog-js installed 1.438.7 latest 1.449.2; posthog-node installed 5.52.1 latest 5.73.1; @posthog/react installed/latest 1.11.3; @posthog/ai installed 8.13.4 latest 8.20.0                                                         |
+| Initialization is correct      | `warning` | `app/providers.tsx:13`                               | Browser init uses a configured env token but is in a non-canonical provider; canonical instrumentation-client.ts uses unset NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN, and server init constructs a client with an empty token when missing. |
+| One initialization per runtime | `warning` | `instrumentation-client.ts:12; app/providers.tsx:13` | Two browser-runtime init sites exist. Only the provider currently initializes because its env key is configured, but both can run on the same page if NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is later set.                                |
 
 #### Assumptions and blind spots
 
@@ -70,12 +70,12 @@ The audit checked manifest declarations and discovered init sites but did not ex
 
 Whether the same human maps to one stable `distinct_id` across sessions, runtimes, and logins. Identity defects are the most expensive kind to fix after the fact, because they corrupt person counts, funnels, and retention retroactively rather than going forward.
 
-| Check | Status | File | Details |
-|-------|--------|------|---------|
-| Stable distinct_id (not session UUID) | `pass` | `app/(game)/RoomList.tsx:161` | identify() uses currentUser.id from the authenticated user object, providing a stable user identifier. |
-| identify() called before captures / flag evals | `warning` | `app/(game)/RoomList.tsx:161` | identify() runs only when the room-list component mounts, so authenticated users entering editor or game routes directly can emit events anonymously. |
-| Same distinct_id across client and server | `error` | `lib/AI/generateWords.ts:54` | Both client and server initialize PostHog, but server-side AI captures do not receive or source the browser client's distinct_id. |
-| reset() called on logout / account switch | `error` | `components/account/AccountDetails.tsx:50` | Account settings sign-out calls signOut() without posthog.reset(); the RoomList sign-out flow resets correctly. |
+| Check                                          | Status    | File                                       | Details                                                                                                                                               |
+| ---------------------------------------------- | --------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stable distinct_id (not session UUID)          | `pass`    | `app/(game)/RoomList.tsx:161`              | identify() uses currentUser.id from the authenticated user object, providing a stable user identifier.                                                |
+| identify() called before captures / flag evals | `warning` | `app/(game)/RoomList.tsx:161`              | identify() runs only when the room-list component mounts, so authenticated users entering editor or game routes directly can emit events anonymously. |
+| Same distinct_id across client and server      | `error`   | `lib/AI/generateWords.ts:54`               | Both client and server initialize PostHog, but server-side AI captures do not receive or source the browser client's distinct_id.                     |
+| reset() called on logout / account switch      | `error`   | `components/account/AccountDetails.tsx:50` | Account settings sign-out calls signOut() without posthog.reset(); the RoomList sign-out flow resets correctly.                                       |
 
 #### Assumptions and blind spots
 
@@ -85,11 +85,11 @@ The scan covered explicit identify, capture, logout, and initialization call sit
 
 Whether events are named consistently, reach PostHog reliably, and cover the moments the business actually reasons about. Gaps here don't break anything visibly; they just leave the questions you want to ask unanswerable.
 
-| Check | Status | File | Details |
-|-------|--------|------|---------|
-| Event names are static and consistent | `error` | `app/(game)/[link]/offline/Client.tsx:920` | A capture event name uses a conditional expression instead of a static string literal. |
-| Captures route through a reverse proxy | `warning` | `app/providers.tsx:18` | Browser PostHog can initialize with the default PostHog host fallback, although instrumentation-client.ts:13 uses the same-origin /ingest proxy. |
-| Key activation events captured | `warning` | `lib/auth/account.ts:38` | Signup exists without explicit capture; activation is captured as room_created, while signup and purchase/subscription events are missing and no billing paths were detected. |
+| Check                                  | Status    | File                                       | Details                                                                                                                                                                       |
+| -------------------------------------- | --------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Event names are static and consistent  | `error`   | `app/(game)/[link]/offline/Client.tsx:920` | A capture event name uses a conditional expression instead of a static string literal.                                                                                        |
+| Captures route through a reverse proxy | `warning` | `app/providers.tsx:18`                     | Browser PostHog can initialize with the default PostHog host fallback, although instrumentation-client.ts:13 uses the same-origin /ingest proxy.                              |
+| Key activation events captured         | `warning` | `lib/auth/account.ts:38`                   | Signup exists without explicit capture; activation is captured as room_created, while signup and purchase/subscription events are missing and no billing paths were detected. |
 
 #### Assumptions and blind spots
 
@@ -99,15 +99,15 @@ The event scan checked explicit `posthog.capture()` calls and likely growth surf
 
 What PostHog itself has already flagged for this project, read from its recommendations and health checks. These come from ingested data rather than source code, so they catch problems no static scan can see — stack frames that never resolve, syncs that keep failing, alerts nobody wired up.
 
-| Check | Status | File | Details |
-|-------|--------|------|---------|
-| Open findings in PostHog | `pass` |  | 6 open findings from PostHog |
-| Web SDK out of date | `error` |  | Web SDK 1.438.7 handled more than 20% of events in the last 7 days while 1.449.1 was latest. Update the web SDK dependency and redeploy. |
-| Node SDK out of date | `error` |  | posthog-node 5.52.1 handled more than 10% of events in the last 7 days while 5.73.0 was latest. Update posthog-node and redeploy. |
-| No pageleave events | `warning` |  | PostHog received $pageview but no $pageleave events in 30 days. Enable pageview autocapture or emit matching $pageleave events for manual routing. |
-| Warehouse sync failed | `warning` |  | A Supabase external-data sync is failing. Inspect its source job and logs, fix the configuration or reconnect credentials, then rerun the sync. |
-| No reverse proxy detected | `warning` |  | No reverse proxy was detected. Configure a first-party proxy, set api_host and ui_host to it, and redeploy. |
-| Second warehouse sync failed | `warning` |  | A second Supabase external-data sync is failing. Inspect its source job and logs, fix the configuration or reconnect credentials, then rerun the sync. |
+| Check                        | Status    | File | Details                                                                                                                                                |
+| ---------------------------- | --------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Open findings in PostHog     | `pass`    |      | 6 open findings from PostHog                                                                                                                           |
+| Web SDK out of date          | `error`   |      | Web SDK 1.438.7 handled more than 20% of events in the last 7 days while 1.449.1 was latest. Update the web SDK dependency and redeploy.               |
+| Node SDK out of date         | `error`   |      | posthog-node 5.52.1 handled more than 10% of events in the last 7 days while 5.73.0 was latest. Update posthog-node and redeploy.                      |
+| No pageleave events          | `warning` |      | PostHog received $pageview but no $pageleave events in 30 days. Enable pageview autocapture or emit matching $pageleave events for manual routing.     |
+| Warehouse sync failed        | `warning` |      | A Supabase external-data sync is failing. Inspect its source job and logs, fix the configuration or reconnect credentials, then rerun the sync.        |
+| No reverse proxy detected    | `warning` |      | No reverse proxy was detected. Configure a first-party proxy, set api_host and ui_host to it, and redeploy.                                            |
+| Second warehouse sync failed | `warning` |      | A second Supabase external-data sync is failing. Inspect its source job and logs, fix the configuration or reconnect credentials, then rerun the sync. |
 
 #### Assumptions and blind spots
 
@@ -117,9 +117,9 @@ These findings reflect what PostHog observed in the recent lookback window, so a
 
 Whether the local markdown audit artifact was created successfully.
 
-| Check | Status | File | Details |
-|-------|--------|------|---------|
-| Create posthog-audit-report.md | `pending` |  | Report generation was in progress when the ledger snapshot was rendered. |
+| Check                          | Status    | File | Details                                                                  |
+| ------------------------------ | --------- | ---- | ------------------------------------------------------------------------ |
+| Create posthog-audit-report.md | `pending` |      | Report generation was in progress when the ledger snapshot was rendered. |
 
 #### Assumptions and blind spots
 
@@ -129,9 +129,9 @@ This workflow row is resolved after the report exists, so it is necessarily pend
 
 Whether the local report was mirrored into a shareable PostHog notebook.
 
-| Check | Status | File | Details |
-|-------|--------|------|---------|
-| Write the report into a PostHog notebook | `pending` |  | Notebook upload begins after the local report is complete. |
+| Check                                    | Status    | File | Details                                                    |
+| ---------------------------------------- | --------- | ---- | ---------------------------------------------------------- |
+| Write the report into a PostHog notebook | `pending` |      | Notebook upload begins after the local report is complete. |
 
 #### Assumptions and blind spots
 

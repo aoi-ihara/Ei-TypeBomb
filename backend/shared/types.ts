@@ -1,3 +1,5 @@
+import type { DisablableFormat } from "./study-formats";
+
 export type TypedRecallItem = {
     id: string;
     type: "typed_recall";
@@ -25,6 +27,8 @@ export type Room = {
     items: Item[];
     maxPlayers?: number;
     bombCount?: number | null;
+    disabledFormats?: DisablableFormat[];
+    distractorConfig?: import("./distractors").DistractorConfig;
     gameDuration: number;
     password?: string | null;
     createdAt?: string;

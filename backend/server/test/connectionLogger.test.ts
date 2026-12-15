@@ -15,7 +15,9 @@ import {
 test("connection logs keep stable tags and structured public metadata", () => {
     const original = console.log;
     const entries: unknown[][] = [];
-    console.log = (...args: unknown[]) => { entries.push(args); };
+    console.log = (...args: unknown[]) => {
+        entries.push(args);
+    };
     try {
         connectionLog("CONNECTED", "Connected to primary server", {
             server: "https://primary.example",
@@ -42,7 +44,9 @@ test("connection logs keep stable tags and structured public metadata", () => {
 test("connection errors use console.error without forwarding raw error text or credentials", () => {
     const original = console.error;
     const entries: unknown[][] = [];
-    console.error = (...args: unknown[]) => { entries.push(args); };
+    console.error = (...args: unknown[]) => {
+        entries.push(args);
+    };
     try {
         connectionError("FALLBACK", "Ownership verification rejected", {
             server: "https://secondary.example",
@@ -71,10 +75,13 @@ test("connection errors use console.error without forwarding raw error text or c
 });
 
 test("known network failures retain actionable reason but unexpected messages stay private", () => {
-    assert.deepEqual(connectionErrorDetails(new Error("Routing endpoint unavailable")), {
-        errorType: "Error",
-        reason: "Routing endpoint unavailable",
-    });
+    assert.deepEqual(
+        connectionErrorDetails(new Error("Routing endpoint unavailable")),
+        {
+            errorType: "Error",
+            reason: "Routing endpoint unavailable",
+        },
+    );
     const details = connectionErrorDetails({
         code: "VOTER_STATE_LOST",
         retryable: false,
@@ -87,11 +94,17 @@ test("known network failures retain actionable reason but unexpected messages st
 });
 
 test("only known transfer refusals expose a retryable diagnostic code", () => {
-    assert.deepEqual(transientRecoveryFailure(new Error("Owner has not approved transfer")), {
-        code: "OWNER_TRANSFER_NOT_APPROVED",
-        retryable: true,
-    });
-    assert.equal(transientRecoveryFailure(new Error("credential=secret")), undefined);
+    assert.deepEqual(
+        transientRecoveryFailure(new Error("Owner has not approved transfer")),
+        {
+            code: "OWNER_TRANSFER_NOT_APPROVED",
+            retryable: true,
+        },
+    );
+    assert.equal(
+        transientRecoveryFailure(new Error("credential=secret")),
+        undefined,
+    );
 });
 
 test("invalid and expired room JWTs produce an unrecoverable authentication error", () => {
@@ -99,7 +112,10 @@ test("invalid and expired room JWTs produce an unrecoverable authentication erro
         "認証トークンが無効または有効期限切れです。ルームに入り直してください。",
         "認証情報が不正です。ルームに入り直してください。",
     ]) {
-        const packet = { message, ...authenticationFailure(new ClientError(message)) };
+        const packet = {
+            message,
+            ...authenticationFailure(new ClientError(message)),
+        };
         assert.equal(packet.code, "AUTH_FAILED");
         assert.equal(packet.retryable, false);
         assert.equal(isTerminalConnectionError(packet), true);
@@ -116,9 +132,14 @@ test("auth failures are terminal even when the retryable flag is absent", () => 
 });
 
 test("connection errors stay retryable while certified checkpoint loss remains terminal", () => {
-    assert.equal(isTerminalConnectionError({ code: "NETWORK_UNAVAILABLE" }), false);
+    assert.equal(
+        isTerminalConnectionError({ code: "NETWORK_UNAVAILABLE" }),
+        false,
+    );
     assert.equal(isTerminalConnectionError({ retryable: true }), false);
-    const checkpoint = authenticationFailure(new Error("Expected checkpoint is unavailable"));
+    const checkpoint = authenticationFailure(
+        new Error("Expected checkpoint is unavailable"),
+    );
     assert.equal(checkpoint.code, "CHECKPOINT_UNAVAILABLE");
     assert.equal(checkpoint.retryable, false);
     assert.equal(isTerminalConnectionError(checkpoint), true);

@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exportAnswerPairs, parseImportedPairs } from "../lib/room/importWords.mjs";
+import {
+    exportAnswerPairs,
+    parseImportedPairs,
+} from "../lib/room/importWords.mjs";
 
 test("JSON export preserves duplicate prompts instead of throwing", () => {
     const exported = exportAnswerPairs([

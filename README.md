@@ -266,8 +266,11 @@ This makes it possible to trace game and server events when debugging production
 Ei-TypeBomb/
 ├── frontend/
 │   ├── app/
-│   │   ├── (editor)/
-│   │   └── (game)/
+│   │   ├── (room-navigation)/
+│   │   │   ├── (browse)/
+│   │   │   ├── ~profiles/[username]/[link]/  # Room details, play and editing
+│   │   │   └── (legacy-room)/[link]/
+│   │   └── (auth)/
 │   ├── components/
 │   ├── lib/
 │   └── type/

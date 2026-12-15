@@ -20,20 +20,29 @@ export async function grantPasswordRecovery(
     method: "recovery" | "otp",
 ) {
     const { data, error } = await auth.getClaims(accessToken);
-    if (error || !data?.claims.amr?.some((entry) =>
-        (typeof entry === "string" ? entry : entry.method) === method,
-    )) return false;
+    if (
+        error ||
+        !data?.claims.amr?.some(
+            (entry) =>
+                (typeof entry === "string" ? entry : entry.method) === method,
+        )
+    )
+        return false;
     const sessionId = data.claims.session_id;
     if (!sessionId) return false;
 
     const expires = Math.floor(Date.now() / 1000) + RECOVERY_DURATION;
-    (await cookies()).set(RECOVERY_COOKIE, `${expires}.${proof(sessionId, expires)}`, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: RECOVERY_DURATION,
-    });
+    (await cookies()).set(
+        RECOVERY_COOKIE,
+        `${expires}.${proof(sessionId, expires)}`,
+        {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            path: "/",
+            maxAge: RECOVERY_DURATION,
+        },
+    );
     return true;
 }
 
@@ -43,7 +52,8 @@ export async function hasPasswordRecovery(auth: Auth) {
     if (!match) return false;
 
     const expires = Number(match[1]);
-    if (!Number.isSafeInteger(expires) || expires <= Date.now() / 1000) return false;
+    if (!Number.isSafeInteger(expires) || expires <= Date.now() / 1000)
+        return false;
 
     const { data, error } = await auth.getClaims();
     if (error || !data?.claims.session_id) return false;

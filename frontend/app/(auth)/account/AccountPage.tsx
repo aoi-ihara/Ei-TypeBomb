@@ -14,7 +14,7 @@ export default async function AccountPage({
     await requireAccountUser();
 
     return (
-        <Shell title={title} size="medium" showHeader={false} back={backLink}>
+        <Shell title={title} size="medium" back={backLink}>
             {children}
         </Shell>
     );
