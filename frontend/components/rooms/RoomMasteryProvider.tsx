@@ -62,7 +62,7 @@ function createRequests(userId: string | null) {
                                 );
                                 break;
                             }
-                            throw new Error(`HTTP ${res.status}`);
+                            throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
                         }
                         const payload = (await res.json()) as {
                             userId?: string;
@@ -108,7 +108,8 @@ function createRequests(userId: string | null) {
                     } catch (error) {
                         if (signal.aborted) break;
                         if (attempt + 1 === MAX_ATTEMPTS) {
-                            reportClientIncident("room.mastery_request", error, true, { outcome: "failed", retryable: true });
+                            if (!(error && typeof error === "object" && "status" in error && error.status === 429))
+                                reportClientIncident("room.mastery_request", error, true, { outcome: "failed", retryable: true });
                             // Permit a later consumer to request this batch again.
                             for (const id of batch) requested.delete(id);
                             break;

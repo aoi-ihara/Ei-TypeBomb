@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getEtbBaseUrl } from "@/lib/config/base-url";
+import { getEtbMetadataOrigin } from "@/lib/config/base-url";
 import { Suspense } from "react";
 import "./globals.css";
 import Cursor from "@/components/ui/Cursor";
@@ -41,12 +41,13 @@ const notoSerifJp = Noto_Serif_JP({
     display: "swap",
 });
 
-// Preview builds without a canonical origin can still render pages.
+// Unconfigured builds omit canonical URLs rather than guessing a domain.
 // Auth and OAuth continue to require the explicitly configured trusted origin.
-const metadataOrigin = process.env.ETB_BASE_URL ? getEtbBaseUrl() : undefined;
+const metadataOrigin = getEtbMetadataOrigin();
+if (!metadataOrigin) console.warn("ETB_BASE_URL is not configured; canonical metadata is omitted.");
 
 export const metadata: Metadata = {
-    ...(process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true"
+    ...(!metadataOrigin || process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true"
         ? { robots: { index: false, follow: false } }
         : {}),
     ...(metadataOrigin ? { metadataBase: new URL(metadataOrigin) } : {}),
@@ -59,14 +60,9 @@ export const metadata: Metadata = {
             "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。",
         ...(metadataOrigin ? { url: metadataOrigin } : {}),
         siteName: "ETB",
-        images: metadataOrigin ? [
-            {
-                url: "/hero.png",
-                width: 1280,
-                height: 640,
-                alt: "ETB",
-            },
-        ] : [],
+        images: metadataOrigin
+            ? [{ url: "/hero.png", width: 1280, height: 640, alt: "ETB" }]
+            : [],
         type: "website",
     },
     twitter: {

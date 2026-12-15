@@ -32,7 +32,7 @@ const scheduler = evaluate("lib/playground/scheduler.ts", {
     localStorage,
 });
 const online = evaluate("lib/online/memory-session.ts", {
-    require: (id) => (id.includes("scheduler") ? scheduler : memory),
+    require: (id) => id.includes("client-incidents") ? { reportClientIncident() {} } : (id.includes("scheduler") ? scheduler : memory),
 });
 const ids = ["one", "two", "three"];
 const recall = {

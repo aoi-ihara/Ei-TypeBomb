@@ -4,7 +4,7 @@ export function isUnexpectedAuthFailure(error: unknown): boolean {
     if (!error || typeof error !== "object") return true;
     const value = error as { name?: string; code?: string; status?: number };
     if (value.name === "AuthSessionMissingError") return false;
-    if (value.status === 429 || value.code?.startsWith("over_")) return false;
+    if (value.status === 429 || (typeof value.code === "string" && value.code.startsWith("over_"))) return false;
     if (value.status !== undefined && value.status >= 500) return true;
     if (value.status === 0 || value.status === 408) return true;
     return [

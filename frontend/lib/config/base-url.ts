@@ -19,3 +19,8 @@ export function getEtbBaseUrl(): string {
 export function getEtbUrl(path: `/${string}`): string {
     return new URL(path, getEtbBaseUrl()).href;
 }
+
+/** Metadata is optional during unconfigured builds; security callers stay strict. */
+export function getEtbMetadataOrigin(): string | undefined {
+    return process.env.ETB_BASE_URL ? getEtbBaseUrl() : undefined;
+}

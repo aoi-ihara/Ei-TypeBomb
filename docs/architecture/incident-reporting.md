@@ -11,3 +11,11 @@ Validation: npm run test:mcp-oauth --prefix frontend; backend/server and backend
 ## Handled operation failures
 
 A fallback or user-facing failure response is not evidence of operational success. Report unexpected persistence, profile, OAuth management, AI search/generation and learning exit-flush failures at their handling boundary with stable operation labels. Keep expected validation, authorization denials, conflicts, normal cache misses and quota limits out of Error Tracking. Existing cache reporting remains responsible for cache-fence failures. Browser exceptions use a separate personless synthetic event, not SDK exception autocapture: no raw exception message, stack, URL, user ID, input or session properties are sent. Browser delivery is bounded and best-effort; repeated operation/code pairs are throttled per page. Do not report analytics transport failures recursively.
+
+### Impact and classification
+
+- Expected input errors, credential denials, normal session expiry, explicit rate limits, request cancellations and successful failover are not incidents.
+- `outcome`: `degraded`, `failed`, or `fatal` (when explicitly classified). `fallback` is restricted to a fixed allowlist; `retryable` is optional. Never pass raw URLs, user identifiers, database messages or arbitrary input in incident metadata.
+- Record storage fallback and corrupt outbox reads without clearing queued data. Preserve existing memory analytics and retry behavior. Report failures at the server boundary and client transport failures separately.
+- Record unexpected Worker command/event failures and Node/Worker cluster routing failures; normal client rejection and an owner not approving transfer do not constitute incidents.
+- Missing canonical origin is allowed for build-time metadata only: omit origin-dependent tags and prevent indexing. Auth callbacks, OAuth issuers and other security-sensitive consumers still require `ETB_BASE_URL`. Set it in the actual deployment environment; there is no automatic production-domain or request-host fallback.

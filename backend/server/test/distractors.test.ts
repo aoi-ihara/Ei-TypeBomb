@@ -430,3 +430,16 @@ test("too few distinct matches fill only the remaining slots and preserve the on
         );
     }
 });
+
+
+test("distractor lookup reports an unexpected read failure but not missing tags", async () => {
+    const errors: unknown[] = [];
+    const onFailure = (error: unknown) => { errors.push(error); };
+    const items = [{ id: "a", prompt: "A", answer: "a" }, { id: "b", prompt: "B", answer: "b" }] as Parameters<typeof loadRoomDistractorConfig>[1];
+    const env = {};
+    const failure = new Error("database unavailable");
+    assert.equal(await loadRoomDistractorConfig("room", items, async () => { throw failure; }, env, onFailure), undefined);
+    assert.deepEqual(errors, [failure]);
+    assert.equal(await loadRoomDistractorConfig("room", items, async () => [], env, onFailure), undefined);
+    assert.deepEqual(errors, [failure]);
+});

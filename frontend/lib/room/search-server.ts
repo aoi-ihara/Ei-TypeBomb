@@ -113,6 +113,8 @@ export async function searchPublicRooms(
             stage: "search",
             code,
             operation: "room.semantic_search",
+            outcome: "degraded",
+            fallback: "keyword_search",
             status: upstreamStatus ?? status,
         });
         console.warn("[room-search]", {
@@ -209,6 +211,8 @@ export async function searchPublicRooms(
                 stage: "search",
                 code: "USAGE_CHECK_FAILED",
                 operation: "room.semantic_search",
+                outcome: "degraded",
+                fallback: "keyword_search",
             });
             return keywordFallback();
         }
