@@ -18,6 +18,7 @@ function load(path, mocks) {
         console: { error() {} },
         crypto: { randomUUID: () => "test-room-id" },
         require(id) {
+            if (id === "@/lib/server-console") return { serverError() {} };
             if (id in mocks) return mocks[id];
             throw new Error("Unexpected module " + id);
         },

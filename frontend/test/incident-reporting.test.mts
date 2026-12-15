@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createClientIncidentReporter } from "../lib/analytics/client-incidents";
 import {
     buildIncidentEvent,
     incidentCode,
@@ -212,4 +213,44 @@ test("auth and database errors expose only allowlisted codes and bounded status"
     );
     assert.equal(event.properties.http_status, 400);
     assert.ok(!JSON.stringify(event.properties).includes("secret-token"));
+});
+
+
+test("handled browser failures are personless, safe, throttled and best effort", () => {
+    const payloads: string[] = [];
+    let now = 1_000;
+    const transport: typeof fetch = async (url, init) => {
+        assert.equal(url, "/ingest/i/v0/e/");
+        assert.equal(init?.credentials, "omit");
+        assert.equal(init?.referrerPolicy, "no-referrer");
+        payloads.push(String(init?.body));
+        throw Error("telemetry unavailable");
+    };
+    const report = createClientIncidentReporter({
+        token: "test",
+        endpoint: "/ingest/i/v0/e/",
+        environment: "preview",
+        transport,
+        now: () => now,
+    });
+    const error = new TypeError("private-url and user data");
+    report("room.save_request", error);
+    report("room.save_request", error);
+    report("learning.exit_flush", error);
+    assert.equal(payloads.length, 2);
+    const event = JSON.parse(payloads[0]);
+    assert.equal(event.event, "$exception");
+    assert.equal(event.properties.$process_person_profile, false);
+    assert.equal(event.properties.operation, "room.save_request");
+    assert.equal(event.properties.error_code, "TypeError");
+    assert.equal(event.properties.environment, "preview");
+    assert.ok(!payloads[0].includes("private-url"));
+    now += 60_000;
+    report("room.save_request", error);
+    assert.equal(payloads.length, 3);
+    report("browser.uncaught", error, false);
+    assert.equal(
+        JSON.parse(payloads[3]).properties.$exception_list[0].mechanism.handled,
+        false,
+    );
 });

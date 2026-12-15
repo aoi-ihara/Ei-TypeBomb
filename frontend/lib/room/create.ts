@@ -1,5 +1,6 @@
 "use server";
 
+import { serverError } from "@/lib/server-console";
 import { revalidateRoomContent } from "./revalidate";
 import { invalidatePublicRooms } from "./get";
 import { invalidateRoomDataCache } from "./room-data-cache";
@@ -35,12 +36,10 @@ export const createNewRoom = async () => {
         .select("id, link")
         .single();
 
-    if (error) {
-        console.error(error);
+    if (error || !data?.id || !data.link) {
+        serverError("Failed to create room", error, "DB", "room.create");
         return null;
     }
-
-    if (!data.id || !data.link) return null;
 
     await Promise.all([
         invalidatePublicRooms(),

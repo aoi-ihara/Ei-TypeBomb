@@ -1,3 +1,4 @@
+import { reportServerIncident } from "@/lib/server-incidents";
 import { NextResponse } from "next/server";
 import "server-only";
 import { randomUUID } from "node:crypto";
@@ -107,6 +108,13 @@ export async function searchPublicRooms(
         cause?: unknown,
         upstreamStatus?: number,
     ) => {
+        reportServerIncident({
+            service: "web",
+            stage: "search",
+            code,
+            operation: "room.semantic_search",
+            status: upstreamStatus ?? status,
+        });
         console.warn("[room-search]", {
             requestId,
             code,
@@ -196,6 +204,12 @@ export async function searchPublicRooms(
             p_ip_hash: ipHash,
         });
         if (quota.error || !Number.isInteger(quota.data)) {
+            reportServerIncident({
+                service: "web",
+                stage: "search",
+                code: "USAGE_CHECK_FAILED",
+                operation: "room.semantic_search",
+            });
             return keywordFallback();
         }
         if (quota.data > 0) return keywordFallback(quota.data);

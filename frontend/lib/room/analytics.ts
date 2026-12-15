@@ -1,3 +1,4 @@
+import { serverError } from "@/lib/server-console";
 import "server-only";
 
 import { getUser } from "@/lib/auth/session";
@@ -27,7 +28,7 @@ export const recordRoomPlay = async (
         // (or failed identity lookup) must not suppress a guest play.
         const [userId, supabase] = await Promise.all([
             getUser().catch((error: unknown) => {
-                console.error("Failed to resolve play identity:", error);
+                serverError("Failed to resolve play identity", error, "AUTH", "room.play_identity");
                 return null;
             }),
             createAdminClient(),
@@ -40,10 +41,10 @@ export const recordRoomPlay = async (
             p_play_mode: playMode,
         });
         if (error) {
-            console.error("Failed to record room play:", error);
+            serverError("Failed to record room play", error, "DB", "room.record_play");
         }
     } catch (error) {
         // A recording failure must not prevent a player from entering.
-        console.error("Failed to record room play:", error);
+        serverError("Failed to record room play", error, "DB", "room.record_play");
     }
 };

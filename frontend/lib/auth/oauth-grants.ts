@@ -1,5 +1,6 @@
 "use server";
 
+import { serverError } from "@/lib/server-console";
 import { getUser } from "@/lib/auth/session";
 import { getMcpProvider } from "@/lib/mcp/authorization-server/provider";
 import {
@@ -57,7 +58,8 @@ export async function listAuthorizedApps(): Promise<{
             );
             return { apps, error: null };
         });
-    } catch {
+    } catch (error) {
+        serverError("Failed to list authorized apps", error, "AUTH", "oauth.list_apps");
         return { apps: [], error: "連携済みアプリを取得できませんでした。" };
     }
 }
@@ -92,7 +94,8 @@ export async function revokeAuthorizedApp(clientId: string): Promise<{
             }
             return { error: null };
         });
-    } catch {
+    } catch (error) {
+        serverError("Failed to revoke authorized app", error, "AUTH", "oauth.revoke_app");
         return { error: "連携の解除に失敗しました。" };
     }
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { serverError } from "@/lib/server-console";
 import { redirect, RedirectType } from "next/navigation";
 import { getUser } from "@/lib/auth/session";
 import { validateDisplayName, validateUsername } from "@/lib/auth/validator";
@@ -55,7 +56,7 @@ export async function updateProfile(
     if (error?.code === "23505")
         return "このユーザー名はすでに使用されています。";
     if (error) {
-        console.error("Failed to update profile", error.code);
+        serverError("Failed to update profile", error, "DB", "profile.update");
         return "プロフィールを保存できませんでした。もう一度お試しください。";
     }
     if (!data)

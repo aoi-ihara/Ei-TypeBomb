@@ -179,6 +179,7 @@ function editor({
         },
     };
     const prepared = load("lib/room/prepare-update.ts", {
+        "@/lib/server-console": { serverError() {} },
         "../../../backend/shared/room": roomColumns,
         "./readings": { prepareItemReadings: async (items) => items },
     });
@@ -187,6 +188,7 @@ function editor({
         "../auth/validator": validators,
     });
     const action = load("lib/room/update.ts", {
+        "@/lib/server-console": { serverError() {} },
         "../../../backend/shared/study-formats": studyFormats,
         "./prepare-update": prepared,
         "./partial-update": partial,

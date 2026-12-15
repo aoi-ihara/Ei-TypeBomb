@@ -877,6 +877,7 @@ test("save action respects database authorization and permits unsaving a set tha
         const writes = [];
         let refreshes = 0;
         const { toggleSavedRoom } = loadSavedModule("lib/room/save.ts", {
+            "@/lib/server-console": { serverError() {} },
             "./revalidate": {
                 revalidateRoomLists() {
                     refreshes++;

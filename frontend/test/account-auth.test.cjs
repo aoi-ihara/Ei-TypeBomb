@@ -464,6 +464,7 @@ test("apps show an empty state rather than an error when MCP is disabled", async
                         throw Error("unexpected user lookup");
                     },
                 };
+            if (id === "@/lib/server-console") return { serverError() {} };
             if (id.endsWith("/provider"))
                 return {
                     getMcpProvider: () => {
