@@ -27,7 +27,7 @@ export default defineConfig({
             timeout: 120_000,
             env: {
                 NEXT_TELEMETRY_DISABLED: "1",
-                NEXT_PUBLIC_JOIN_LINK: "http://127.0.0.1:3102",
+                ETB_BASE_URL: "https://etb.test",
             },
         },
     ],
