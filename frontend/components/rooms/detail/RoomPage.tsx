@@ -7,6 +7,7 @@ import RoomShareActions from "./RoomShareActions";
 import RoomSaveAction from "./RoomSaveAction";
 import { getAnswerModeOptions } from "@/lib/answer-mode";
 import { getRoomPath, withRoomQuery } from "@/lib/room/urls";
+import { getEtbUrl } from "@/lib/config/base-url";
 import Shell from "@/components/layout/Shell";
 import RoomPasswordGate from "./RoomPasswordGate";
 import RoomExplanation from "./RoomExplanation";
@@ -128,7 +129,7 @@ export default async function RoomPage({ link, username, query }: RoomRequest) {
                                 />
                             )}
                         <RoomShareActions
-                            roomPath={canonicalPath}
+                            roomUrl={getEtbUrl(canonicalPath)}
                             roomId={result.id}
                             visibility={room.visibility ?? "unlisted"}
                         />
