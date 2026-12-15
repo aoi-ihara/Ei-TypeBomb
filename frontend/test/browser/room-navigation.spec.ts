@@ -746,6 +746,7 @@ test("Escape uses the Shell back control and Return dismisses the QR overlay", a
     const qrDialog = page.getByRole("dialog", { name: "セットのQRコード" });
     await openQr();
     await expect(qrDialog).toBeVisible();
+    await expect(qrDialog.getByText(`https://etb.test${roomPath(0)}`, { exact: true })).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(qrDialog).toHaveCount(0);
     await expect(page).toHaveURL(/\/room-0$/);
@@ -853,7 +854,7 @@ test("direct room details show save and share side by side", async ({
     await page.keyboard.press("Enter");
     await expect(page.locator("body")).toHaveAttribute(
         "data-copied-room",
-        /\/room-0$/,
+        `https://etb.test${roomPath(0)}`,
     );
     await expect(page.getByText("リンクをコピーしました")).toHaveCount(1);
     await expect(share).toHaveAttribute("aria-expanded", "false");
