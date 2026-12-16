@@ -6,11 +6,10 @@ type AnalyticsProperties = Record<
 type AnalyticsEvent =
     "player_joined" | "player_left" | "game_cancelled" | "server_error";
 
-const apiKey = process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
-const host = (process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL ?? "https://us.i.posthog.com").replace(
-    /\/$/,
-    "",
-);
+const apiKey = process.env.ETB_API_POSTHOG_PUBLISHABLE;
+const host = (
+    process.env.ETB_API_POSTHOG_URL ?? "https://us.i.posthog.com"
+).replace(/\/$/, "");
 
 let missingKeyWarningShown = false;
 
@@ -23,7 +22,7 @@ export const capturePostHogEvent = (
         if (!missingKeyWarningShown) {
             missingKeyWarningShown = true;
             console.warn(
-                "[POSTHOG] NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE is not configured; analytics events are disabled",
+                "[POSTHOG] ETB_API_POSTHOG_PUBLISHABLE is not configured; analytics events are disabled",
             );
         }
         return;

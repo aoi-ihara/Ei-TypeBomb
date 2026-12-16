@@ -37,8 +37,8 @@ export type DistractorTagRow = {
 };
 
 type FlagEnvironment = {
-    NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE?: string;
-    NEXT_PUBLIC_ETB_API_POSTHOG_URL?: string;
+    ETB_API_POSTHOG_PUBLISHABLE?: string;
+    ETB_API_POSTHOG_URL?: string;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -113,8 +113,7 @@ async function fetchSimilarityStrength(
     env: FlagEnvironment,
     signal: AbortSignal,
 ): Promise<number> {
-    const token =
-        env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
+    const token = env.ETB_API_POSTHOG_PUBLISHABLE;
     if (!token) return DEFAULT_SIMILARITY_STRENGTH;
     try {
         // Assignment is room-scoped, not player-scoped, so all online players
@@ -127,8 +126,7 @@ async function fetchSimilarityStrength(
             n.toString(16).padStart(2, "0"),
         ).join("");
         const host = (
-            env.NEXT_PUBLIC_ETB_API_POSTHOG_URL ||
-            "https://us.i.posthog.com"
+            env.ETB_API_POSTHOG_URL || "https://us.i.posthog.com"
         ).replace(/\/$/, "");
         const response = await fetch(host + "/flags?v=2", {
             method: "POST",
@@ -328,7 +326,11 @@ export async function loadRoomDistractorConfig(
         };
     } catch (error) {
         // Expected untagged rooms return above. Report operational failures only.
-        try { onFailure?.(error); } catch { /* reporting is best effort */ }
+        try {
+            onFailure?.(error);
+        } catch {
+            /* reporting is best effort */
+        }
         // Preserve the original random choice generation.
         return;
     }

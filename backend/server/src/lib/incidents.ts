@@ -13,10 +13,8 @@ export function reportNodeIncident(
 ): Promise<boolean> {
     return sendIncident(
         {
-            token:
-                process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE,
-            host:
-                process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL,
+            token: process.env.ETB_API_POSTHOG_PUBLISHABLE,
+            host: process.env.ETB_API_POSTHOG_URL,
             environment: process.env.NODE_ENV || "production",
             commit:
                 process.env.RENDER_GIT_COMMIT ||

@@ -90,8 +90,8 @@ for (const transport of ["node", "worker", "worker-cluster"])
             const bindings = {
                 JWT_KEY_ID: "session-test",
                 ETB_GAME_JWT_PUBLIC: JSON.stringify(await exportJWK(publicKey)),
-                NEXT_PUBLIC_ETB_API_SUPABASE_URL: `http://127.0.0.1:${broker.address().port}`,
-                NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "fixture-only",
+                ETB_API_SUPABASE_URL: `http://127.0.0.1:${broker.address().port}`,
+                ETB_API_SUPABASE_PUBLISHABLE: "fixture-only",
                 ...(transport === "worker-cluster" && {
                     SERVER_PUBLIC_URL: "https://worker.test",
                     ETB_GAME_CONFIG: JSON.stringify({
@@ -149,7 +149,7 @@ for (const transport of ["node", "worker", "worker-cluster"])
                             PRIMARY_SERVER_URL: undefined,
                             PARENT_SERVER_URL: undefined,
                             SERVER_PUBLIC_URL: undefined,
-                            NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE: "",
+                            ETB_API_POSTHOG_PUBLISHABLE: "",
                             DOTENV_CONFIG_PATH: resolve(temp, "no-env"),
                         },
                     },

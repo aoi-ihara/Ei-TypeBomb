@@ -40,8 +40,8 @@ Set the following as Wrangler secrets:
 
 ```sh
 npx wrangler secret put ETB_GAME_JWT_PUBLIC
-npx wrangler secret put NEXT_PUBLIC_ETB_API_SUPABASE_URL
-npx wrangler secret put NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE
+npx wrangler secret put ETB_API_SUPABASE_URL
+npx wrangler secret put ETB_API_SUPABASE_PUBLISHABLE
 ```
 
 Use the same ES256 verification public JWK (JSON, including kid) as the Node

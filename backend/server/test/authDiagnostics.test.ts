@@ -74,8 +74,8 @@ test("diagnostic ID correlates browser and server without exposing detailed caus
 test("Supabase HTTP rejection and network failure retain distinct safe diagnostics", async () => {
     const original = globalThis.fetch;
     const env = {
-        NEXT_PUBLIC_ETB_API_SUPABASE_URL: "https://example.com",
-        NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "key",
+        ETB_API_SUPABASE_URL: "https://example.com",
+        ETB_API_SUPABASE_PUBLISHABLE: "key",
     };
     try {
         globalThis.fetch = async () =>
@@ -287,10 +287,37 @@ test("configuration failures retain actionable fixed codes and never include cre
     assert.equal(readPublicJwtConfig(raw).kid, "preview-kid");
 });
 
-
 test("only operational auth failures enter error tracking", () => {
-    assert.equal(isOperationalAuthDiagnostic(new AuthDiagnosticError("room_token", "JWT_EXPIRED")), false);
-    assert.equal(isOperationalAuthDiagnostic(new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED")), false);
-    assert.equal(isOperationalAuthDiagnostic(new AuthDiagnosticError("room_token", "JWT_CONFIG_PUBLIC_KEY_MISSING")), true);
-    assert.equal(isOperationalAuthDiagnostic(new AuthDiagnosticError("room_access", "ROOM_ACCESS_HTTP_ERROR", undefined, 503)), true);
+    assert.equal(
+        isOperationalAuthDiagnostic(
+            new AuthDiagnosticError("room_token", "JWT_EXPIRED"),
+        ),
+        false,
+    );
+    assert.equal(
+        isOperationalAuthDiagnostic(
+            new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED"),
+        ),
+        false,
+    );
+    assert.equal(
+        isOperationalAuthDiagnostic(
+            new AuthDiagnosticError(
+                "room_token",
+                "JWT_CONFIG_PUBLIC_KEY_MISSING",
+            ),
+        ),
+        true,
+    );
+    assert.equal(
+        isOperationalAuthDiagnostic(
+            new AuthDiagnosticError(
+                "room_access",
+                "ROOM_ACCESS_HTTP_ERROR",
+                undefined,
+                503,
+            ),
+        ),
+        true,
+    );
 });

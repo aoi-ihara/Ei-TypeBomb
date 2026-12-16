@@ -155,8 +155,8 @@ for (const scenario of [
             const common = {
                 JWT_KEY_ID: kid,
                 ETB_GAME_JWT_PUBLIC: JSON.stringify(await exportJWK(publicKey)),
-                NEXT_PUBLIC_ETB_API_SUPABASE_URL: api,
-                NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "test-only",
+                ETB_API_SUPABASE_URL: api,
+                ETB_API_SUPABASE_PUBLISHABLE: "test-only",
                 ETB_GAME_CONFIG: JSON.stringify({
                     version: 1,
                     servers: urls.map((url, i) =>
@@ -217,7 +217,7 @@ for (const scenario of [
                                 i === fallbackIndex ? urls[i] : undefined,
                             CLUSTER_STATE_DIR: resolve(temp, `node-${i}`),
                             PORT: String(ports[i]),
-                            NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE: "",
+                            ETB_API_POSTHOG_PUBLISHABLE: "",
                             DOTENV_CONFIG_PATH: resolve(temp, "no-env"),
                         },
                         stdio: ["ignore", "pipe", "pipe"],

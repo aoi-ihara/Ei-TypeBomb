@@ -6,8 +6,8 @@ test("room access errors expose only allowlisted codes, never upstream messages"
     const original = globalThis.fetch;
     try {
         const env = {
-            NEXT_PUBLIC_ETB_API_SUPABASE_URL: "https://example.com",
-            NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "test-key",
+            ETB_API_SUPABASE_URL: "https://example.com",
+            ETB_API_SUPABASE_PUBLISHABLE: "test-key",
         };
         for (const [body, expected] of [
             [

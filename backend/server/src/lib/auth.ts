@@ -81,9 +81,8 @@ export const requireVerifiedRoomToken = async (
 ): Promise<string> => {
     const roomId = await requireSignedRoomToken(token);
     const allowed = await canReadPlayableRoom(roomId, token, {
-        NEXT_PUBLIC_ETB_API_SUPABASE_URL: process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL,
-        NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE:
-            process.env.NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE,
+        ETB_API_SUPABASE_URL: process.env.ETB_API_SUPABASE_URL,
+        ETB_API_SUPABASE_PUBLISHABLE: process.env.ETB_API_SUPABASE_PUBLISHABLE,
     });
     if (!allowed)
         throw new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED");

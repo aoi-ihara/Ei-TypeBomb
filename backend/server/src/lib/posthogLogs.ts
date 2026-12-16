@@ -13,11 +13,10 @@ type OtlpAttribute = {
     };
 };
 
-const apiKey = process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
-const host = (process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL ?? "https://us.i.posthog.com").replace(
-    /\/$/,
-    "",
-);
+const apiKey = process.env.ETB_API_POSTHOG_PUBLISHABLE;
+const host = (
+    process.env.ETB_API_POSTHOG_URL ?? "https://us.i.posthog.com"
+).replace(/\/$/, "");
 const serviceName = "ei-typebomb-server";
 
 const severity = {
