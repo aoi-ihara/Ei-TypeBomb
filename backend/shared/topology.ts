@@ -1,6 +1,6 @@
 import { parseETBClusterConfig } from "./clusterConfig";
 export type TopologyEnv = {
-    ETB_CLUSTER_CONFIG?: string;
+    ETB_GAME_CONFIG?: string;
     SERVER_PUBLIC_URL?: string;
     RENDER_EXTERNAL_URL?: string;
 };
@@ -35,8 +35,8 @@ export function parseServerTopology(
     env: TopologyEnv,
     transport?: "socket.io" | "websocket",
 ): ServerTopology {
-    if (env.ETB_CLUSTER_CONFIG !== undefined) {
-        const servers = parseETBClusterConfig(env.ETB_CLUSTER_CONFIG);
+    if (env.ETB_GAME_CONFIG !== undefined) {
+        const servers = parseETBClusterConfig(env.ETB_GAME_CONFIG);
         const primaryUrl = servers[0].origin;
         const candidates = servers.filter(
             (server) => server.transport === transport,
@@ -62,7 +62,7 @@ export function parseServerTopology(
         const index = servers.findIndex((server) => server.origin === own);
         if (index < 0)
             throw new Error(
-                "Server identity is absent from ETB_CLUSTER_CONFIG",
+                "Server identity is absent from ETB_GAME_CONFIG",
             );
         return {
             role: index === 0 ? "primary" : "replica",

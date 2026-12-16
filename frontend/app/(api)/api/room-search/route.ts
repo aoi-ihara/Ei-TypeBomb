@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     if (userId) return searchPublicRooms(input.query, { userId, ipHash: null });
     const canonicalIp =
         isIP(ip) === 6 ? new URL("http://[" + ip + "]").hostname : ip;
-    const ipHash = createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY!)
+    const ipHash = createHmac("sha256", process.env.ETB_API_SUPABASE_SECRET!)
         .update("room-search:" + canonicalIp)
         .digest("hex");
     return searchPublicRooms(input.query, { userId: null, ipHash });
