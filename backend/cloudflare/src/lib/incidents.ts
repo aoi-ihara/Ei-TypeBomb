@@ -10,9 +10,8 @@ export function reportWorkerIncident(
     return sendIncident(
         {
             token:
-                env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN ||
-                env.NEXT_PUBLIC_POSTHOG_KEY,
-            host: env.POSTHOG_HOST || env.NEXT_PUBLIC_POSTHOG_HOST,
+                env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE,
+            host: env.NEXT_PUBLIC_ETB_API_POSTHOG_URL,
             environment: env.ETB_DEPLOYMENT_ENVIRONMENT || "unknown",
         },
         { service: "worker", stage, code: incidentCode(error), source: stage, ...impact },

@@ -95,14 +95,14 @@ export function reportClientIncident(
     if (typeof window === "undefined" || process.env.NODE_ENV !== "production")
         return;
     try {
-        const projectToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
-        const token = projectToken || process.env.NEXT_PUBLIC_POSTHOG_KEY;
+        const projectToken = process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
+        const token = projectToken || process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
         if (!token) return;
         const url = projectToken
             ? null
             : new URL(
                   "/i/v0/e/",
-                  process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
+                  process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL || "https://us.i.posthog.com",
               );
         if (url && (url.protocol !== "https:" || url.username || url.password))
             return;

@@ -9,10 +9,10 @@ export function parseETBClusterConfig(raw: string): ClusterServer[] {
     try {
         input = JSON.parse(raw);
     } catch {
-        throw new Error("ETB_CLUSTER_CONFIG is not valid JSON");
+        throw new Error("ETB_GAME_CONFIG is not valid JSON");
     }
     if (!input || typeof input !== "object" || Array.isArray(input))
-        throw new Error("ETB_CLUSTER_CONFIG must be an object");
+        throw new Error("ETB_GAME_CONFIG must be an object");
     const config = input as Record<string, unknown>;
     if (
         config.version !== 1 ||
@@ -22,7 +22,7 @@ export function parseETBClusterConfig(raw: string): ClusterServer[] {
         Object.keys(config).some((k) => k !== "version" && k !== "servers")
     )
         throw new Error(
-            "Expected ETB_CLUSTER_CONFIG version 1 and 1-1000 servers",
+            "Expected ETB_GAME_CONFIG version 1 and 1-1000 servers",
         );
     const servers: ClusterServer[] = config.servers.map((item, i) => {
         if (
@@ -60,6 +60,6 @@ export function parseETBClusterConfig(raw: string): ClusterServer[] {
         };
     });
     if (new Set(servers.map((s) => s.origin)).size !== servers.length)
-        throw new Error("Duplicate server origins in ETB_CLUSTER_CONFIG");
+        throw new Error("Duplicate server origins in ETB_GAME_CONFIG");
     return servers;
 }

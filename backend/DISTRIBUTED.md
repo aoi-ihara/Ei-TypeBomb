@@ -10,10 +10,10 @@
 
 Nodeはリポジトリ外の `CLUSTER_STATE_DIR` に、現在のクラスタ構成に紐づくSQLiteを作り、boot ID・投票記録・promise・checkpoint・非投票ミラー・tombstone・レジストリを保存します。指定がなければ `~/.local/state/ei-typebomb/cluster`（絶対パスの `XDG_STATE_HOME` 指定時はその配下）です。Mac miniとRenderで同じプログラムを動かします。Node.js 22.13以降が必要です。Workerは `ClusterDO` が接続とトポロジー、ルーム別 `ReplicaDO` が投票状態・checkpoint・tombstoneを保持します。既存 `GameRoom` はゲーム通信/タイマーのアダプターです。ゲームルールは `shared/game.ts`、複製・所有権確認は `shared/distributed/` に共通化しています。
 
-環境変数のトポロジー設定は**全サーバーおよびVercelで同一**の `ETB_CLUSTER_CONFIG` へ統合します。配列の順序が優先順位、`/ws` の付いたURLがCloudflareのNative WebSocketを意味します。`/ws` はこの設定上の識別子であり、サーバー間のWSSは引き続き自動的に `/cluster/ws` を使います。
+環境変数のトポロジー設定は**全サーバーおよびVercelで同一**の `ETB_GAME_CONFIG` へ統合します。配列の順序が優先順位、`/ws` の付いたURLがCloudflareのNative WebSocketを意味します。`/ws` はこの設定上の識別子であり、サーバー間のWSSは引き続き自動的に `/cluster/ws` を使います。
 
 ```dotenv
-ETB_CLUSTER_CONFIG='{"version":1,"servers":["https://primary.example.com","https://worker.example.com/ws","https://render.example.com"]}'
+ETB_GAME_CONFIG='{"version":1,"servers":["https://primary.example.com","https://worker.example.com/ws","https://render.example.com"]}'
 ```
 
 Mac mini・Worker・Render・Vercelにはこの同じ値を設定します。`CLUSTER_SERVER_TOKEN` は読み込まず、サーバー固有の秘密鍵・CA・公開鍵pin・署名認証は使用しません。プレイヤーのroom/session JWT認証とSupabase設定は引き続き必要です。
@@ -33,7 +33,7 @@ Mac mini・Worker・Render・Vercelにはこの同じ値を設定します。`CL
 
 ### クラスタ構成変更・旧データとの分離
 
-すべてのホストで**現在の** `ETB_CLUSTER_CONFIG` を一致させます。旧構成をSQLite/DOから読み込みません。Nodeは現在のdeclarationのSHA-256に基づく `CLUSTER_STATE_DIR/v2-<hash>/cluster.sqlite` を使用し、Workerの `ClusterDO`・`ReplicaDO`・分散 `RoomDO` は現在のendpoint配列から生成した別々のDurable Object IDを使用します。スタンドアロンWorkerのRoomDO IDは従来通りです。
+すべてのホストで**現在の** `ETB_GAME_CONFIG` を一致させます。旧構成をSQLite/DOから読み込みません。Nodeは現在のdeclarationのSHA-256に基づく `CLUSTER_STATE_DIR/v2-<hash>/cluster.sqlite` を使用し、Workerの `ClusterDO`・`ReplicaDO`・分散 `RoomDO` は現在のendpoint配列から生成した別々のDurable Object IDを使用します。スタンドアロンWorkerのRoomDO IDは従来通りです。
 
 - **同じ構成で再起動**：同じ名前空間に保存したboot・投票・checkpoint・tombstoneを再利用します。
 - **構成変更**（URL・順番・transport・サーバー数）：**新しい名前空間に切り替わり、旧構成の保存状態は読みません**。旧状態は消しませんが、新構成のルームへ自動移行もしません。
@@ -94,7 +94,7 @@ NodeはSQLiteのFULL同期で確定前に状態を保存します。同じDBを�
 
 ## デプロイとメンバー追加・削除
 
-1. 既存ルームを終了してから全ホストへ同じ `ETB_CLUSTER_CONFIG` を設定し、必要なホストでは `SERVER_PUBLIC_URL` を指定します。Nodeの外部永続ディスクとWorkerのCLUSTER/REPLICAS/ROOMS DO bindingを保持します。構成変更時は旧保存状態と別の名前空間を使います。
+1. 既存ルームを終了してから全ホストへ同じ `ETB_GAME_CONFIG` を設定し、必要なホストでは `SERVER_PUBLIC_URL` を指定します。Nodeの外部永続ディスクとWorkerのCLUSTER/REPLICAS/ROOMS DO bindingを保持します。構成変更時は旧保存状態と別の名前空間を使います。
 2. `/cluster/identity` のHTTPS GETと `/cluster/ws` のWSSをサーバー間で許可し、設定と整合する登録と初期checkpoint配送を確認してからゲームを開始します。Vercelにも同じJSONを設定します。session JWTは接続先変更で再発行しません。
 3. 追加・削除・順序・transportの変更は、旧構成のルームを終了してから全ホストを同じ構成へ切り替えます。自動で新しい保存領域へ切り替わりますが、旧状態は読み取りません。既存ルームの固定投票者集合を自動変更しません。
 4. `CLUSTER_DRAINING=true` のownerは照会時に譲渡を承認します。通常は正常ownerへの虚偽報告で移行しません。
@@ -197,7 +197,7 @@ RoutedSocketは `beforeunload`／`pagehide` とゲーム画面のunmountで明�
 
 ## サーバー秘密鍵認証の廃止に対する検証
 
-トークンと自己URLの両方を外した旧Nodeの実プロセスが `Set SERVER_PUBLIC_URL to select this server from ETB_CLUSTER_CONFIG` で起動に失敗することを再現しました。実通信テストのPrimaryは両方なしで起動し、Renderは自己URL環境変数なしの再起動も検証します。
+トークンと自己URLの両方を外した旧Nodeの実プロセスが `Set SERVER_PUBLIC_URL to select this server from ETB_GAME_CONFIG` で起動に失敗することを再現しました。実通信テストのPrimaryは両方なしで起動し、Renderは自己URL環境変数なしの再起動も検証します。
 
 全Node・実workerd・Chromiumで移行・再起動・Fallback 5・タブ終了の即時反映・再参加を検証します。投票記録の消失とディスク全体の消失は、どちらもboot・投票資格を失った `VOTER_STATE_LOST` として停止し、無限報告やDBからの対戦再作成をしません。
 

@@ -361,7 +361,7 @@ test("distributed mode requires public topology and refuses plaintext public end
             clusterConfig(
                 {
                     SERVER_PUBLIC_URL: "http://primary.test",
-                    ETB_CLUSTER_CONFIG: JSON.stringify({
+                    ETB_GAME_CONFIG: JSON.stringify({
                         version: 1,
                         servers: ["http://primary.test"],
                     }),

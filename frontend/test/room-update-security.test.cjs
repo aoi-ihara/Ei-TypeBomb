@@ -400,7 +400,7 @@ function editor({
             Buffer,
             performance,
             URL,
-            process: { env: { NEXT_PUBLIC_POSTHOG_KEY: "test" } },
+            process: { env: { NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE: "test" } },
             crypto: require("node:crypto"),
         },
     );
@@ -636,8 +636,8 @@ test("MCP password schema is nullable and stale managed descriptions cannot over
         {
             process: {
                 env: {
-                    NEXT_PUBLIC_POSTHOG_KEY: "test",
-                    POSTHOG_PERSONAL_API_KEY: "test",
+                    NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE: "test",
+                    ETB_API_POSTHOG_SECRET: "test",
                 },
             },
         },

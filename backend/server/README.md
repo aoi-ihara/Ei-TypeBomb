@@ -43,10 +43,10 @@ RTT プローブは ID を検証してからアドレス枠を消費し、不正
 
 ## Distributed topology configuration
 
-Set the **same** `ETB_CLUSTER_CONFIG` on Vercel and every game server:
+Set the **same** `ETB_GAME_CONFIG` on Vercel and every game server:
 
 ```dotenv
-ETB_CLUSTER_CONFIG='{"version":1,"servers":["https://primary.example.com","https://worker.example.com/ws","https://render.example.com"]}'
+ETB_GAME_CONFIG='{"version":1,"servers":["https://primary.example.com","https://worker.example.com/ws","https://render.example.com"]}'
 ```
 
 The array defines priority and `/ws` identifies Workers. Server-specific keys and `CLUSTER_SERVER_TOKEN` authentication have been removed. Node restores its URL from `CLUSTER_STATE_DIR`; a fresh local Node defaults to Primary, Render uses `RENDER_EXTERNAL_URL`, and a sole Worker entry is selected automatically. Set `SERVER_PUBLIC_URL` for other replicas or multiple Workers. Keep voting state on persistent storage. Peer access is trusted: public declarations do not prevent impersonation. Player JWT authentication remains required. See [distributed setup](../DISTRIBUTED.md).
@@ -54,11 +54,11 @@ The array defines priority and `/ws` identifies Workers. Server-specific keys an
 ## Production runtime storage
 
 Node never uses an earlier cluster's saved self URL/topology. It selects its
-identity from the CURRENT `ETB_CLUSTER_CONFIG`, `SERVER_PUBLIC_URL`, and
+identity from the CURRENT `ETB_GAME_CONFIG`, `SERVER_PUBLIC_URL`, and
 `RENDER_EXTERNAL_URL`. Its SQLite recovery state must be outside the repo:
 
 ```dotenv
-ETB_CLUSTER_CONFIG='{"version":1,"servers":["https://primary.example.com","https://worker.example.com/ws","https://render.example.com"]}'
+ETB_GAME_CONFIG='{"version":1,"servers":["https://primary.example.com","https://worker.example.com/ws","https://render.example.com"]}'
 CLUSTER_STATE_DIR=/var/data/ei-typebomb-cluster
 ```
 

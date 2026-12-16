@@ -27,6 +27,7 @@ jobs:
             - uses: actions/setup-node@v4
               with:
                   node-version: "24"
+            - run: node scripts/check-env-names.mjs
             - run: node --test frontend/test/ci-changes.test.mjs
             - id: select
               env:

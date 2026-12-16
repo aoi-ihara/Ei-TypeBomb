@@ -10,8 +10,8 @@ export const createClient = async (
 ) => {
     const cookieStore = await cookies();
     return createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE!,
         {
             cookieOptions,
             cookies: {
@@ -43,8 +43,8 @@ export const createAdminClient = async () => {
         throw new Error("Admin action on client");
 
     return createSupabaseClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+        process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL!,
+        process.env.ETB_API_SUPABASE_SECRET!,
         {
             auth: {
                 autoRefreshToken: false,

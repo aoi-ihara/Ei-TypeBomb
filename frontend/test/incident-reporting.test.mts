@@ -217,7 +217,6 @@ test("auth and database errors expose only allowlisted codes and bounded status"
     assert.ok(!JSON.stringify(event.properties).includes("secret-token"));
 });
 
-
 test("handled browser failures are personless, safe, throttled and best effort", () => {
     const payloads: string[] = [];
     let now = 1_000;
@@ -257,20 +256,21 @@ test("handled browser failures are personless, safe, throttled and best effort",
     );
 });
 
-
 test("operational auth failures are distinguished from ordinary denials and limits", () => {
     for (const error of [
         { code: "invalid_credentials", status: 400 },
         { code: "otp_expired", status: 403 },
         { name: "AuthSessionMissingError" },
         { code: "over_email_send_rate_limit", status: 429 },
-    ]) assert.equal(isUnexpectedAuthFailure(error), false);
+    ])
+        assert.equal(isUnexpectedAuthFailure(error), false);
     for (const error of [
         { status: 503 },
         { status: 0 },
         { name: "AuthRetryableFetchError" },
         { code: "unexpected_failure" },
-    ]) assert.equal(isUnexpectedAuthFailure(error), true);
+    ])
+        assert.equal(isUnexpectedAuthFailure(error), true);
 });
 
 test("operational impact is serialized without accepting arbitrary fallback labels", () => {
@@ -287,25 +287,28 @@ test("operational impact is serialized without accepting arbitrary fallback labe
     assert.equal(props.outcome, "degraded");
     assert.equal(props.fallback, "volatile_memory");
     assert.equal(props.retryable, true);
-    const invalid = buildIncidentEvent({}, {
-        ...incident,
-        fallback: "private-data" as typeof incident.fallback,
-    }).properties;
+    const invalid = buildIncidentEvent(
+        {},
+        {
+            ...incident,
+            fallback: "private-data" as typeof incident.fallback,
+        },
+    ).properties;
     assert.equal(invalid.fallback, undefined);
 });
 
 test("unconfigured metadata can build while authentication still requires a trusted origin", () => {
-    const original = process.env.ETB_BASE_URL;
+    const original = process.env.ETB_PUBLIC_URL;
     try {
-        delete process.env.ETB_BASE_URL;
+        delete process.env.ETB_PUBLIC_URL;
         assert.equal(getEtbMetadataOrigin(), undefined);
-        assert.throws(getEtbBaseUrl, /ETB_BASE_URL is required/);
-        process.env.ETB_BASE_URL = "https://ei-typebomb.com";
+        assert.throws(getEtbBaseUrl, /ETB_PUBLIC_URL is required/);
+        process.env.ETB_PUBLIC_URL = "https://ei-typebomb.com";
         assert.equal(getEtbMetadataOrigin(), "https://ei-typebomb.com");
-        process.env.ETB_BASE_URL = "http://example.com/path";
+        process.env.ETB_PUBLIC_URL = "http://example.com/path";
         assert.throws(getEtbMetadataOrigin, /HTTPS origin/);
     } finally {
-        if (original === undefined) delete process.env.ETB_BASE_URL;
-        else process.env.ETB_BASE_URL = original;
+        if (original === undefined) delete process.env.ETB_PUBLIC_URL;
+        else process.env.ETB_PUBLIC_URL = original;
     }
 });

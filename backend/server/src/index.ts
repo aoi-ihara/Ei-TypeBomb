@@ -79,7 +79,7 @@ const config = clusterConfig(clusterEnv, "socket.io");
 let cluster: PeerControl | null = null;
 const clusterReady = config
     ? Identity.generate(
-          parseETBClusterConfig(clusterEnv.ETB_CLUSTER_CONFIG!),
+          parseETBClusterConfig(clusterEnv.ETB_GAME_CONFIG!),
           config.id,
       )
           .then((declaration) =>
@@ -1171,9 +1171,9 @@ void clusterReady
     .then(() =>
         httpServer.listen(port, () => {
             const configuredServers =
-                clusterEnv.ETB_CLUSTER_CONFIG === undefined
+                clusterEnv.ETB_GAME_CONFIG === undefined
                     ? []
-                    : parseETBClusterConfig(clusterEnv.ETB_CLUSTER_CONFIG);
+                    : parseETBClusterConfig(clusterEnv.ETB_GAME_CONFIG);
             setConsoleSnapshotProvider(() => {
                 const playing = new Set<string>();
                 const waiting = new Set<string>();

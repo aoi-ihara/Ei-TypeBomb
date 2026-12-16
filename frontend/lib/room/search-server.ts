@@ -131,7 +131,7 @@ export async function searchPublicRooms(
         );
     };
 
-    const apiKey = process.env.JEV_API_KEY;
+    const apiKey = process.env.ETB_API_TYPESAFE_SECRET;
     if (!apiKey)
         return diagnosticFail(
             "JEV_NOT_CONFIGURED",

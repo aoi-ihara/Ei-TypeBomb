@@ -329,7 +329,7 @@ test("recovery proof is limited to the verified session and expires", async () =
         Date: { now: () => now },
         process: {
             env: {
-                SUPABASE_SERVICE_ROLE_KEY: "test-only",
+                ETB_API_SUPABASE_SECRET: "test-only",
                 NODE_ENV: "production",
             },
         },

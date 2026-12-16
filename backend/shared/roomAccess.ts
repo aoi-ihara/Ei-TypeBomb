@@ -26,13 +26,13 @@ export async function canReadPlayableRoom(
     roomId: string,
     token: string,
     env: {
-        NEXT_PUBLIC_SUPABASE_URL?: string;
-        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
+        NEXT_PUBLIC_ETB_API_SUPABASE_URL?: string;
+        NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE?: string;
     },
 ): Promise<boolean> {
     const {
-        NEXT_PUBLIC_SUPABASE_URL: origin,
-        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key,
+        NEXT_PUBLIC_ETB_API_SUPABASE_URL: origin,
+        NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: key,
     } = env;
     if (!origin || !key)
         throw new AuthDiagnosticError(

@@ -11,7 +11,7 @@ const current = JSON.stringify({
     servers: [primary, worker, "https://render.example.test"],
 });
 
-test("without ETB_CLUSTER_CONFIG even former topology variables are ignored", () => {
+test("without ETB_GAME_CONFIG even former topology variables are ignored", () => {
     assert.deepEqual(parseServerTopology({}), {
         role: "standalone",
         primaryUrl: null,
@@ -19,7 +19,7 @@ test("without ETB_CLUSTER_CONFIG even former topology variables are ignored", ()
         publicUrl: null,
     });
     const legacy = {
-        ETB_CLUSTER_CONFIG: undefined,
+        ETB_GAME_CONFIG: undefined,
         PRIMARY_SERVER_URL: primary,
         PARENT_SERVER_URL: worker,
     };
@@ -28,7 +28,7 @@ test("without ETB_CLUSTER_CONFIG even former topology variables are ignored", ()
 
 test("current JSON selects primary and replica parent by order", () => {
     assert.deepEqual(
-        parseServerTopology({ ETB_CLUSTER_CONFIG: current }, "socket.io"),
+        parseServerTopology({ ETB_GAME_CONFIG: current }, "socket.io"),
         {
             role: "primary",
             primaryUrl: primary,
@@ -39,7 +39,7 @@ test("current JSON selects primary and replica parent by order", () => {
     assert.deepEqual(
         parseServerTopology(
             {
-                ETB_CLUSTER_CONFIG: current,
+                ETB_GAME_CONFIG: current,
                 SERVER_PUBLIC_URL: "https://render.example.test",
             },
             "socket.io",
@@ -55,7 +55,7 @@ test("current JSON selects primary and replica parent by order", () => {
 
 test("obsolete variables cannot override the current JSON", () => {
     const env = {
-        ETB_CLUSTER_CONFIG: current,
+        ETB_GAME_CONFIG: current,
         SERVER_PUBLIC_URL: primary,
         PRIMARY_SERVER_URL: "https://obsolete.example.test",
         PARENT_SERVER_URL: "https://other.example.test",
@@ -99,21 +99,21 @@ test("invalid shared topology is rejected", () => {
         assert.throws(() => parseETBClusterConfig(config));
 });
 test("keyless topology selects local Primary, Render URL and Worker without a token", () => {
-    const ETB_CLUSTER_CONFIG = JSON.stringify({
+    const ETB_GAME_CONFIG = JSON.stringify({
         version: 1,
         servers: [primary, worker, "https://render.test"],
     });
     assert.equal(
-        parseServerTopology({ ETB_CLUSTER_CONFIG }, "socket.io").publicUrl,
+        parseServerTopology({ ETB_GAME_CONFIG }, "socket.io").publicUrl,
         primary,
     );
     assert.equal(
-        parseServerTopology({ ETB_CLUSTER_CONFIG }, "websocket").publicUrl,
+        parseServerTopology({ ETB_GAME_CONFIG }, "websocket").publicUrl,
         new URL(worker).origin,
     );
     assert.equal(
         parseServerTopology(
-            { ETB_CLUSTER_CONFIG, RENDER_EXTERNAL_URL: "https://render.test" },
+            { ETB_GAME_CONFIG, RENDER_EXTERNAL_URL: "https://render.test" },
             "socket.io",
         ).role,
         "replica",
@@ -127,7 +127,7 @@ test("public server roster cannot silently disagree with public config", async (
     });
     assert.doesNotThrow(() =>
         assertClusterIdentity(
-            { ETB_CLUSTER_CONFIG: raw },
+            { ETB_GAME_CONFIG: raw },
             {
                 member: {
                     id: "https://worker.test",
@@ -142,7 +142,7 @@ test("public server roster cannot silently disagree with public config", async (
     assert.throws(
         () =>
             assertClusterIdentity(
-                { ETB_CLUSTER_CONFIG: raw },
+                { ETB_GAME_CONFIG: raw },
                 {
                     member: {
                         id: "https://worker.test",

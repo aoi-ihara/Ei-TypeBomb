@@ -37,10 +37,8 @@ export type DistractorTagRow = {
 };
 
 type FlagEnvironment = {
-    NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN?: string;
-    NEXT_PUBLIC_POSTHOG_KEY?: string;
-    POSTHOG_HOST?: string;
-    NEXT_PUBLIC_POSTHOG_HOST?: string;
+    NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE?: string;
+    NEXT_PUBLIC_ETB_API_POSTHOG_URL?: string;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -116,7 +114,7 @@ async function fetchSimilarityStrength(
     signal: AbortSignal,
 ): Promise<number> {
     const token =
-        env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || env.NEXT_PUBLIC_POSTHOG_KEY;
+        env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
     if (!token) return DEFAULT_SIMILARITY_STRENGTH;
     try {
         // Assignment is room-scoped, not player-scoped, so all online players
@@ -129,8 +127,7 @@ async function fetchSimilarityStrength(
             n.toString(16).padStart(2, "0"),
         ).join("");
         const host = (
-            env.POSTHOG_HOST ||
-            env.NEXT_PUBLIC_POSTHOG_HOST ||
+            env.NEXT_PUBLIC_ETB_API_POSTHOG_URL ||
             "https://us.i.posthog.com"
         ).replace(/\/$/, "");
         const response = await fetch(host + "/flags?v=2", {

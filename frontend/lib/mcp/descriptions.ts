@@ -35,8 +35,8 @@ let lastIncidentAt: number | undefined;
 
 // Use PostHog's app host for prompt retrieval, not the event ingestion host.
 // A personal API key with llm_prompt:read is required.
-const token = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-const personalApiKey = process.env.POSTHOG_PERSONAL_API_KEY;
+const token = process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
+const personalApiKey = process.env.ETB_API_POSTHOG_SECRET;
 const prompts =
     token && personalApiKey
         ? new Prompts({

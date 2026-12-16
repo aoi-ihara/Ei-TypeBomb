@@ -17,7 +17,7 @@ import {
 function loadPublicConfig() {
     try {
         return readPublicJwtConfig(
-            process.env.JWT_PUBLIC_KEY,
+            process.env.ETB_GAME_JWT_PUBLIC,
             process.env.JWT_KEY_ID,
         );
     } catch (error) {
@@ -81,9 +81,9 @@ export const requireVerifiedRoomToken = async (
 ): Promise<string> => {
     const roomId = await requireSignedRoomToken(token);
     const allowed = await canReadPlayableRoom(roomId, token, {
-        NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
-            process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+        NEXT_PUBLIC_ETB_API_SUPABASE_URL: process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL,
+        NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE:
+            process.env.NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE,
     });
     if (!allowed)
         throw new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED");

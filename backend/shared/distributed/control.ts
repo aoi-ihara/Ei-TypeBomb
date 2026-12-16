@@ -7,22 +7,22 @@ export function clusterConfig(
 ) {
     const topology = parseServerTopology(env, transport);
     if (topology.role === "standalone") {
-        if (env.ETB_CLUSTER_CONFIG !== undefined)
+        if (env.ETB_GAME_CONFIG !== undefined)
             throw new Error(
-                "Set SERVER_PUBLIC_URL to select this server from ETB_CLUSTER_CONFIG (Render uses RENDER_EXTERNAL_URL automatically)",
+                "Set SERVER_PUBLIC_URL to select this server from ETB_GAME_CONFIG (Render uses RENDER_EXTERNAL_URL automatically)",
             );
         return null;
     }
-    if (!topology.publicUrl || !env.ETB_CLUSTER_CONFIG)
+    if (!topology.publicUrl || !env.ETB_GAME_CONFIG)
         throw new Error(
-            "Distributed mode requires ETB_CLUSTER_CONFIG and SERVER_PUBLIC_URL",
+            "Distributed mode requires ETB_GAME_CONFIG and SERVER_PUBLIC_URL",
         );
-    if (env.ETB_CLUSTER_CONFIG !== undefined) {
-        const servers = parseETBClusterConfig(env.ETB_CLUSTER_CONFIG);
+    if (env.ETB_GAME_CONFIG !== undefined) {
+        const servers = parseETBClusterConfig(env.ETB_GAME_CONFIG);
         const me = servers.find((s) => s.origin === topology.publicUrl);
         if (!me || me.transport !== transport)
             throw new Error(
-                "Cluster transport does not match ETB_CLUSTER_CONFIG (/ws marks Workers)",
+                "Cluster transport does not match ETB_GAME_CONFIG (/ws marks Workers)",
             );
     }
     for (const value of [
@@ -60,8 +60,8 @@ export function assertClusterIdentity(
         };
     },
 ): void {
-    if (env.ETB_CLUSTER_CONFIG === undefined) return;
-    const servers = parseETBClusterConfig(env.ETB_CLUSTER_CONFIG);
+    if (env.ETB_GAME_CONFIG === undefined) return;
+    const servers = parseETBClusterConfig(env.ETB_GAME_CONFIG);
     const origins = servers.map((s) => s.origin);
     const depth = origins.indexOf(identity.member.id);
     if (
@@ -72,6 +72,6 @@ export function assertClusterIdentity(
         JSON.stringify(identity.member.roster) !== JSON.stringify(origins)
     )
         throw new Error(
-            "Cluster declaration does not match ETB_CLUSTER_CONFIG",
+            "Cluster declaration does not match ETB_GAME_CONFIG",
         );
 }

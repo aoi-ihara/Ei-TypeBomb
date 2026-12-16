@@ -81,7 +81,7 @@ async function readRoomToken(diagnose = false) {
 async function getRoomVerificationKey() {
     try {
         const { jwk, kid } = readPublicJwtConfig(
-            process.env.JWT_PUBLIC_KEY,
+            process.env.ETB_GAME_JWT_PUBLIC,
             process.env.JWT_KEY_ID,
         );
         return { publicKey: await importJWK(jwk, "ES256"), kid };
@@ -352,10 +352,10 @@ function reportIssueFailure(phase: AuthPhase, code: AuthCode) {
 async function getSigningKey(phase: AuthPhase) {
     try {
         const { jwk: publicJwk, kid } = readPublicJwtConfig(
-            process.env.JWT_PUBLIC_KEY,
+            process.env.ETB_GAME_JWT_PUBLIC,
             process.env.JWT_KEY_ID,
         );
-        const raw = process.env.JWT_PRIVATE_KEY;
+        const raw = process.env.ETB_GAME_JWT_PRIVATE;
         if (!raw?.trim())
             throw new JwtConfigError("JWT_CONFIG_PRIVATE_KEY_MISSING");
 

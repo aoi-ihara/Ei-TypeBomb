@@ -167,7 +167,9 @@ Deno.serve(async (req) => {
     if (req.method !== "POST")
         return json({ error: "METHOD_NOT_ALLOWED" }, 405);
     const base = env("SUPABASE_URL");
+    // Supabase injects this legacy key for existing database dispatches. Do not rename it.
     const legacyKey = env("SUPABASE_SERVICE_ROLE_KEY");
+    const configuredSecret = env("ETB_API_SUPABASE_SECRET");
     let secretKeys: string[] = [];
     let defaultSecret: string | undefined;
     try {
@@ -200,7 +202,7 @@ Deno.serve(async (req) => {
         token && legacyKey && (await sameSecret(token, legacyKey));
     if (!matchedSecret && !matchedLegacy)
         return json({ error: "UNAUTHORIZED" }, 401);
-    const serviceKey = matchedSecret ? apiKey! : defaultSecret || legacyKey;
+    const serviceKey = configuredSecret || (matchedSecret ? apiKey! : defaultSecret || legacyKey);
     if (!base || !serviceKey)
         return json({ error: "SUPABASE_NOT_CONFIGURED" }, 503);
     const dbHeaders: Record<string, string> = serviceKey.startsWith(
@@ -244,7 +246,7 @@ Deno.serve(async (req) => {
     let stopped: string | undefined;
     let promptSource = "posthog";
     try {
-        const jevKey = env("JEV_API_KEY");
+        const jevKey = env("ETB_API_TYPESAFE_SECRET");
         if (!jevKey) return json({ error: "MISSING_JEV_API_KEY" }, 503);
         const config = await rpc("get_item_tag_configuration", {});
         const masterSignature = config?.signature;
@@ -255,11 +257,9 @@ Deno.serve(async (req) => {
             throw new JobError("INVALID_TAG_MASTER");
         const tags = parseMaster(config.master);
         let prompt: string;
-        const personal = env("POSTHOG_PERSONAL_API_KEY");
+        const personal = env("ETB_API_POSTHOG_SECRET");
         let project =
-            env("POSTHOG_PROJECT_TOKEN") ||
-            env("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN") ||
-            env("NEXT_PUBLIC_POSTHOG_KEY");
+            env("NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE");
         if (personal && !project) {
             const value = await rpc("get_room_tag_posthog_project_token", {});
             if (typeof value === "string" && value.trim())
@@ -269,8 +269,7 @@ Deno.serve(async (req) => {
             return json({ error: "MISSING_POSTHOG_CONFIGURATION" }, 503);
         {
             const host =
-                env("POSTHOG_HOST") ||
-                env("NEXT_PUBLIC_POSTHOG_HOST") ||
+                env("NEXT_PUBLIC_ETB_API_POSTHOG_URL") ||
                 "https://us.posthog.com";
             const url = new URL(
                 promptAppHost(host) +
