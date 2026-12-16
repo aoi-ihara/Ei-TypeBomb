@@ -49,7 +49,7 @@ test("MCP authorization server with real PostgreSQL and HTTP", async (t) => {
         use: "sig",
     };
     Object.assign(process.env, {
-        ETB_PUBLIC_ORIGIN: issuer,
+        ETB_PUBLIC_URL: issuer,
         ETB_MCP_OAUTH_ENABLED: "true",
         ETB_MCP_DATABASE_URL: databaseUrl,
         ETB_MCP_JWT_SIGNING_JWKS: JSON.stringify({ keys: [jwk] }),

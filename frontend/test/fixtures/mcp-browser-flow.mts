@@ -30,7 +30,7 @@ const clientOrigin = "https://client.example";
 const userId = "11111111-1111-4111-8111-111111111111";
 const { privateKey } = await generateKeyPair("ES256", { extractable: true });
 Object.assign(process.env, {
-    ETB_PUBLIC_ORIGIN: issuer,
+    ETB_PUBLIC_URL: issuer,
     ETB_MCP_OAUTH_ENABLED: "true",
     ETB_MCP_DATABASE_URL: databaseUrl,
     ETB_MCP_STORAGE_ENCRYPTION_KEY: randomBytes(32).toString("base64url"),

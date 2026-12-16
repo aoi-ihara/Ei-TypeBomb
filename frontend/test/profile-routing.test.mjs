@@ -441,7 +441,7 @@ before(
             cwd: app,
             env: {
                 ...process.env,
-                ETB_PUBLIC_ORIGIN: "https://etb.test",
+                ETB_PUBLIC_URL: "https://etb.test",
                 NEXT_TELEMETRY_DISABLED: "1",
                 NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fontFixture,
                 NEXT_PUBLIC_BETA_ENVIRONMENT: "false",
