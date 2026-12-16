@@ -12,8 +12,8 @@ if [[ "${1:-}" == check ]]; then
     if ! jq -e '
         def covers($target): (.target // []) | index($target) != null;
         .envs as $envs |
-        ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-         "SUPABASE_SERVICE_ROLE_KEY", "ETB_MCP_DATABASE_URL"] |
+        ["NEXT_PUBLIC_ETB_API_SUPABASE_URL", "NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE",
+         "ETB_API_SUPABASE_SECRET", "ETB_MCP_DATABASE_URL"] |
         all(. as $key |
             [$envs[] | select(.key == $key)] as $entries |
             any($entries[]; covers("production")) and

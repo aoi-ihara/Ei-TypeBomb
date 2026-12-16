@@ -10,8 +10,8 @@ import { cookieOptions } from "../../db/cookie-options";
 export async function getMcpAuthenticatedUser(req: NextApiRequest) {
     try {
         const supabase = createServerClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+            process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL!,
+            process.env.NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE!,
             {
                 cookieOptions,
                 cookies: {

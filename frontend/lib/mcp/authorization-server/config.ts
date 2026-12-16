@@ -12,10 +12,10 @@ export function getAuthorizationServerConfig() {
     const issuer = getMcpIssuer();
     const databaseUrl = process.env.ETB_MCP_DATABASE_URL;
     const encryptionKey = Buffer.from(
-        process.env.ETB_MCP_STORAGE_KEY ?? "",
+        process.env.ETB_MCP_STORAGE_ENCRYPTION_KEY ?? "",
         "base64url",
     );
-    const cookieKeys = (process.env.ETB_MCP_COOKIE_KEYS ?? "").split(",");
+    const cookieKeys = (process.env.ETB_MCP_COOKIE_SIGNING_KEYS ?? "").split(",");
     if (
         !databaseUrl ||
         encryptionKey.length !== 32 ||
@@ -23,7 +23,7 @@ export function getAuthorizationServerConfig() {
     ) {
         throw new Error("MCP OAuth storage/cookie configuration is incomplete");
     }
-    const jwks = JSON.parse(process.env.ETB_MCP_SIGNING_JWKS ?? "null");
+    const jwks = JSON.parse(process.env.ETB_MCP_JWT_SIGNING_JWKS ?? "null");
     if (!jwks || !Array.isArray(jwks.keys) || jwks.keys.length === 0) {
         throw new Error("MCP OAuth requires persistent signing keys");
     }

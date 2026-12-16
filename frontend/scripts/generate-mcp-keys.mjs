@@ -17,9 +17,9 @@ const key = {
 writeFileSync(
     destination,
     [
-        `ETB_MCP_STORAGE_KEY=${randomBytes(32).toString("base64url")}`,
-        `ETB_MCP_COOKIE_KEYS=${randomBytes(48).toString("base64url")}`,
-        `ETB_MCP_SIGNING_JWKS='${JSON.stringify({ keys: [key] })}'`,
+        `ETB_MCP_STORAGE_ENCRYPTION_KEY=${randomBytes(32).toString("base64url")}`,
+        `ETB_MCP_COOKIE_SIGNING_KEYS=${randomBytes(48).toString("base64url")}`,
+        `ETB_MCP_JWT_SIGNING_JWKS='${JSON.stringify({ keys: [key] })}'`,
         "",
     ].join("\n"),
     { mode: 0o600, flag: "wx" },

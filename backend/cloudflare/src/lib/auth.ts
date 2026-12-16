@@ -15,7 +15,7 @@ import type { Env } from "../types";
 async function getVerificationKey(env: Env, phase: AuthPhase) {
     try {
         const { jwk, kid } = readPublicJwtConfig(
-            env.JWT_PUBLIC_KEY,
+            env.ETB_GAME_JWT_PUBLIC,
             env.JWT_KEY_ID,
         );
         return { key: await importJWK(jwk, "ES256"), kid };

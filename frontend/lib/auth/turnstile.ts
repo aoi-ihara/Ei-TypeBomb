@@ -7,7 +7,7 @@ export async function verifyTurnstile(token: string) {
                 "Content-Type": "application/json",
             },
             body: JSON.stringify({
-                secret: process.env.TURNSTILE_SECRET_KEY,
+                secret: process.env.ETB_API_TURNSTILE_SECRET,
                 response: token,
             }),
         },

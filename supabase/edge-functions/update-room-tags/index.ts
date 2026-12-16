@@ -107,7 +107,7 @@ Deno.serve(async (request) => {
     if (!token) return json({ error: "UNAUTHORIZED" }, 401);
 
     const supabaseUrl = env("SUPABASE_URL");
-    const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
+    const serviceKey = env("ETB_API_SUPABASE_SECRET");
     if (!supabaseUrl || !serviceKey)
         return json({ error: "SUPABASE_NOT_CONFIGURED" }, 503);
 
@@ -118,7 +118,9 @@ Deno.serve(async (request) => {
             {
                 method: args ? "POST" : "GET",
                 headers: {
-                    Authorization: `Bearer ${serviceKey}`,
+                    ...(serviceKey.startsWith("sb_secret_")
+                        ? {}
+                        : { Authorization: `Bearer ${serviceKey}` }),
                     apikey: serviceKey,
                     "Content-Type": "application/json",
                 },
@@ -156,18 +158,15 @@ Deno.serve(async (request) => {
         });
         if (!roomIds.length) return json(result());
 
-        const jevKey = env("JEV_API_KEY");
-        const personalApiKey = env("POSTHOG_PERSONAL_API_KEY");
+        const jevKey = env("ETB_API_TYPESAFE_SECRET");
+        const personalApiKey = env("ETB_API_POSTHOG_SECRET");
         const projectToken =
-            env("POSTHOG_PROJECT_TOKEN") ||
-            env("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN") ||
-            env("NEXT_PUBLIC_POSTHOG_KEY") ||
+            env("NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE") ||
             (jevKey && personalApiKey
                 ? await rpc("get_room_tag_posthog_project_token", {})
                 : null);
         const host =
-            env("POSTHOG_HOST") ||
-            env("NEXT_PUBLIC_POSTHOG_HOST") ||
+            env("NEXT_PUBLIC_ETB_API_POSTHOG_URL") ||
             "https://us.posthog.com";
         if (
             !jevKey ||

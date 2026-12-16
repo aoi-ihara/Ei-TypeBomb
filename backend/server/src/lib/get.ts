@@ -18,8 +18,8 @@ export const getRoomFromId = async (id: string, jwtToken: string) => {
     logEvent("SERVER", `ルーム取得開始: ${id}`);
 
     try {
-        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-        const apiKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+        const url = process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL;
+        const apiKey = process.env.NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE;
 
         if (!url || !apiKey) {
             throw new Error("Supabase environment variables are missing");

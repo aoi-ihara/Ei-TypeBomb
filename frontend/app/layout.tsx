@@ -44,7 +44,7 @@ const notoSerifJp = Noto_Serif_JP({
 // Unconfigured builds omit canonical URLs rather than guessing a domain.
 // Auth and OAuth continue to require the explicitly configured trusted origin.
 const metadataOrigin = getEtbMetadataOrigin();
-if (!metadataOrigin) console.warn("ETB_BASE_URL is not configured; canonical metadata is omitted.");
+if (!metadataOrigin) console.warn("ETB_PUBLIC_ORIGIN is not configured; canonical metadata is omitted.");
 
 export const metadata: Metadata = {
     ...(!metadataOrigin || process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true"

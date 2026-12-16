@@ -74,8 +74,8 @@ test("diagnostic ID correlates browser and server without exposing detailed caus
 test("Supabase HTTP rejection and network failure retain distinct safe diagnostics", async () => {
     const original = globalThis.fetch;
     const env = {
-        NEXT_PUBLIC_SUPABASE_URL: "https://example.com",
-        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "key",
+        NEXT_PUBLIC_ETB_API_SUPABASE_URL: "https://example.com",
+        NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "key",
     };
     try {
         globalThis.fetch = async () =>

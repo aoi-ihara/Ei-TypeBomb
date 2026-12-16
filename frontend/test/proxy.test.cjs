@@ -27,8 +27,8 @@ function proxyFixture({ beta = "true", refresh = false } = {}) {
         process: {
             env: {
                 NEXT_PUBLIC_BETA_ENVIRONMENT: beta,
-                NEXT_PUBLIC_SUPABASE_URL: "https://supabase.example",
-                NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon",
+                NEXT_PUBLIC_ETB_API_SUPABASE_URL: "https://supabase.example",
+                NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "anon",
             },
         },
         require(name) {

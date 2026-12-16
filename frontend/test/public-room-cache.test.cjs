@@ -78,8 +78,8 @@ function fixture(env = {}) {
     const runtime = {
         process: {
             env: {
-                UPSTASH_REDIS_REST_URL: "https://cache.example",
-                UPSTASH_REDIS_REST_TOKEN: "test-secret",
+                ETB_API_UPSTASH_URL: "https://cache.example",
+                ETB_API_UPSTASH_SECRET: "test-secret",
                 NODE_ENV: "test",
                 ...env,
             },
@@ -185,8 +185,8 @@ test("Redis failure and missing configuration do not break Supabase fallback", a
     assert.ok(f.errors.length > 0);
 
     const disabled = fixture({
-        UPSTASH_REDIS_REST_URL: "",
-        UPSTASH_REDIS_REST_TOKEN: "",
+        ETB_API_UPSTASH_URL: "",
+        ETB_API_UPSTASH_SECRET: "",
     });
     assert.equal(
         (await disabled.cache.readPublicRoomsCache()).status,

@@ -295,17 +295,17 @@ test("operational impact is serialized without accepting arbitrary fallback labe
 });
 
 test("unconfigured metadata can build while authentication still requires a trusted origin", () => {
-    const original = process.env.ETB_BASE_URL;
+    const original = process.env.ETB_PUBLIC_ORIGIN;
     try {
-        delete process.env.ETB_BASE_URL;
+        delete process.env.ETB_PUBLIC_ORIGIN;
         assert.equal(getEtbMetadataOrigin(), undefined);
-        assert.throws(getEtbBaseUrl, /ETB_BASE_URL is required/);
-        process.env.ETB_BASE_URL = "https://ei-typebomb.com";
+        assert.throws(getEtbBaseUrl, /ETB_PUBLIC_ORIGIN is required/);
+        process.env.ETB_PUBLIC_ORIGIN = "https://ei-typebomb.com";
         assert.equal(getEtbMetadataOrigin(), "https://ei-typebomb.com");
-        process.env.ETB_BASE_URL = "http://example.com/path";
+        process.env.ETB_PUBLIC_ORIGIN = "http://example.com/path";
         assert.throws(getEtbMetadataOrigin, /HTTPS origin/);
     } finally {
-        if (original === undefined) delete process.env.ETB_BASE_URL;
-        else process.env.ETB_BASE_URL = original;
+        if (original === undefined) delete process.env.ETB_PUBLIC_ORIGIN;
+        else process.env.ETB_PUBLIC_ORIGIN = original;
     }
 });

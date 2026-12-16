@@ -170,10 +170,10 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     </div>
                 )}
                 {needsCaptcha &&
-                    (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? (
+                    (process.env.NEXT_PUBLIC_ETB_API_TURNSTILE_PUBLISHABLE ? (
                         <Turnstile
                             ref={captcha}
-                            siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+                            siteKey={process.env.NEXT_PUBLIC_ETB_API_TURNSTILE_PUBLISHABLE}
                             options={{ language: "ja" }}
                             onSuccess={setToken}
                             onExpire={() => setToken("")}

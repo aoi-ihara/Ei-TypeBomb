@@ -19,7 +19,7 @@ export const TurnstileChallenge = ({
         <>
             <Turnstile
                 options={{ language: "ja" }}
-                siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
+                siteKey={process.env.NEXT_PUBLIC_ETB_API_TURNSTILE_PUBLISHABLE!}
                 scriptOptions={{ onError: () => onFail(FAILED_MESSAGE) }}
                 onSuccess={onSuccess}
                 onError={(errorCode) => onFail(FAILED_MESSAGE, errorCode)}
