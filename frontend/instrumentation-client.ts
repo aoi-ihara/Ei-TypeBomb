@@ -1,3 +1,4 @@
+import { installClientIncidentHandlers } from "./lib/analytics/client-incidents";
 import posthog from "posthog-js";
 import { sanitizePageview } from "./lib/analytics/pageview";
 
@@ -43,4 +44,5 @@ if (token && process.env.NODE_ENV === "production") {
         ],
     });
     posthog.register({ app: "ei-typebomb" });
+    installClientIncidentHandlers();
 }

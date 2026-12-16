@@ -1,3 +1,4 @@
+import { reportServerIncident } from "@/lib/server-incidents";
 import "server-only";
 import { promptVersionOptions } from "@/lib/posthog-prompt-options";
 import { Prompts } from "@posthog/ai";
@@ -30,6 +31,7 @@ type Descriptions = {
 };
 
 const PROMPT_NAME = "etb-mcp-descriptions";
+let lastIncidentAt: number | undefined;
 
 // Use PostHog's app host for prompt retrieval, not the event ingestion host.
 // A personal API key with llm_prompt:read is required.
@@ -190,8 +192,12 @@ export async function getMcpPresentation<T extends McpTool>(
                 fallback: JSON.stringify({ server: fallbackInstructions }),
             });
             managed = parseDescriptions(result.prompt);
-        } catch (error) {
-            console.warn("Unable to load MCP descriptions from PostHog", error);
+        } catch {
+            if (lastIncidentAt === undefined || Date.now() - lastIncidentAt >= 60_000) {
+                lastIncidentAt = Date.now();
+                reportServerIncident({ service: "web", stage: "mcp", code: "MCP_DESCRIPTIONS_UNAVAILABLE", operation: "mcp.descriptions", outcome: "degraded" });
+            }
+            console.warn("Unable to load MCP descriptions from PostHog");
         }
     }
 

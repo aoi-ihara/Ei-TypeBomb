@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import { useEffect, useState } from "react";
 import posthog from "posthog-js";
 import type { RoomVisibility } from "@/type";
@@ -41,7 +42,7 @@ export default function RoomSaveAction({
                 saved: result.saved,
             });
         } catch (error) {
-            console.error("Failed to update saved room", error);
+            reportClientIncident("room.save_request", error);
             setError("セットの保存状態を更新できませんでした。");
         } finally {
             setPending(false);

@@ -179,6 +179,7 @@ function editor({
         },
     };
     const prepared = load("lib/room/prepare-update.ts", {
+        "@/lib/server-console": { serverError() {} },
         "../../../backend/shared/room": roomColumns,
         "./readings": { prepareItemReadings: async (items) => items },
     });
@@ -187,6 +188,7 @@ function editor({
         "../auth/validator": validators,
     });
     const action = load("lib/room/update.ts", {
+        "@/lib/server-console": { serverError() {} },
         "../../../backend/shared/study-formats": studyFormats,
         "./prepare-update": prepared,
         "./partial-update": partial,
@@ -600,6 +602,7 @@ test("MCP password schema is nullable and stale managed descriptions cannot over
     const { getMcpPresentation } = load(
         "lib/mcp/descriptions.ts",
         {
+            "@/lib/server-incidents": { reportServerIncident() {} },
             "server-only": {},
             "@/lib/posthog-prompt-options": { promptVersionOptions: {} },
             "@posthog/ai": {

@@ -3,6 +3,7 @@ import test from "node:test";
 import {
     AuthDiagnosticError,
     isRetryableAuthFailure,
+    isOperationalAuthDiagnostic,
     jwtDiagnostic,
     jwtConfigDiagnostic,
     reportAuthDiagnostic,
@@ -284,4 +285,12 @@ test("configuration failures retain actionable fixed codes and never include cre
         "JWT_CONFIG_PUBLIC_IMPORT_FAILED",
     );
     assert.equal(readPublicJwtConfig(raw).kid, "preview-kid");
+});
+
+
+test("only operational auth failures enter error tracking", () => {
+    assert.equal(isOperationalAuthDiagnostic(new AuthDiagnosticError("room_token", "JWT_EXPIRED")), false);
+    assert.equal(isOperationalAuthDiagnostic(new AuthDiagnosticError("room_access", "ROOM_ACCESS_DENIED")), false);
+    assert.equal(isOperationalAuthDiagnostic(new AuthDiagnosticError("room_token", "JWT_CONFIG_PUBLIC_KEY_MISSING")), true);
+    assert.equal(isOperationalAuthDiagnostic(new AuthDiagnosticError("room_access", "ROOM_ACCESS_HTTP_ERROR", undefined, 503)), true);
 });

@@ -1,3 +1,4 @@
+import { serverError } from "@/lib/server-console";
 import { NextResponse } from "next/server";
 import { createAdminClient, createClient } from "@/lib/db/server";
 import { getMemoryAuthStatus } from "@/lib/auth/memory-session";
@@ -58,7 +59,10 @@ export async function POST(request: Request) {
                           `room_id.gt.${cursor.room_id},and(room_id.eq.${cursor.room_id},id.gt.${cursor.id})`,
                       )
                     : query);
-                if (error || !data) return response({}, 503);
+                if (error || !data) {
+                    serverError("Public mastery items unavailable", error, "DB", "room.mastery_public_items");
+                    return response({}, 503);
+                }
                 rowCount += data.length;
                 if (rowCount > MAX_ROWS) return response({}, 503);
                 for (const row of data) {
@@ -101,7 +105,7 @@ export async function POST(request: Request) {
                   )
                 : query);
             if (error || !data) {
-                console.warn("room-mastery: memory lookup failed", error?.code);
+                serverError("Mastery memory lookup failed", error, "DB", "room.mastery_memory");
                 return response({}, 503);
             }
             rowCount += data.length;
@@ -150,10 +154,7 @@ export async function POST(request: Request) {
                       )
                     : query);
                 if (error || !data) {
-                    console.warn(
-                        "room-mastery: item ID lookup failed",
-                        error?.code,
-                    );
+                    serverError("Mastery item lookup failed", error, "DB", "room.mastery_items");
                     return response({}, 503);
                 }
                 itemCount += data.length;
@@ -178,7 +179,8 @@ export async function POST(request: Request) {
             }
         }
         return response({ userId, mastery });
-    } catch {
+    } catch (error) {
+        serverError("Mastery request failed", error, "REQ", "room.mastery_request");
         return response({}, 503);
     }
 }

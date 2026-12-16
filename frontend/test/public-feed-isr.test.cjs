@@ -31,6 +31,7 @@ function fixture({
         exports,
         console,
         require(id) {
+            if (id === "@/lib/server-console") return { serverError() {} };
             if (id === "next/server") {
                 return {
                     NextResponse: {
@@ -451,6 +452,7 @@ function viewerProvider({ fetch, toggleSavedRoom } = {}) {
         document,
         queueMicrotask,
         require(id) {
+            if (id === "@/lib/analytics/client-incidents") return { reportClientIncident() {} };
             if (id === "@/lib/room/save") return { toggleSavedRoom };
             if (id === "./RoomMasteryProvider")
                 return { RoomMasteryProvider: Symbol() };
@@ -877,6 +879,7 @@ test("save action respects database authorization and permits unsaving a set tha
         const writes = [];
         let refreshes = 0;
         const { toggleSavedRoom } = loadSavedModule("lib/room/save.ts", {
+            "@/lib/server-console": { serverError() {} },
             "./revalidate": {
                 revalidateRoomLists() {
                     refreshes++;
@@ -1025,6 +1028,7 @@ test("mastery keyset pagination keeps later sets when earlier memory rows are de
     ];
     const calls = [];
     const { POST } = loadSavedModule("app/(api)/api/room-mastery/route.ts", {
+        "@/lib/server-console": { serverError() {} },
         "next/server": {
             NextResponse: { json: (body, options) => ({ body, ...options }) },
         },
@@ -1155,6 +1159,7 @@ test("guest mastery reads only bounded IDs from currently public sets", async ()
     const room = "00000000-0000-4000-8000-000000000002";
     const calls = [];
     const { POST } = loadSavedModule("app/(api)/api/room-mastery/route.ts", {
+        "@/lib/server-console": { serverError() {} },
         "next/server": {
             NextResponse: { json: (body, options) => ({ body, ...options }) },
         },

@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import { useEffect, useState } from "react";
 import posthog from "posthog-js";
 import type { Room } from "@/type";
@@ -33,7 +34,7 @@ export default function RelatedRooms({ rooms }: { rooms: Room[] }) {
                 saved: result.saved,
             });
         } catch (error) {
-            console.error("Failed to update saved room", error);
+            reportClientIncident("room.save_request", error);
             setSaveError("セットの保存状態を更新できませんでした。");
         }
     };

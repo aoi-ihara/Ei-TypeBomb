@@ -1,4 +1,5 @@
 "use server";
+import { serverError } from "@/lib/server-console";
 import { revalidateRoomContent } from "./revalidate";
 import { invalidatePublicRooms } from "./get";
 import {
@@ -26,6 +27,8 @@ export const deleteRoom = async (roomId: string) => {
         .eq("id", roomId)
         .eq("user_id", userId)
         .maybeSingle();
+    if (lookupError)
+        serverError("Failed to load room before deletion", lookupError, "DB", "room.delete_lookup");
     if (lookupError || !existing) {
         return "セットが見つからないか、削除する権限がありません。";
     }
@@ -52,7 +55,7 @@ export const deleteRoom = async (roomId: string) => {
 
     if (error) {
         await releaseRoomDataCache(privacyFence, roomId, existing.link);
-        console.error(error);
+        serverError("Failed to delete room", error, "DB", "room.delete");
         return "セットを削除できませんでした。もう一度お試しください。";
     }
 

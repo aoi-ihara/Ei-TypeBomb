@@ -1,4 +1,5 @@
 import {
+    type IncidentImpact,
     incidentCode,
     incidentSource,
     sendIncident,
@@ -8,6 +9,7 @@ export function reportNodeIncident(
     stage: string,
     error?: unknown,
     handled = true,
+    impact?: IncidentImpact,
 ): Promise<boolean> {
     return sendIncident(
         {
@@ -28,6 +30,7 @@ export function reportNodeIncident(
             code: incidentCode(error),
             source: incidentSource(new Error().stack),
             handled,
+            ...impact,
         },
     );
 }

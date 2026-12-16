@@ -1,3 +1,4 @@
+import { serverError } from "@/lib/server-console";
 import { NextRequest, NextResponse } from "next/server";
 import isUUID from "validator/es/lib/isUUID";
 import { getUser } from "@/lib/auth/session";
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
         );
         return NextResponse.json(result, { headers });
     } catch (cause) {
-        console.error("Failed to update room:", cause);
+        serverError("Failed to update room request", cause, "REQ", "room.update_request");
         return error(
             "セットを保存できませんでした。もう一度お試しください。",
             500,

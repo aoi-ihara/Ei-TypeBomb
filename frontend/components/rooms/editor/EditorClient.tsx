@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import { getRoomPath, getRoomSubroute } from "@/lib/room/urls";
 
 import {
@@ -209,7 +210,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     setIsGeminiLimitReached(usage.remaining <= 0);
                 }
             } catch (error) {
-                console.error("Failed to load Gemini usage:", error);
+                reportClientIncident("ai.usage_request", error);
             } finally {
                 if (!cancelled) setIsGeminiUsageLoading(false);
             }
@@ -227,7 +228,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             const usage = await getGeminiUsageAction();
             setIsGeminiLimitReached(usage.remaining <= 0);
         } catch (error) {
-            console.error("Failed to refresh Gemini usage:", error);
+            reportClientIncident("ai.usage_request", error);
         }
     };
 
@@ -350,7 +351,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             if (refreshSequence !== refreshSequenceRef.current) return false;
             isLoadedRef.current = false;
             setEditorReady(false);
-            console.error("Failed to refresh room editor:", error);
+            reportClientIncident("room.editor_refresh", error);
             setEditorSyncError(
                 "セットの最新情報を取得できませんでした。再読み込みしてください。",
             );
@@ -426,7 +427,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             startNavigationProgress();
             router.push("/mine");
         } catch (error) {
-            console.error("Failed to delete room:", error);
+            reportClientIncident("room.delete_request", error);
             setDeleteError(
                 "セットを削除できませんでした。もう一度お試しください。",
             );
@@ -445,6 +446,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                 setIsExported(false);
             }, 3000);
         } catch (error) {
+            reportClientIncident("room.export", error);
             setExportError(
                 error instanceof Error
                     ? error.message
@@ -609,7 +611,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             setHasPassword(canEditPassword);
             setShowVisibilitySettings(false);
         } catch (error) {
-            console.error("Failed to update room visibility:", error);
+            reportClientIncident("room.visibility_request", error);
             setVisibilityError(
                 "公開設定を保存できませんでした。もう一度お試しください。",
             );
@@ -753,7 +755,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                     setSyncRevision((revision) => revision + 1);
                     return true;
                 } catch (error) {
-                    console.error("Failed to save room:", error);
+                    reportClientIncident("room.update_request", error);
                     if (generation === saveGenerationRef.current) {
                         // A rename can commit even when its response is lost.
                         if (
@@ -1455,10 +1457,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                                         setGeneratedWords(generatedWords.words);
                                     }
                                 } catch (error) {
-                                    console.error(
-                                        "Failed to generate words:",
-                                        error,
-                                    );
+                                    reportClientIncident("ai.generate_request", error);
 
                                     setGeneratedWords([]);
                                     setGenerationError(

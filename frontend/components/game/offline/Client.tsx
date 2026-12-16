@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import { getRoomPath } from "@/lib/room/urls";
 import { createSpeechLanguageResolver } from "@/lib/speech-language";
 import { getMasteryGraph } from "@/lib/playground/mastery-graph";
@@ -313,9 +314,7 @@ export default function Client({
                 loaded = await loadPlaygroundMemory(room.id, itemIds);
             } catch (error) {
                 if (cancelled) return;
-                const message =
-                    error instanceof Error ? error.message : String(error);
-                console.error("Failed to load playground memory", message);
+                reportClientIncident("learning.memory_load_request", error, true, { outcome: "degraded", fallback: "empty_memory" });
                 posthog.capture("memory_load_failed", {
                     room_id: room.id,
                 });
