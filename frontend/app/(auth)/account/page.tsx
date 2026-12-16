@@ -1,9 +1,7 @@
-import AccountSettings from "@/components/account/settings/AccountSettings";
-import { getUserDetails } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
+import requireAccountUser from "./require-account-user";
 
 export default async function Page() {
-    const user = await getUserDetails();
-    if (!user) redirect("/sign-in");
-    return <AccountSettings user={user} />;
+    await requireAccountUser();
+    redirect("/account/settings");
 }

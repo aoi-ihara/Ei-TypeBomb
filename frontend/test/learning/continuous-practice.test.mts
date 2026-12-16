@@ -9,37 +9,66 @@ import {
 const start = Date.parse("2026-11-21T00:00:00.000Z");
 const DAY_MS = 86_400_000;
 
-function recognizedAt(now: number, previous?: ReturnType<typeof createInitialMemory>, gapMs?: number) {
+function recognizedAt(
+    now: number,
+    previous?: ReturnType<typeof createInitialMemory>,
+    gapMs?: number,
+) {
     return recordAnswerModeResult({
         memory: previous,
-        userId: "u", roomId: "r", itemId: "word",
-        mode: "selection", success: true,
-        now: new Date(now), exposureGapMs: gapMs,
+        userId: "u",
+        roomId: "r",
+        itemId: "word",
+        mode: "selection",
+        success: true,
+        now: new Date(now),
+        exposureGapMs: gapMs,
     });
 }
 
-function recalledAt(now: number, previous?: ReturnType<typeof createInitialMemory>, gapMs?: number) {
+function recalledAt(
+    now: number,
+    previous?: ReturnType<typeof createInitialMemory>,
+    gapMs?: number,
+) {
     return applyRecallObservation({
         memory: previous,
-        userId: "u", roomId: "r", itemId: "word",
+        userId: "u",
+        roomId: "r",
+        itemId: "word",
         now: new Date(now),
         observation: {
-            success: true, answerLength: 4, firstAttemptCorrect: true,
-            attemptCount: 1, hintCount: 0, revealedHintChars: 0,
-            maxCorrectPrefixLength: 4, recallLatencyMs: 500,
+            success: true,
+            answerLength: 4,
+            firstAttemptCorrect: true,
+            attemptCount: 1,
+            hintCount: 0,
+            revealedHintChars: 0,
+            maxCorrectPrefixLength: 4,
+            recallLatencyMs: 500,
             elapsedMs: 1000,
-            ...(gapMs === undefined ? {} : { elapsedSincePresentationMs: gapMs }),
+            ...(gapMs === undefined
+                ? {}
+                : { elapsedSincePresentationMs: gapMs }),
         },
     });
 }
 
 for (const [mode, apply, stabilityOf, anchorOf] of [
-    ["recognition", recognizedAt,
-        (m: ReturnType<typeof recognizedAt>) => m.answerModeStats!.recognition.stability!,
-        (m: ReturnType<typeof recognizedAt>) => m.answerModeStats!.recognition.lastReviewedAt],
-    ["recall", recalledAt,
+    [
+        "recognition",
+        recognizedAt,
+        (m: ReturnType<typeof recognizedAt>) =>
+            m.answerModeStats!.recognition.stability!,
+        (m: ReturnType<typeof recognizedAt>) =>
+            m.answerModeStats!.recognition.lastReviewedAt,
+    ],
+    [
+        "recall",
+        recalledAt,
         (m: ReturnType<typeof recalledAt>) => m.stability,
-        (m: ReturnType<typeof recalledAt>) => m.lastReviewedAt],
+        (m: ReturnType<typeof recalledAt>) => m.lastReviewedAt,
+    ],
 ] as const) {
     test(`${mode}: clean sub-due practice receives continuous time-weighted credit`, () => {
         const base = apply(start);

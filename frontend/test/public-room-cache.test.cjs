@@ -57,7 +57,10 @@ function fixture(env = {}) {
             }
             case "SET":
                 assert.equal(flag, "EX");
-                assert.equal(ttl, Number(env.PUBLIC_ROOM_CACHE_TTL_SECONDS ?? 3600));
+                assert.equal(
+                    ttl,
+                    Number(env.PUBLIC_ROOM_CACHE_TTL_SECONDS ?? 3600),
+                );
                 keys.set(key, value);
                 result = "OK";
                 break;
@@ -91,11 +94,13 @@ function fixture(env = {}) {
         require(id) {
             if (id === "server-only") return {};
             if (id === "./upstash-rest") return loadUpstashRest(runtime);
-            if (id === "next/navigation") return {
-                unstable_rethrow(error) {
-                    if (error?.digest === "DYNAMIC_SERVER_USAGE") throw error;
-                },
-            };
+            if (id === "next/navigation")
+                return {
+                    unstable_rethrow(error) {
+                        if (error?.digest === "DYNAMIC_SERVER_USAGE")
+                            throw error;
+                    },
+                };
             if (id === "@/lib/server-console")
                 return { serverError: (message) => errors.push(message) };
             throw new Error("Unexpected dependency: " + id);
@@ -108,8 +113,12 @@ function fixture(env = {}) {
         commands,
         errors,
         source,
-        setUnavailable(value) { unavailable = value; },
-        setDynamicBailout(value) { dynamicBailout = value; },
+        setUnavailable(value) {
+            unavailable = value;
+        },
+        setDynamicBailout(value) {
+            dynamicBailout = value;
+        },
     };
 }
 
@@ -120,7 +129,10 @@ test("cache miss, write and hit return only public summary fields", async () => 
     assert.equal(first.generation, "0");
     assert.equal(f.commands.length, 1, "one Redis HTTP request per read");
 
-    await f.cache.writePublicRoomsCache([{ ...f.source, extraSecret: "excluded" }], first.generation);
+    await f.cache.writePublicRoomsCache(
+        [{ ...f.source, extraSecret: "excluded" }],
+        first.generation,
+    );
     const second = await f.cache.readPublicRoomsCache();
     assert.equal(second.status, "hit");
     assert.equal(second.rooms.length, 1);
@@ -138,19 +150,28 @@ test("invalidations use generations to prevent late writes from reviving stale l
     const next = await f.cache.readPublicRoomsCache();
     assert.equal(next.status, "miss");
     assert.equal(next.generation, "1");
-    await f.cache.writePublicRoomsCache([{ ...f.source, title: "New" }], next.generation);
+    await f.cache.writePublicRoomsCache(
+        [{ ...f.source, title: "New" }],
+        next.generation,
+    );
     assert.equal((await f.cache.readPublicRoomsCache()).rooms[0].title, "New");
 });
 
 test("private or item-bearing data is never served from the shared list cache", async () => {
     const f = fixture();
     const read = await f.cache.readPublicRoomsCache();
-    await f.cache.writePublicRoomsCache([{ ...f.source, visibility: "private" }], read.generation);
+    await f.cache.writePublicRoomsCache(
+        [{ ...f.source, visibility: "private" }],
+        read.generation,
+    );
     assert.equal((await f.cache.readPublicRoomsCache()).status, "miss");
 
     await f.cache.writePublicRoomsCache([f.source], read.generation);
     const key = f.commands.find((args) => args[0] === "SET")[1];
-    f.keys.set(key, JSON.stringify([{ ...f.source, items: [{ answer: "private" }] }]));
+    f.keys.set(
+        key,
+        JSON.stringify([{ ...f.source, items: [{ answer: "private" }] }]),
+    );
     assert.equal((await f.cache.readPublicRoomsCache()).status, "unavailable");
 });
 
@@ -167,9 +188,24 @@ test("Redis failure and missing configuration do not break Supabase fallback", a
         UPSTASH_REDIS_REST_URL: "",
         UPSTASH_REDIS_REST_TOKEN: "",
     });
-    assert.equal((await disabled.cache.readPublicRoomsCache()).status, "disabled");
+    assert.equal(
+        (await disabled.cache.readPublicRoomsCache()).status,
+        "disabled",
+    );
     await disabled.cache.invalidatePublicRoomsCache();
     assert.equal(disabled.commands.length, 0);
+});
+
+test("beta bypasses public room Redis even with credentials configured", async () => {
+    const f = fixture({ NEXT_PUBLIC_BETA_ENVIRONMENT: "true" });
+    const read = await f.cache.readPublicRoomsCache();
+    assert.equal(read.status, "disabled");
+    assert.equal(read.rooms, null);
+    assert.equal(read.generation, null);
+    await f.cache.writePublicRoomsCache([f.source], "0");
+    await f.cache.invalidatePublicRoomsCache();
+    assert.deepEqual(f.commands, []);
+    assert.deepEqual(f.errors, []);
 });
 
 test("cache namespaces separate preview and production deployments", async () => {

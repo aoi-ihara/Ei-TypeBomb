@@ -1,3 +1,5 @@
+import type { DisablableFormat } from "../../backend/shared/study-formats";
+
 export type LegacyWord = {
     jp: string;
     en: string;
@@ -31,14 +33,18 @@ export type RoomVisibility = "public" | "unlisted" | "private";
 export type Room = {
     id: string;
     userId?: string;
+    ownerUsername?: string;
     title?: string;
     explanation?: string;
     items?: Item[];
     itemCount?: number;
     maxPlayers?: number;
     bombCount?: number | null;
+    disabledFormats?: DisablableFormat[];
+    distractorConfig?: import("../../backend/shared/distractors").DistractorConfig;
     gameDuration?: number;
     password?: string | null;
+    hasPassword?: boolean;
     createdAt?: string;
     updatedAt?: string;
     editVersion?: number;

@@ -1,6 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import type {
+    InputChangeHandler,
+    SelectionAnswerHandler,
+} from "@/lib/recall-types";
+
+import {
+    getOnlineStudyFormat,
+    type StudyAnswer,
+} from "../../../backend/shared/study-formats";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import SlideTransition from "@/components/layout/SlideTransition";
+import { getQuestionSlideDistance } from "@/components/game/question-slide-distance";
 import type { ReactNode, Ref } from "react";
 import ItemView from "@/components/recall/ItemView";
 import UsersView from "@/components/game/UsersView";
@@ -12,9 +23,14 @@ import type {
     RecallObservation,
     RecallProgress,
 } from "@/lib/playground/memory";
-import type { AnswerMode } from "@/lib/answer-mode";
+import {
+    answerModeFromFormat,
+    getEffectiveAnswerMode,
+    type OfflineAnswerMode,
+} from "@/lib/answer-mode";
 import { getRoomItems } from "@/lib/item";
 import GameNotice, { type GameNoticeProps } from "@/components/game/GameNotice";
+import { GameInstructions } from "@/components/game/GameInstructions";
 
 type Props = {
     room: Room | null;
@@ -25,6 +41,7 @@ type Props = {
     bombStatus: number;
     currentItem: Item | null;
     itemPresentationKey?: number | string;
+    slideQuestion?: boolean;
     bombs?: GameBomb[];
     loserIds?: string[];
     loserNames?: string[];
@@ -38,20 +55,20 @@ type Props = {
     connection?: "reconnecting" | "failed" | null;
     notice?: GameNoticeProps;
     result: boolean | null;
-    lostDisplayName?: string | null;
     bombRef?: Ref<HTMLDivElement>;
     explosionLayer?: ReactNode;
     resultExtraActions?: ReactNode;
     preGameContent?: ReactNode;
     masteryProgress?: ReactNode;
-    onSuccess: () => void;
-    onChangeInput: (input: string, failed?: boolean) => void;
+    onSuccess: (answer: StudyAnswer) => void;
+    onChangeInput: InputChangeHandler;
     onPlayAgain: () => void;
     onCreateRoom: () => void;
     onJoin?: () => void;
     onWatch?: () => void;
     onStartGame?: () => void;
     onLeave?: () => void;
+    onBack?: () => void;
     enableRemoteTypingSync?: boolean;
     learningMode?: LearningMode;
     initialCueRatio?: number;
@@ -61,14 +78,11 @@ type Props = {
     onRecallComplete?: (observation: RecallObservation) => void;
     stopRecommended?: boolean;
     soloMode?: boolean;
+    reserveTopSpace?: boolean;
     isPaused?: boolean;
-    answerMode: AnswerMode;
-    onSelectionAnswer?: (
-        correct: boolean,
-        hadMistake: boolean,
-        responseMs: number | null,
-        usedHint?: boolean,
-    ) => void;
+    answerMode: OfflineAnswerMode;
+    choiceOptions?: string[];
+    onSelectionAnswer?: SelectionAnswerHandler;
     onResume?: () => void;
     onStop?: () => void;
 };
@@ -82,6 +96,7 @@ export default function GameView({
     bombStatus,
     currentItem,
     itemPresentationKey = 0,
+    slideQuestion = false,
     bombs,
     loserIds,
     loserNames,
@@ -95,7 +110,6 @@ export default function GameView({
     connection = null,
     notice,
     result,
-    lostDisplayName,
     bombRef,
     explosionLayer,
     resultExtraActions,
@@ -109,6 +123,7 @@ export default function GameView({
     onWatch,
     onStartGame,
     onLeave,
+    onBack,
     enableRemoteTypingSync = true,
     learningMode,
     initialCueRatio,
@@ -118,15 +133,58 @@ export default function GameView({
     onRecallComplete,
     stopRecommended = false,
     soloMode = false,
+    reserveTopSpace = true,
     isPaused = false,
     answerMode,
+    choiceOptions,
     onSelectionAnswer,
     onResume,
     onStop,
 }: Readonly<Props>) {
+    const roomTitle = (
+        <>
+            {onBack && (
+                <Button
+                    variant="text"
+                    aria-label="戻る"
+                    iconName="chevronLeft"
+                    padding="small"
+                    className="w-fit shrink-0"
+                    onClick={onBack}
+                />
+            )}
+            <span
+                className="min-w-0 truncate font-bold font-mono text-2xl"
+                data-cursor="text"
+            >
+                {room?.title}
+            </span>
+        </>
+    );
     const currentTurnUser = users[currentTurn] as User | undefined;
     const isReconnecting = room !== null && connection !== null;
     const isParticipant = users.some((user) => user.id === userId);
+    const isOnlineWaiting =
+        !soloMode &&
+        isParticipant &&
+        !isStarted &&
+        !preGameContent &&
+        !!room &&
+        !serverError;
+    const waitingItems = isOnlineWaiting ? getRoomItems(room) : [];
+    const isOnlineSelection =
+        !soloMode &&
+        isStarted &&
+        currentItem !== null &&
+        answerMode !== "card" &&
+        getEffectiveAnswerMode(currentItem, answerMode) === "selection";
+    const isCompactOnlineSelection =
+        isOnlineSelection && (!isParticipant || currentTurnUser?.id !== userId);
+    const questionHeight = isCompactOnlineSelection
+        ? "shrink-0"
+        : isOnlineSelection
+          ? "flex-1 min-h-min"
+          : "h-full";
     const hasDuplicatePrompt =
         currentItem?.type === "typed_recall" &&
         getRoomItems(room).filter(
@@ -189,9 +247,87 @@ export default function GameView({
     ]);
 
     // A newly presented word should not inherit the previous word's shake.
-    useEffect(() => {
+    useLayoutEffect(() => {
         activeGameRef.current?.classList.remove("wrong-answer");
     }, [failureKey]);
+
+    // The slide viewport spans the game area on every screen size. Keep
+    // the resting question and progress bar constrained independently.
+    const fullWidthQuestion =
+        soloMode && isStarted && currentItem !== null && !!room && !serverError;
+    const turnNotice = currentTurnUser
+        ? currentTurnUser.id === userId
+            ? "あなたの番です"
+            : `${currentTurnUser.displayName}の番です`
+        : "";
+    const questionContent =
+        currentItem === null ? null : (
+            <div
+                data-question-slide-content
+                className={`flex ${questionHeight} ${fullWidthQuestion ? "px-4" : soloMode ? "" : "animate-appear"} items-center justify-center flex-col gap-2 w-full`}
+            >
+                {!soloMode && turnNotice && (
+                    <div
+                        className="font-bold text-xl px-2 pt-1 pb-1 w-fit flex"
+                        data-cursor="text"
+                        aria-hidden="true"
+                    >
+                        {turnNotice}
+                    </div>
+                )}
+                <ItemView
+                    key={`${currentItem.id}:${currentTurn}:${itemPresentationKey}`}
+                    item={currentItem}
+                    items={getRoomItems(room)}
+                    answerMode={answerMode}
+                    choiceOptions={choiceOptions}
+                    distractorConfig={room?.distractorConfig}
+                    allowSelectionHint={soloMode}
+                    choiceVariant={soloMode ? "default" : "primary"}
+                    onSelectionAnswer={(
+                        correct,
+                        hadMistake,
+                        responseMs,
+                        usedHint,
+                    ) => {
+                        if (userId !== currentTurnUser?.id) return;
+                        if (!correct) triggerFailAnimation();
+                        onSelectionAnswer?.(
+                            correct,
+                            hadMistake,
+                            responseMs,
+                            usedHint,
+                        );
+                    }}
+                    remoteHintLength={remoteHintLength}
+                    onHintChange={onHintChange}
+                    hasDuplicatePrompt={hasDuplicatePrompt}
+                    bombStatus={bombStatus}
+                    onSuccess={onSuccess}
+                    onChangeInput={(input, failed, feedback) => {
+                        if (userId !== currentTurnUser?.id) return;
+                        if (failed || feedback === "timed-hint-reset")
+                            triggerFailAnimation();
+                        onChangeInput(input, failed, feedback);
+                    }}
+                    currentInput={
+                        result !== null
+                            ? ""
+                            : userId === currentTurnUser?.id && !isReconnecting
+                              ? null
+                              : currentInput
+                    }
+                    enableRemoteTypingSync={enableRemoteTypingSync}
+                    learningMode={learningMode}
+                    initialCueRatio={initialCueRatio}
+                    cueSteps={cueSteps}
+                    hintDelaysMs={hintDelaysMs}
+                    onRecallProgress={onRecallProgress}
+                    onRecallComplete={onRecallComplete}
+                    isPaused={isPaused}
+                />
+            </div>
+        );
 
     const activeGame =
         currentItem === null ? (
@@ -203,9 +339,8 @@ export default function GameView({
             </div>
         ) : (
             <div
-                key={soloMode ? itemPresentationKey : undefined}
                 ref={activeGameRef}
-                className="flex h-full items-center justify-center flex-col gap-2 w-full"
+                className={`flex ${questionHeight} items-center justify-center flex-col gap-2 w-full`}
                 onAnimationEnd={(event) => {
                     if (
                         event.target === event.currentTarget &&
@@ -214,79 +349,37 @@ export default function GameView({
                         event.currentTarget.classList.remove("wrong-answer");
                 }}
             >
-                {masteryProgress}
-                <div className="flex h-full animate-appear items-center justify-center flex-col gap-2 w-full">
-                    {soloMode ? null : currentTurnUser?.id === userId ? (
-                        <div
-                            className="font-bold text-xl px-2 pt-1 pb-1 w-fit flex"
-                            data-cursor="text"
-                        >
-                            あなたの番です
-                        </div>
-                    ) : currentTurnUser ? (
-                        <div
-                            className="font-bold text-xl px-2 pt-1 pb-1 w-fit flex"
-                            data-cursor="text"
-                        >
-                            {currentTurnUser.displayName + "の番です"}
-                        </div>
-                    ) : null}
-                    <ItemView
-                        key={`${currentItem.id}:${currentTurn}:${itemPresentationKey}`}
-                        item={currentItem}
-                        items={getRoomItems(room)}
-                        answerMode={answerMode}
-                        allowSelectionHint={soloMode}
-                        onSelectionAnswer={(
-                            correct,
-                            hadMistake,
-                            responseMs,
-                            usedHint,
-                        ) => {
-                            if (userId !== currentTurnUser?.id) return;
-                            if (!correct) triggerFailAnimation();
-                            onSelectionAnswer?.(
-                                correct,
-                                hadMistake,
-                                responseMs,
-                                usedHint,
-                            );
-                        }}
-                        remoteHintLength={remoteHintLength}
-                        onHintChange={onHintChange}
-                        hasDuplicatePrompt={hasDuplicatePrompt}
-                        bombStatus={bombStatus}
-                        onSuccess={onSuccess}
-                        onChangeInput={(input, failed) => {
-                            if (userId !== currentTurnUser?.id) return;
-                            if (failed) triggerFailAnimation();
-                            onChangeInput(input, failed);
-                        }}
-                        currentInput={
-                            result !== null
-                                ? ""
-                                : userId === currentTurnUser?.id &&
-                                    !isReconnecting
-                                  ? null
-                                  : currentInput
-                        }
-                        enableRemoteTypingSync={enableRemoteTypingSync}
-                        learningMode={learningMode}
-                        initialCueRatio={initialCueRatio}
-                        cueSteps={cueSteps}
-                        hintDelaysMs={hintDelaysMs}
-                        onRecallProgress={onRecallProgress}
-                        onRecallComplete={onRecallComplete}
-                        isPaused={isPaused}
-                    />
-                </div>
+                {fullWidthQuestion && masteryProgress ? (
+                    <div className="w-full max-w-3xl px-4">
+                        {masteryProgress}
+                    </div>
+                ) : (
+                    masteryProgress
+                )}
+                {soloMode ? (
+                    <SlideTransition
+                        transitionKey={itemPresentationKey}
+                        enabled={slideQuestion && !isPaused}
+                        contentClassName="max-w-3xl"
+                        getDistance={getQuestionSlideDistance}
+                    >
+                        {questionContent}
+                    </SlideTransition>
+                ) : (
+                    questionContent
+                )}
             </div>
         );
 
     return (
         <div
-            className={`flex flex-col ${soloMode ? "" : "md:flex-row"} w-full h-full`}
+            className={`flex flex-col ${soloMode ? "" : "md:flex-row"} ${isOnlineSelection || isOnlineWaiting ? "min-h-0 overflow-y-auto" : ""} w-full h-full`}
         >
+            {!soloMode && (
+                <div role="status" className="sr-only">
+                    {isStarted && currentItem ? turnNotice : ""}
+                </div>
+            )}
             {explosionLayer}
             {notice && <GameNotice {...notice} />}
 
@@ -301,7 +394,7 @@ export default function GameView({
                                 ? "一時停止"
                                 : loserNames?.length
                                   ? `${loserNames.join(", ")}の負け`
-                                  : `${lostDisplayName ?? "相手"}の負け`}
+                                  : "相手の負け"}
                         </div>
                         {isPaused ? (
                             <>
@@ -352,25 +445,41 @@ export default function GameView({
                             className="w-full"
                             onClick={onCreateRoom}
                         >
-                            ルームを作成
+                            セットを作成
                         </Button>
                         {resultExtraActions}
+                        {onBack && (
+                            <Button
+                                variant="text"
+                                iconName="chevronLeft"
+                                onClick={onBack}
+                            >
+                                セットへ戻る
+                            </Button>
+                        )}
                     </div>
                 </div>
             )}
 
             <div
-                className={`${soloMode ? "mx-auto" : "md:order-2"} max-w-3xl w-full px-4 gap-4 pb-4 pt-17 h-full justify-end flex flex-col`}
+                className={`${soloMode ? "mx-auto" : "md:order-2"} w-full ${fullWidthQuestion ? "" : "max-w-3xl px-4"} gap-4 pb-4 ${reserveTopSpace ? "pt-17" : "pt-4"} ${isCompactOnlineSelection || isOnlineWaiting ? "h-auto shrink-0 md:h-full md:shrink" : "h-full"} justify-end flex flex-col ${isOnlineSelection || isOnlineWaiting ? "min-h-min min-w-0" : ""}`}
             >
                 <div
                     inert={isReconnecting || isPaused}
-                    className={`flex flex-col ${!soloMode && "bg-(--color-background-secondary)"} transition-all duration-(--duration-etb) ease-etb-game min-h-0 ${isReconnecting ? "opacity-50" : ""} ${soloMode ? "h-full items-center" : !room || serverError ? "h-14" : isSpectator && !isStarted ? "opacity-0 scale-95" : isParticipant ? (isStarted ? (currentTurnUser?.id === userId ? "h-full" : "h-68") : preGameContent ? "h-full" : "h-48") : isStarted ? "h-64" : "h-14"} ${!soloMode && "rounded-2xl p-2 w-full"}`}
+                    data-game-panel
+                    className={`flex flex-col ${!soloMode && "bg-(--color-background-secondary)"} transition-all duration-(--duration-etb) ease-etb-game ${isOnlineSelection ? "min-h-min" : "min-h-0"} ${isReconnecting ? "opacity-50" : ""} ${soloMode ? "h-full items-center" : !room || serverError ? "h-14" : isSpectator && !isStarted ? "opacity-0 scale-95" : isCompactOnlineSelection ? "h-auto shrink-0" : isParticipant ? (isStarted ? (currentTurnUser?.id === userId ? "h-full" : "h-68") : preGameContent ? "h-full" : "h-auto shrink-0 md:max-h-full md:overflow-y-auto") : isStarted ? "h-64" : "h-14"} ${!soloMode && "rounded-2xl p-2 w-full"}`}
                 >
                     {room && !serverError ? (
                         isParticipant ? (
-                            <div className="flex flex-col animate-appear w-full h-full">
-                                <div className="flex h-full">
-                                    <div className="w-full flex flex-col items-center justify-center gap-4">
+                            <div
+                                className={`flex flex-col animate-appear w-full ${isOnlineWaiting ? "shrink-0" : questionHeight}`}
+                            >
+                                <div
+                                    className={`flex ${isOnlineWaiting ? "" : questionHeight}`}
+                                >
+                                    <div
+                                        className={`w-full flex flex-col items-center justify-center gap-4 ${isOnlineSelection ? "min-h-min" : ""}`}
+                                    >
                                         {isStarted ? (
                                             activeGame
                                         ) : preGameContent ? (
@@ -383,6 +492,23 @@ export default function GameView({
                                                 >
                                                     他のプレイヤーを待っています…
                                                 </div>
+                                                {isOnlineWaiting && (
+                                                    <div className="w-full px-2">
+                                                        <GameInstructions
+                                                            online
+                                                            formats={waitingItems.map(
+                                                                (item) =>
+                                                                    answerModeFromFormat(
+                                                                        getOnlineStudyFormat(
+                                                                            item,
+                                                                            waitingItems,
+                                                                            room.disabledFormats,
+                                                                        ),
+                                                                    ),
+                                                            )}
+                                                        />
+                                                    </div>
+                                                )}
                                                 <div
                                                     className="rounded-lg w-48 flex"
                                                     data-cursor="button"
@@ -394,12 +520,10 @@ export default function GameView({
                                                 >
                                                     <button
                                                         className={`items-center cursor-pointer font-bold ${users.length < 2 ? "opacity-50" : "active:scale-95"} bg-cyan-600 disabled:opacity-50 w-full justify-center py-2 rounded-lg text-white h-fit flex transition-all duration-(--duration-etb) ease-etb`}
-                                                        onClick={() => {
-                                                            if (
-                                                                users.length > 1
-                                                            )
-                                                                onStartGame?.();
-                                                        }}
+                                                        disabled={
+                                                            users.length < 2
+                                                        }
+                                                        onClick={onStartGame}
                                                     >
                                                         ゲームを開始
                                                     </button>
@@ -422,7 +546,9 @@ export default function GameView({
                                 </div>
                             </div>
                         ) : (
-                            <div className="h-full w-full flex justify-center items-center">
+                            <div
+                                className={`${questionHeight} w-full flex justify-center items-center`}
+                            >
                                 {isStarted || roomHasSpace ? (
                                     isStarted ? (
                                         activeGame
@@ -472,7 +598,7 @@ export default function GameView({
                                             className="font-mono w-fit pl-4 font-bold"
                                             data-cursor="text"
                                         >
-                                            このルームは満員です
+                                            満員です
                                         </div>
                                     </div>
                                 )}
@@ -500,19 +626,15 @@ export default function GameView({
             </div>
 
             {soloMode ? (
-                <div
-                    className="absolute top-0 left-0 pl-4 pt-3 w-1/2 truncate line-clamp-1 font-bold font-mono text-lg"
-                    data-cursor="text"
-                >
-                    {room?.title}
+                <div className="absolute top-0 left-0 pl-4 pt-4 w-1/2 flex items-center">
+                    {roomTitle}
                 </div>
             ) : (
-                <div className="w-full relative md:order-1 flex justify-center items-center h-full">
-                    <div
-                        className="absolute top-0 left-0 pl-4 md:top-3 w-full flex truncate line-clamp-1 font-bold font-mono text-lg"
-                        data-cursor="text"
-                    >
-                        {room?.title}
+                <div
+                    className={`w-full relative md:order-1 flex justify-center items-center ${isOnlineSelection ? "min-w-0 min-h-106 flex-1 pt-10 md:h-full md:min-h-0 md:flex-initial md:pt-0" : isOnlineWaiting ? "min-h-48 flex-1 md:h-full md:min-h-0 md:flex-initial" : "h-full"}`}
+                >
+                    <div className="absolute top-0 left-0 pl-4 md:pt-4 w-1/2 md:w-full flex items-center">
+                        {roomTitle}
                     </div>
                     <UsersView
                         bombRef={bombRef}
@@ -520,9 +642,7 @@ export default function GameView({
                         users={users}
                         positions={positions}
                         userId={userId}
-                        currentTurn={isStarted ? currentTurn : null}
-                        bombStatus={bombStatus}
-                        bombs={bombs}
+                        bombs={isStarted ? bombs : []}
                         loserIds={loserIds}
                     />
                 </div>

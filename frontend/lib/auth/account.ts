@@ -7,14 +7,26 @@ import {
 } from "@/lib/auth/password-recovery";
 import { validateEmail, validatePassword } from "@/lib/auth/validator";
 import { getEtbUrl } from "@/lib/config/base-url";
+import { after } from "next/server";
+import { captureAccountEvent } from "@/lib/analytics/server";
 
 export async function submitAccountForm(
     mode: string,
     email: string,
     password: string,
     captchaToken: string,
+    acceptedTerms = false,
 ): Promise<string | null> {
-    if (!["sign-in", "sign-up", "recovery", "password-link", "email", "password"].includes(mode))
+    if (
+        ![
+            "sign-in",
+            "sign-up",
+            "recovery",
+            "password-link",
+            "email",
+            "password",
+        ].includes(mode)
+    )
         return "操作が正しくありません。";
     const recovery = mode === "recovery" || mode === "password-link";
     const publicOperation = ["sign-in", "sign-up", "recovery"].includes(mode);
@@ -30,6 +42,9 @@ export async function submitAccountForm(
     if ((publicOperation || mode === "password-link") && !captchaToken)
         return "ロボットではないことを確認してください。";
 
+    if (mode === "sign-up" && acceptedTerms !== true)
+        return "利用規約への同意が必要です。";
+
     const client = await createClient();
     let targetEmail = needsEmail ? email.trim() : "";
     if (!publicOperation) {
@@ -42,7 +57,8 @@ export async function submitAccountForm(
         }
     }
 
-    const invalidRecovery = "再設定リンクが無効か、有効期限が切れています。再設定メールを送り直してください。";
+    const invalidRecovery =
+        "再設定リンクが無効か、有効期限が切れています。再設定メールを送り直してください。";
     if (mode === "password" && !(await hasPasswordRecovery(client.auth)))
         return invalidRecovery;
 
@@ -58,12 +74,17 @@ export async function submitAccountForm(
               ? await client.auth.signUp({
                     email: targetEmail,
                     password,
-                    options: { captchaToken, emailRedirectTo: callback() },
+                    options: {
+                        captchaToken,
+                        emailRedirectTo: callback() + "?type=signup",
+                    },
                 })
               : recovery
                 ? await client.auth.resetPasswordForEmail(targetEmail, {
                       captchaToken,
-                      redirectTo: callback() + `?next=${PASSWORD_RESET_PATH}?update=true`,
+                      redirectTo:
+                          callback() +
+                          `?next=${PASSWORD_RESET_PATH}?update=true`,
                   })
                 : mode === "email"
                   ? await client.auth.updateUser(
@@ -74,18 +95,40 @@ export async function submitAccountForm(
 
     if (result.error) {
         const { code, message } = result.error;
-        if (mode === "sign-in" && (code === "invalid_credentials" || message === "Invalid login credentials"))
+        if (
+            mode === "sign-in" &&
+            (code === "invalid_credentials" ||
+                message === "Invalid login credentials")
+        )
             return "入力内容が不正確です。";
         if (code === "captcha_failed")
             return "ロボットではないことを確認できませんでした。再度お試しください。";
-        if (recovery && (code === "over_email_send_rate_limit" || code === "over_request_rate_limit"))
+        if (
+            recovery &&
+            (code === "over_email_send_rate_limit" ||
+                code === "over_request_rate_limit")
+        )
             return "メールの送信回数が多すぎます。時間をおいて再度お試しください。";
         if (mode === "password") {
             if (code === "reauthentication_needed") return invalidRecovery;
-            if (code === "same_password") return "現在と異なるパスワードを入力してください。";
-            if (code === "weak_password") return "より強力なパスワードを入力してください。";
+            if (code === "same_password")
+                return "現在と異なるパスワードを入力してください。";
+            if (code === "weak_password")
+                return "より強力なパスワードを入力してください。";
         }
         return "操作に失敗しました。入力内容や認証、有効期限を確認して再度お試しください。";
+    }
+    if (mode === "sign-in" && "user" in result.data) {
+        const user = result.data.user;
+        if (
+            user &&
+            typeof user === "object" &&
+            "id" in user &&
+            typeof user.id === "string"
+        ) {
+            const userId = user.id;
+            after(() => captureAccountEvent("signed_in", userId));
+        }
     }
     if (mode === "password") await clearPasswordRecovery();
     return null;

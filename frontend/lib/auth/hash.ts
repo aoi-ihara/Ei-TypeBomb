@@ -21,7 +21,8 @@ export const hashPassword = async (
         activeHashes >= MAX_ACTIVE_HASHES ||
         cooldowns.has(userId) ||
         cooldowns.size >= MAX_COOLDOWNS
-    ) return null;
+    )
+        return null;
 
     cooldowns.set(userId, now + HASH_COOLDOWN_MS);
     activeHashes++;

@@ -1,4 +1,7 @@
-import { allowedAnswerChar, isAllowedTypingAnswer } from "../../../backend/shared/typing-answer.cjs";
+import {
+    allowedAnswerChar,
+    isAllowedTypingAnswer,
+} from "../../../backend/shared/typing-answer.cjs";
 import { promptLengthError, answerLengthError } from "./item-limits.mjs";
 export { isAllowedTypingAnswer };
 
@@ -39,7 +42,8 @@ function validatePair(left, right, rowNumber, rolesExplicit = false) {
         : orientImportPair(left.trim(), right.trim());
     // Import is intentionally permissive: an answer may be unplayable until
     // its author edits it. The room editor shows a per-item validation error.
-    const lengthError = promptLengthError(item.jp) ?? answerLengthError(item.en);
+    const lengthError =
+        promptLengthError(item.jp) ?? answerLengthError(item.en);
     if (lengthError) throw new Error(`行${rowNumber}: ${lengthError}`);
     return item;
 }

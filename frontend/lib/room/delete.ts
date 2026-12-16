@@ -1,7 +1,11 @@
 "use server";
 import { revalidateRoomContent } from "./revalidate";
 import { invalidatePublicRooms } from "./get";
-import { blockRoomDataCache, invalidateRoomDataCache, releaseRoomDataCache } from "./room-data-cache";
+import {
+    blockRoomDataCache,
+    invalidateRoomDataCache,
+    releaseRoomDataCache,
+} from "./room-data-cache";
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
 
 import { createAdminClient } from "../db/server";
@@ -17,25 +21,25 @@ export const deleteRoom = async (roomId: string) => {
 
     // Fence previously public/unlisted content before deleting its source.
     const { data: existing, error: lookupError } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .select("id, link, visibility, edit_version")
         .eq("id", roomId)
         .eq("user_id", userId)
         .maybeSingle();
     if (lookupError || !existing) {
-        return "ルームが見つからないか、削除する権限がありません。";
+        return "セットが見つからないか、削除する権限がありません。";
     }
     let privacyFence: string | null = null;
     if (existing.visibility !== "private") {
         try {
             privacyFence = await blockRoomDataCache(roomId, existing.link);
         } catch {
-            return "ルームを安全に削除できませんでした。もう一度お試しください。";
+            return "セットを安全に削除できませんでした。もう一度お試しください。";
         }
     }
 
     const { data, error } = await supabase
-        .from("ei_typebomb_rooms")
+        .from("rooms")
         .delete()
         .eq("id", roomId)
         .eq("user_id", userId)
@@ -49,12 +53,12 @@ export const deleteRoom = async (roomId: string) => {
     if (error) {
         await releaseRoomDataCache(privacyFence, roomId, existing.link);
         console.error(error);
-        return "ルームを削除できませんでした。もう一度お試しください。";
+        return "セットを削除できませんでした。もう一度お試しください。";
     }
 
     if (!data) {
         await releaseRoomDataCache(privacyFence, roomId, existing.link);
-        return "ルームが更新されたか、削除する権限がありません。ページを再読み込みしてください。";
+        return "セットが更新されたか、削除する権限がありません。ページを再読み込みしてください。";
     }
 
     await Promise.all([
@@ -68,14 +72,17 @@ export const deleteRoom = async (roomId: string) => {
             ? invalidateRoomDataCache(data.link)
             : Promise.resolve(),
     ]);
-    // Also expires old aliases and lists in the calling browser after a commit.
     revalidateRoomContent();
 
     const posthog = getPostHogClient();
     posthog.capture({
         distinctId: userId,
         event: "room_deleted",
-        properties: { room_id: roomId },
+        properties: {
+            room_id: roomId,
+            visibility: existing.visibility,
+            app: "ei-typebomb",
+        },
     });
     await posthog.shutdown();
 

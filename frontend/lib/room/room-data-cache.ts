@@ -1,5 +1,9 @@
 import "server-only";
 
+import {
+    isDisabledFormats,
+    type DisablableFormat,
+} from "../../../backend/shared/study-formats";
 import type { Item } from "@/type";
 import { serverError } from "@/lib/server-console";
 import { unstable_rethrow } from "next/navigation";
@@ -22,6 +26,7 @@ export type CacheableRoomData = {
     explanation: string | null;
     max_players: number | null;
     bomb_count: number | null;
+    disabled_formats: DisablableFormat[];
     created_at: string | null;
     updated_at: string | null;
     items: Item[];
@@ -34,9 +39,13 @@ export type CacheableRoomData = {
 // A prior deployment may have written entries with a longer TTL than the current
 // setting, while sharing the same Redis namespace.
 const MAX_DATA_TTL_SECONDS = 86400;
-const rawTtl = Number(process.env.ROOM_DATA_CACHE_TTL_SECONDS ?? MAX_DATA_TTL_SECONDS);
+const rawTtl = Number(
+    process.env.ROOM_DATA_CACHE_TTL_SECONDS ?? MAX_DATA_TTL_SECONDS,
+);
 const TTL_SECONDS =
-    Number.isSafeInteger(rawTtl) && rawTtl >= 60 && rawTtl <= MAX_DATA_TTL_SECONDS
+    Number.isSafeInteger(rawTtl) &&
+    rawTtl >= 60 &&
+    rawTtl <= MAX_DATA_TTL_SECONDS
         ? rawTtl
         : MAX_DATA_TTL_SECONDS;
 // Even if the configured TTL is lowered, an orphaned fence may expire only
@@ -54,8 +63,10 @@ const prefix = () => {
     return "etb:room-data:v1:" + encodeURIComponent(namespace) + ":";
 };
 
-const baseKey = (identifier: string) => prefix() + encodeURIComponent(identifier);
-const generationKey = (identifier: string) => baseKey(identifier) + ":generation";
+const baseKey = (identifier: string) =>
+    prefix() + encodeURIComponent(identifier);
+const generationKey = (identifier: string) =>
+    baseKey(identifier) + ":generation";
 const dataKey = (identifier: string, generation: string) =>
     baseKey(identifier) + ":data:" + generation;
 
@@ -72,7 +83,8 @@ const optionalNumber = (value: unknown): value is number | null =>
 
 /** Strip unexpected fields before writing to Redis or returning cached data. */
 export function toCacheableRoomData(value: unknown): CacheableRoomData | null {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    if (!value || typeof value !== "object" || Array.isArray(value))
+        return null;
     const row = value as Record<string, unknown>;
     if (
         typeof row.id !== "string" ||
@@ -82,6 +94,7 @@ export function toCacheableRoomData(value: unknown): CacheableRoomData | null {
         !optionalString(row.explanation) ||
         !optionalNumber(row.max_players) ||
         !optionalNumber(row.bomb_count) ||
+        !isDisabledFormats(row.disabled_formats) ||
         !optionalString(row.created_at) ||
         !optionalString(row.updated_at) ||
         !optionalString(row.link) ||
@@ -97,6 +110,7 @@ export function toCacheableRoomData(value: unknown): CacheableRoomData | null {
         explanation: row.explanation,
         max_players: row.max_players,
         bomb_count: row.bomb_count,
+        disabled_formats: row.disabled_formats,
         created_at: row.created_at,
         updated_at: row.updated_at,
         items: row.items as Item[],
@@ -120,13 +134,18 @@ const READ_SCRIPT = [
     "return {generation, data or false}",
 ].join("\n");
 
-export async function readRoomDataCache(identifier: string): Promise<RoomCacheRead> {
+export async function readRoomDataCache(
+    identifier: string,
+): Promise<RoomCacheRead> {
     if (!configured())
         return { room: null, generation: null, status: "disabled" };
 
     try {
         const result = await command<[string | number, string | null]>([
-            "EVAL", READ_SCRIPT, 1, generationKey(identifier),
+            "EVAL",
+            READ_SCRIPT,
+            1,
+            generationKey(identifier),
             baseKey(identifier) + ":data:",
         ]);
         if (!Array.isArray(result) || result.length !== 2)
@@ -139,11 +158,18 @@ export async function readRoomDataCache(identifier: string): Promise<RoomCacheRe
         if (!/^(?:\d+|[0-9a-f-]{36})$/.test(generation))
             throw new Error("Invalid room cache generation");
         const encoded = result[1];
-        if (encoded === null)
-            return { room: null, generation, status: "miss" };
+        if (encoded === null) return { room: null, generation, status: "miss" };
         if (typeof encoded !== "string")
             throw new Error("Unexpected room cache entry");
-        const room = toCacheableRoomData(JSON.parse(encoded));
+        const decoded: unknown = JSON.parse(encoded);
+        // Reload pre-migration payloads from the DB under the same write fence.
+        if (
+            decoded &&
+            typeof decoded === "object" &&
+            !("disabled_formats" in decoded)
+        )
+            return { room: null, generation, status: "miss" };
+        const room = toCacheableRoomData(decoded);
         if (!room) throw new Error("Invalid room cache contents");
         return { room, generation, status: "hit" };
     } catch (error) {
@@ -167,9 +193,14 @@ export async function writeRoomDataCache(
         // A late DB read must never restore an obsolete generation after
         // a privacy fence was installed.
         await command([
-            "EVAL", WRITE_IF_CURRENT_SCRIPT, 2,
-            generationKey(identifier), dataKey(identifier, generation),
-            generation, JSON.stringify(data), TTL_SECONDS,
+            "EVAL",
+            WRITE_IF_CURRENT_SCRIPT,
+            2,
+            generationKey(identifier),
+            dataKey(identifier, generation),
+            generation,
+            JSON.stringify(data),
+            TTL_SECONDS,
         ]);
     } catch (error) {
         unstable_rethrow(error);
@@ -222,15 +253,22 @@ export async function blockRoomDataCache(
     ...identifiers: Array<string | null | undefined>
 ): Promise<string | null> {
     if (!configured()) return null;
-    const uniqueIdentifiers = [...new Set(identifiers.filter((id): id is string => !!id))];
+    const uniqueIdentifiers = [
+        ...new Set(identifiers.filter((id): id is string => !!id)),
+    ];
     if (!uniqueIdentifiers.length) return null;
     const token = "blocked:" + randomUUID();
     try {
         const changed = await command<number>([
-            "EVAL", BLOCK_SCRIPT, uniqueIdentifiers.length,
-            ...uniqueIdentifiers.map(generationKey), token, FENCE_TTL_SECONDS,
+            "EVAL",
+            BLOCK_SCRIPT,
+            uniqueIdentifiers.length,
+            ...uniqueIdentifiers.map(generationKey),
+            token,
+            FENCE_TTL_SECONDS,
         ]);
-        if (changed !== 1) throw new Error("Room cache is already privacy-fenced");
+        if (changed !== 1)
+            throw new Error("Room cache is already privacy-fenced");
         return token;
     } catch (error) {
         unstable_rethrow(error);
@@ -238,7 +276,9 @@ export async function blockRoomDataCache(
         // when possible; expiry handles outages that persist after this call.
         await releaseRoomDataCache(token, ...uniqueIdentifiers);
         warn(error);
-        throw new Error("Room cache protection is unavailable", { cause: error });
+        throw new Error("Room cache protection is unavailable", {
+            cause: error,
+        });
     }
 }
 
@@ -248,11 +288,17 @@ export async function releaseRoomDataCache(
     ...identifiers: Array<string | null | undefined>
 ): Promise<void> {
     if (!configured() || !token) return;
-    for (const identifier of new Set(identifiers.filter((id): id is string => !!id))) {
+    for (const identifier of new Set(
+        identifiers.filter((id): id is string => !!id),
+    )) {
         try {
             await command([
-                "EVAL", RELEASE_SCRIPT, 1, generationKey(identifier),
-                token, randomUUID(),
+                "EVAL",
+                RELEASE_SCRIPT,
+                1,
+                generationKey(identifier),
+                token,
+                randomUUID(),
             ]);
         } catch (error) {
             unstable_rethrow(error);
@@ -266,10 +312,15 @@ export async function invalidateRoomDataCache(
     ...identifiers: Array<string | null | undefined>
 ): Promise<void> {
     if (!configured()) return;
-    for (const identifier of new Set(identifiers.filter((id): id is string => !!id))) {
+    for (const identifier of new Set(
+        identifiers.filter((id): id is string => !!id),
+    )) {
         try {
             await command([
-                "EVAL", UPDATE_IF_UNBLOCKED_SCRIPT, 1, generationKey(identifier),
+                "EVAL",
+                UPDATE_IF_UNBLOCKED_SCRIPT,
+                1,
+                generationKey(identifier),
                 randomUUID(),
             ]);
         } catch (error) {

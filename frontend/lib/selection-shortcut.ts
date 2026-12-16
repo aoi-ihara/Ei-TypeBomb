@@ -19,7 +19,9 @@ export const nextSelectionSpacePress = (
 });
 
 /** Use the same keydown detection for starting a game and revealing a choice. */
-export const isSpaceKey = (event: Pick<KeyboardEvent, "code" | "key">): boolean =>
+export const isSpaceKey = (
+    event: Pick<KeyboardEvent, "code" | "key">,
+): boolean =>
     event.code === "Space" || event.key === " " || event.key === "Spacebar";
 
 export const isGameSpaceKeyDown = (

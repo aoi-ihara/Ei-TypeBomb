@@ -5,6 +5,9 @@ Redis is optional: normal room-page and feed reads fall back to Supabase. Cache 
 
 ## Configuration
 
+Deployments with `NEXT_PUBLIC_BETA_ENVIRONMENT=true` use the separate Beta
+Supabase database and bypass both Redis caches even when credentials are configured.
+
 Set server-only environment variables in Vercel:
 
 - UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN (GET, SET).

@@ -51,3 +51,7 @@ next-env.d.ts
 
 # Node cluster voting state (requires a persistent disk in production)
 .cluster-state/
+
+# Local Supabase schema exports
+/beta.sql
+/production.sql

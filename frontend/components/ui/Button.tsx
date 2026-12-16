@@ -1,15 +1,27 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import { IconName } from "./Icon";
 import { Icon } from "./Icon";
 import Link from "next/link";
+import {
+    useNavigation,
+    type NavigationDirection,
+    type NavigationTransition,
+} from "../layout/Navigation";
 
 type ButtonVariant = "default" | "primary" | "text" | "danger";
 
 type ButtonProps = Pick<
     React.ButtonHTMLAttributes<HTMLButtonElement>,
-    "aria-haspopup" | "aria-expanded" | "aria-controls" | "aria-label"
+    | "role"
+    | "aria-checked"
+    | "aria-haspopup"
+    | "aria-expanded"
+    | "aria-controls"
+    | "aria-label"
+    | "aria-current"
+    | "aria-keyshortcuts"
 > & {
     children?: React.ReactNode;
     onClick?: React.MouseEventHandler<HTMLButtonElement>;
@@ -30,11 +42,16 @@ type ButtonProps = Pick<
     cursor?: "0" | "1" | "2";
     href?: string;
     prefetch?: boolean;
+    navigation?: NavigationDirection;
+    navigationScope?: "local" | "root";
+    navigationTransition?: NavigationTransition;
+    navigationMorphSource?: React.RefObject<HTMLElement | null>;
+    navigationMorphKey?: string;
     font?: "default" | "mono" | "serif";
 };
 
 const baseStyles =
-    "font-bold transition-all duration-(--duration-etb) ease-etb cursor-pointer";
+    "font-bold flex items-center transition-transform duration-(--duration-etb) ease-etb cursor-pointer";
 
 const variantStyles = (
     variant: ButtonVariant,
@@ -42,12 +59,12 @@ const variantStyles = (
     disabled: boolean,
 ) => {
     return variant === "text"
-        ? `w-full flex rounded-md active:scale-95`
+        ? `w-full rounded-md active:scale-95`
         : variant === "default" || loading
-          ? `w-full bg-(--color-background-secondary) text-(--color-foreground) flex justify-center transform ${!(loading || disabled) && "active:scale-95"} transition-all`
+          ? `w-full bg-(--color-background-secondary) text-(--color-foreground) justify-center transform ${!(loading || disabled) && "active:scale-95"}`
           : variant === "danger"
-            ? `w-full bg-red-500/25 text-red-500 flex justify-center transform ${!(loading || disabled) && "active:scale-95"} transition-all`
-            : `w-full bg-cyan-600 text-white flex justify-center transform ${!(loading || disabled) && "active:scale-95"} transition-all`;
+            ? `w-full bg-red-500/25 text-red-500 justify-center transform ${!(loading || disabled) && "active:scale-95"}`
+            : `w-full bg-cyan-600 text-white justify-center transform ${!(loading || disabled) && "active:scale-95"}`;
 };
 
 export default function Button({
@@ -70,15 +87,22 @@ export default function Button({
     cursor = disabled || loading ? "2" : variant === "text" ? "1" : "0",
     href,
     prefetch,
+    navigation,
+    navigationScope = "local",
+    navigationTransition = "slide",
+    navigationMorphSource,
+    navigationMorphKey,
     font,
     ...ariaProps
 }: ButtonProps) {
+    const navigate = useNavigation(navigationScope);
+    const linkRef = useRef<HTMLAnchorElement>(null);
     const currentVariantStyle = variantStyles(variant, loading, disabled);
     const paddingStyle =
         variant === "text" && padding === "xsmall"
             ? `gap-1 py-0.5 ${iconName && !loading ? "pl-0.5" : "pl-1.5"} ${children ? "pr-1.5" : "pr-0.5"}`
             : padding === "small"
-              ? `rounded-lg ${iconName && !loading ? "pl-1.5" : "pl-2"} ${children ? "pr-2" : "pr-1.5"} py-1.5 gap-1`
+              ? `rounded-lg ${iconName && !loading ? "pl-1.5" : "pl-2.5"} ${children ? "pr-2.5" : "pr-1.5"} py-1.5 gap-1`
               : padding === "middle"
                 ? `rounded-lg ${iconName && !loading ? "pl-3" : "pl-4"} ${children ? "pr-4" : "pr-3"} py-3 gap-2`
                 : `rounded-lg ${iconName && !loading ? "pl-4.5" : "pl-5"} ${children ? "pr-5" : "pr-4.5"} py-4.5 gap-2`;
@@ -90,14 +114,32 @@ export default function Button({
             <div
                 className={`rounded-lg ${className}`}
                 data-cursor="button"
+                data-variant={variant}
                 data-cursor-shape={cursor}
             >
                 <Link
+                    ref={linkRef}
+                    data-navigation-morph-target={navigationMorphKey}
                     href={href}
                     prefetch={prefetch}
+                    onNavigate={(event) => {
+                        if (navigation && !disabled && !loading) {
+                            const source =
+                                navigationMorphSource?.current ??
+                                linkRef.current;
+                            navigate?.(
+                                href,
+                                navigation,
+                                event.preventDefault,
+                                navigationTransition === "morph" && source
+                                    ? { transition: "morph", source }
+                                    : undefined,
+                            );
+                        }
+                    }}
                     {...ariaProps}
                     type={type}
-                    className={`${baseStyles} ${currentVariantStyle} ${paddingStyle} ${fontStyle} ${disabled && "opacity-50 pointer-events-none"} ${alignment === "left" ? "justify-start" : "justify-center"}`}
+                    className={`${baseStyles} ${currentVariantStyle} ${paddingStyle} ${fontStyle} ${disabled && "pointer-events-none"} ${disabled && !loading && "opacity-50"} ${alignment === "left" ? "justify-start" : "justify-center"}`}
                 >
                     {iconName && (!loading || !children) && (
                         <Icon
@@ -130,6 +172,7 @@ export default function Button({
         <div
             className={`rounded-lg ${className}`}
             data-cursor="button"
+            data-variant={variant}
             data-cursor-shape={cursor}
         >
             <button
@@ -142,7 +185,7 @@ export default function Button({
                 disabled={disabled}
                 value={value}
                 name={name}
-                className={`${baseStyles} ${currentVariantStyle} ${paddingStyle} ${fontStyle} ${disabled && "opacity-50 pointer-events-none"} ${alignment === "left" ? "justify-start" : "justify-center"}`}
+                className={`${baseStyles} ${currentVariantStyle} ${paddingStyle} ${fontStyle} ${disabled && "pointer-events-none"} ${disabled && !loading && "opacity-50"} ${alignment === "left" ? "justify-start" : "justify-center"}`}
             >
                 {iconName && (!loading || !children) && (
                     <Icon

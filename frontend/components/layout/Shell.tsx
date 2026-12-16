@@ -1,11 +1,16 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import ProgressSignal from "./ProgressSignal";
 import { useRouter } from "next/navigation";
 import Button from "../ui/Button";
-import Header from "./Header";
+import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 
-type AuthShellProps = {
+export function ShellBackButton(props: React.ComponentProps<typeof Button>) {
+    return <Button {...props} aria-keyshortcuts="Escape" />;
+}
+
+type ShellProps = {
     title?: string;
     children?: React.ReactNode;
     className?: string;
@@ -14,91 +19,156 @@ type AuthShellProps = {
     animateAppear?: boolean;
     showBackButton?: boolean;
     backLink?: string;
+    back?: string;
     onBackClicked?: () => void;
-    showHeader?: boolean;
-    sidebar?: React.ReactNode;
-    header?: React.ReactNode;
+    morphTarget?: boolean | string;
+    morphTargetKind?: "room" | "profile";
+    roomEditor?: boolean;
+    inert?: boolean;
 };
 
 export default function Shell({
     title,
     children,
-    className = "flex flex-col gap-4 items-center px-4",
+    className = "button-group-col items-center px-4",
     size = "medium",
     loading,
     animateAppear = false,
     showBackButton = false,
     backLink,
+    back,
     onBackClicked,
-    showHeader = true,
-    sidebar,
-    header,
-}: AuthShellProps) {
+    morphTarget = false,
+    morphTargetKind = "room",
+    roomEditor = false,
+    inert,
+}: ShellProps) {
     const router = useRouter();
+    const morphRef = useRef<HTMLDivElement>(null);
+    const shellRef = useRef<HTMLDivElement>(null);
+    const backHref = back ?? backLink;
 
-    if (loading) return <ProgressSignal />;
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (!matchesShortcut(event, "Escape")) return;
+            const shell = shellRef.current;
+            if (!shell?.isConnected || shell.closest("[inert]")) return;
+            const control = Array.from(
+                shell.querySelectorAll<HTMLElement>(
+                    '[aria-keyshortcuts="Escape"]',
+                ),
+            ).find(
+                (element) =>
+                    element.closest("[data-shell-root]") === shell &&
+                    !element.closest("[inert]") &&
+                    !element.matches(':disabled, [aria-disabled="true"]') &&
+                    element.getClientRects().length > 0,
+            );
+            if (!control) return;
+            event.preventDefault();
+            control.click();
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, []);
 
-    const content = (
-        <div className="flex flex-col items-center w-full">
-            {title && (
-                <div
-                    className={`relative mb-8 flex items-center ${showBackButton && "max-w-[calc(100vw-32px)]"} px-8`}
-                >
-                    {(showBackButton || backLink) && (
-                        <Button
-                            variant="text"
-                            iconName="arrowLeft"
-                            padding="small"
-                            href={backLink ?? undefined}
-                            onClick={
-                                !backLink
-                                    ? onBackClicked
-                                        ? onBackClicked
-                                        : () => {
-                                              router.back();
-                                          }
-                                    : undefined
-                            }
-                        />
-                    )}
-                    <h1
-                        className="w-fit max-w-full text-2xl font-bold font-mono"
-                        data-cursor="text"
-                    >
-                        {title}
-                    </h1>
-                </div>
-            )}
+    if (loading)
+        return (
+            <span hidden data-page-without-header>
+                <ProgressSignal />
+            </span>
+        );
 
-            <div
-                className={`pb-[50vh] ${
-                    size == "small"
-                        ? "max-w-xs"
-                        : size === "medium"
-                          ? "max-w-md"
-                          : size === "large"
-                            ? "max-w-2xl"
-                            : "max-w-4xl"
-                } w-full ${className} ${
-                    animateAppear && "animate-appear origin-top"
-                }`}
-            >
-                {children}
-            </div>
-        </div>
-    );
+    const sizeClass =
+        size === "small"
+            ? "max-w-xs"
+            : size === "medium"
+              ? "max-w-md"
+              : size === "large"
+                ? "max-w-2xl"
+                : "max-w-4xl";
 
     return (
-        <>
-            {showHeader && <Header>{header}</Header>}
-            {sidebar ? (
-                <div className="flex w-full flex-col sm:flex-row gap-12 sm:gap-0">
-                    {sidebar}
-                    {content}
+        <div
+            ref={shellRef}
+            inert={inert}
+            data-shell-root
+            className="flex flex-col items-center w-full"
+            data-room-editor={roomEditor ? "" : undefined}
+        >
+            <div
+                ref={morphRef}
+                data-room-detail={
+                    typeof morphTarget === "string" &&
+                    morphTargetKind === "room"
+                        ? ""
+                        : undefined
+                }
+                data-navigation-morph-target={
+                    typeof morphTarget === "string"
+                        ? morphTarget
+                        : morphTarget
+                          ? ""
+                          : undefined
+                }
+                className={
+                    morphTarget
+                        ? `flex w-full flex-col items-center ${sizeClass}`
+                        : "contents"
+                }
+            >
+                {title && (
+                    <div
+                        className={`relative mb-8 flex items-center w-full px-4 ${sizeClass}`}
+                    >
+                        {(showBackButton || backHref) && (
+                            <ShellBackButton
+                                variant="text"
+                                aria-label="戻る"
+                                iconName="chevronLeft"
+                                padding="small"
+                                href={backHref}
+                                navigation={back ? "pop" : undefined}
+                                navigationTransition={
+                                    morphTarget ? "morph" : "slide"
+                                }
+                                navigationMorphSource={
+                                    morphTarget ? morphRef : undefined
+                                }
+                                onClick={
+                                    !backHref
+                                        ? onBackClicked
+                                            ? onBackClicked
+                                            : () => {
+                                                  router.back();
+                                              }
+                                        : undefined
+                                }
+                            />
+                        )}
+                        <div className="w-full flex justify-center">
+                            <h1
+                                className="w-fit max-w-full text-2xl font-bold font-mono"
+                                data-cursor="text"
+                            >
+                                {title}
+                            </h1>
+                        </div>
+                    </div>
+                )}
+
+                <div
+                    data-navigation-shell-width
+                    className={`${morphTarget ? "" : "pb-[50vh]"} ${sizeClass} w-full ${className} ${
+                        animateAppear && "animate-appear origin-top"
+                    }`}
+                >
+                    {children}
                 </div>
-            ) : (
-                content
+            </div>
+            {morphTarget && (
+                <div className="w-full h-[50vh] shrink-0" aria-hidden="true" />
             )}
-        </>
+        </div>
     );
 }

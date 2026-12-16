@@ -35,7 +35,10 @@ export function recoveryFailure(error: unknown) {
 /** An authenticated routing request may fail without making the room unusable.
  * Expose only specific, known safe reasons as machine-readable diagnostics. */
 export function transientRecoveryFailure(error: unknown) {
-    if (error instanceof Error && error.message === "Owner has not approved transfer")
+    if (
+        error instanceof Error &&
+        error.message === "Owner has not approved transfer"
+    )
         return { code: "OWNER_TRANSFER_NOT_APPROVED", retryable: true };
     return undefined;
 }
@@ -44,8 +47,10 @@ export function transientRecoveryFailure(error: unknown) {
 // the error is a classified distributed recovery failure, the client cannot
 // resume automatically and must not show a perpetual reconnecting state.
 export function authenticationFailure(error: unknown) {
-    return recoveryFailure(error) ?? {
-        code: "AUTH_FAILED" as const,
-        retryable: false as const,
-    };
+    return (
+        recoveryFailure(error) ?? {
+            code: "AUTH_FAILED" as const,
+            retryable: false as const,
+        }
+    );
 }
