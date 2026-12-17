@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import {
     answerModeFromFormat,
     getRecognitionChoiceCount,
@@ -278,7 +279,7 @@ export default function Clinet({
             setOnlineMemoryReady((n) => n + 1);
         };
         void load().catch((error) => {
-            if (!cancelled) console.error("Online memory load failed", error);
+            if (!cancelled) reportClientIncident("learning.memory_load_request", error, true, { outcome: "degraded", fallback: "empty_memory" });
         });
         return () => {
             cancelled = true;
@@ -343,7 +344,8 @@ export default function Clinet({
 
         const configuredServers = getEffectiveClusterServers(clusterServers);
         const primaryUrl = configuredServers[0] ?? resolveServerUrl();
-        const sessionTokenPromise = getClientSessionToken().catch(() => {
+        const sessionTokenPromise = getClientSessionToken().catch((error: unknown) => {
+            reportClientIncident("connection.credentials", error);
             connectionError(
                 "AUTH",
                 "Unable to obtain client session credentials",
@@ -431,6 +433,7 @@ export default function Clinet({
                 ]);
             } catch (error) {
                 if (disposed || socketRef.current !== socket) return;
+                reportClientIncident("connection.credentials", error);
                 connectionError(
                     "AUTH",
                     "Unable to retrieve authentication credentials",

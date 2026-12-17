@@ -1,5 +1,7 @@
 "use server";
 
+import { serverError } from "@/lib/server-console";
+import { isUnexpectedAuthFailure } from "@/lib/auth/incident-policy";
 import { createClient } from "@/lib/db/server";
 import { validateEmail, validatePassword } from "@/lib/auth/validator";
 import { redirect } from "next/navigation";
@@ -26,7 +28,8 @@ export const signIn = async (
     });
 
     if (error) {
-        console.error(error);
+        if (isUnexpectedAuthFailure(error))
+            serverError("Password sign-in failed", error, "AUTH", "account.sign-in");
         return "サインインできませんでした。メールアドレス、パスワード、認証を確認して再度お試しください。";
     }
 

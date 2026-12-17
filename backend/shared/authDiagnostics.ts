@@ -64,6 +64,14 @@ export function isRetryableAuthFailure(error: AuthDiagnosticError): boolean {
     );
 }
 
+/** Operational failures are distinct from rejected credentials and stale sessions. */
+export function isOperationalAuthDiagnostic(error: AuthDiagnosticError): boolean {
+    return error.diagnosticCode.startsWith("JWT_CONFIG_") ||
+        error.diagnosticCode === "JWT_ISSUE_FAILED" ||
+        error.diagnosticCode === "ROOM_ACCESS_CONFIG_INVALID" ||
+        isRetryableAuthFailure(error);
+}
+
 /** Only fixed error codes/claim names and locally generated policy messages
  * are used; the original error object is deliberately discarded. */
 export function jwtDiagnostic(

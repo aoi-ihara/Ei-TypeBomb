@@ -5,6 +5,6 @@ import { getPostHogClient } from "../posthog-server";
 export const posthog = getPostHogClient();
 
 export const gemini = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
+    apiKey: process.env.ETB_API_GEMINI_SECRET,
     posthog,
 });

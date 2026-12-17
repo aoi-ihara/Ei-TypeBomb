@@ -12,13 +12,13 @@ const servers = [
     "https://fallback.test",
 ];
 const config = (list: string[]) => ({
-    ETB_CLUSTER_CONFIG: JSON.stringify({ version: 1, servers: list }),
+    ETB_GAME_CONFIG: JSON.stringify({ version: 1, servers: list }),
 });
 
 test("distributed DO namespaces use only the normalized current server list", async () => {
     const current = config(servers);
     const formatted = {
-        ETB_CLUSTER_CONFIG: JSON.stringify(
+        ETB_GAME_CONFIG: JSON.stringify(
             {
                 version: 1,
                 servers,

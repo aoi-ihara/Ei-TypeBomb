@@ -74,11 +74,10 @@ export async function getPlaygroundDistractorConfig(room: Room) {
             return (data ?? []) as unknown as DistractorTagRow[];
         },
         {
-            NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN:
-                process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN,
-            NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY,
-            POSTHOG_HOST: process.env.POSTHOG_HOST,
-            NEXT_PUBLIC_POSTHOG_HOST: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+            NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE:
+                process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE,
+            NEXT_PUBLIC_ETB_API_POSTHOG_URL: process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL,
         },
+        (error) => serverError("Distractor tags unavailable", error, "DB", "learning.distractor_tags", { outcome: "degraded", fallback: "random_choices" }),
     );
 }

@@ -49,12 +49,12 @@ test("MCP authorization server with real PostgreSQL and HTTP", async (t) => {
         use: "sig",
     };
     Object.assign(process.env, {
-        ETB_BASE_URL: issuer,
+        ETB_PUBLIC_URL: issuer,
         ETB_MCP_OAUTH_ENABLED: "true",
         ETB_MCP_DATABASE_URL: databaseUrl,
-        ETB_MCP_SIGNING_JWKS: JSON.stringify({ keys: [jwk] }),
-        ETB_MCP_STORAGE_KEY: randomBytes(32).toString("base64url"),
-        ETB_MCP_COOKIE_KEYS: randomBytes(48).toString("base64url"),
+        ETB_MCP_JWT_SIGNING_JWKS: JSON.stringify({ keys: [jwk] }),
+        ETB_MCP_STORAGE_ENCRYPTION_KEY: randomBytes(32).toString("base64url"),
+        ETB_MCP_COOKIE_SIGNING_KEYS: randomBytes(48).toString("base64url"),
     });
     const db = new Pool({ connectionString: databaseUrl });
     // Supabase has these roles already; a vanilla local PostgreSQL test database

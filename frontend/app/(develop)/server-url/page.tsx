@@ -45,7 +45,7 @@ export default function ServerUrl() {
         } catch (cause) {
             error =
                 cause instanceof Error
-                    ? cause.message.replaceAll("ETB_CLUSTER_CONFIG", "JSON")
+                    ? cause.message.replaceAll("ETB_GAME_CONFIG", "JSON")
                     : "JSONの形式が正しくありません。";
         }
     }

@@ -76,11 +76,11 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
     "2024-11-05",
 ]);
 const serverInfo = { name: "ei-typebomb", version: "1.0.0" };
-const projectToken = process.env.NEXT_PUBLIC_POSTHOG_KEY;
+const projectToken = process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
 const analytics = projectToken
     ? new PostHogMCP(projectToken, {
           host:
-              process.env.NEXT_PUBLIC_POSTHOG_HOST ||
+              process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL ||
               "https://us.i.posthog.com",
           serverBuild: process.env.VERCEL_GIT_COMMIT_SHA,
           requestTimeout: 2000,

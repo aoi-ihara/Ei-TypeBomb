@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getEtbBaseUrl } from "@/lib/config/base-url";
+import { getEtbMetadataOrigin } from "@/lib/config/base-url";
 import { Suspense } from "react";
 import "./globals.css";
 import Cursor from "@/components/ui/Cursor";
@@ -41,11 +41,19 @@ const notoSerifJp = Noto_Serif_JP({
     display: "swap",
 });
 
+// Unconfigured builds omit canonical URLs rather than guessing a domain.
+// Auth and OAuth continue to require the explicitly configured trusted origin.
+const metadataOrigin = getEtbMetadataOrigin();
+if (!metadataOrigin)
+    console.warn(
+        "ETB_PUBLIC_URL is not configured; canonical metadata is omitted.",
+    );
+
 export const metadata: Metadata = {
-    ...(process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true"
+    ...(!metadataOrigin || process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true"
         ? { robots: { index: false, follow: false } }
         : {}),
-    metadataBase: new URL(getEtbBaseUrl()),
+    ...(metadataOrigin ? { metadataBase: new URL(metadataOrigin) } : {}),
     title: "ETB",
     description:
         "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。",
@@ -53,16 +61,11 @@ export const metadata: Metadata = {
         title: "ETB",
         description:
             "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。",
-        url: getEtbBaseUrl(),
+        ...(metadataOrigin ? { url: metadataOrigin } : {}),
         siteName: "ETB",
-        images: [
-            {
-                url: "/hero.png",
-                width: 1280,
-                height: 640,
-                alt: "ETB",
-            },
-        ],
+        images: metadataOrigin
+            ? [{ url: "/hero.png", width: 1280, height: 640, alt: "ETB" }]
+            : [],
         type: "website",
     },
     twitter: {
@@ -70,7 +73,7 @@ export const metadata: Metadata = {
         title: "ETB",
         description:
             "好きな問題を使って、友達と一緒にタイピングゲームをプレイしながら学習できるオンラインゲーム。",
-        images: ["/hero.png"],
+        images: metadataOrigin ? ["/hero.png"] : [],
     },
     icons: {
         icon: [

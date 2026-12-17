@@ -20,6 +20,7 @@ function load({
     const exports = {};
     const dependencies = {
         "server-only": {},
+        "@/lib/server-console": { serverError: (...args) => errors.push(args) },
         "@/lib/auth/session": {
             getUser: async () => {
                 if (authFailure) throw Error("auth unavailable");

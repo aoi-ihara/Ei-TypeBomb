@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
@@ -76,7 +77,8 @@ export default function ProfileSetupForm({
                         }
                         startNavigationProgress();
                         router.replace(destination);
-                    } catch {
+                    } catch (error) {
+                        reportClientIncident("account.profile_request", error);
                         setError("通信に失敗しました。再度お試しください。");
                     } finally {
                         lock.current = false;

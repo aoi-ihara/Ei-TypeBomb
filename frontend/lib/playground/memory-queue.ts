@@ -1,3 +1,4 @@
+import { reportClientIncident } from "../analytics/client-incidents";
 import type { ItemMemoryState } from "./memory";
 import {
     MEMORY_BATCH_SIZE,
@@ -71,11 +72,13 @@ export async function readMemoryWithPending<
             try {
                 const entry = readEntry(storage, key);
                 if (entry && !entry.rejected) before.push(entry);
-            } catch {
+            } catch (error) {
+                reportClientIncident("learning.storage_corrupt", error, true, { outcome: "degraded" });
                 // Skip unreadable entries without discarding other snapshots.
             }
         }
-    } catch {
+    } catch (error) {
+        reportClientIncident("learning.storage_read", error, true, { outcome: "degraded" });
         // Storage may be unavailable; the normal remote read still works.
     }
 
@@ -90,7 +93,8 @@ export async function readMemoryWithPending<
         if (!entry.key.startsWith(prefix)) continue;
         try {
             if (readEntry(getStorage(), entry.key)?.rejected) continue;
-        } catch {
+        } catch (error) {
+            reportClientIncident("learning.storage_corrupt", error, true, { outcome: "degraded" });
             // An unreadable entry might have been quarantined during the read.
             // Keep the DB value unless the current entry can be checked.
             continue;
@@ -158,7 +162,8 @@ export class MemoryQueue {
         const entry: Entry = { key, value, legacy };
         try {
             this.options.storage().setItem(key, JSON.stringify(entry));
-        } catch {
+        } catch (error) {
+            reportClientIncident("learning.storage_write", error, true, { outcome: "degraded", fallback: "volatile_memory" });
             this.volatile.set(key, entry);
         }
         return key;
@@ -178,7 +183,8 @@ export class MemoryQueue {
                 storage.getItem(key) === original
             )
                 storage.removeItem(key);
-        } catch {
+        } catch (error) {
+            reportClientIncident("learning.storage_corrupt", error, true, { outcome: "degraded" });
             // Retain unreadable legacy storage for recovery.
         }
     }
@@ -202,11 +208,14 @@ export class MemoryQueue {
                         !this.volatile.has(key)
                     )
                         entries.push(entry);
-                } catch {
+                } catch (error) {
+                    reportClientIncident("learning.storage_corrupt", error, true, { outcome: "degraded" });
                     // Leave unreadable entries intact and continue scanning.
                 }
             }
-        } catch {}
+        } catch (error) {
+            reportClientIncident("learning.storage_read", error, true, { outcome: "degraded" });
+        }
         return entries;
     }
 
@@ -271,7 +280,8 @@ export class MemoryQueue {
             const storage = this.options.storage();
             if (storage.getItem(entry.key) !== null)
                 storage.setItem(entry.key, JSON.stringify(rejected));
-        } catch {
+        } catch (error) {
+            reportClientIncident("learning.storage_write", error, true, { outcome: "degraded", fallback: "volatile_memory" });
             // Hide in this runtime even when quota prevents rewriting the entry.
             this.volatile.set(entry.key, rejected);
         }
@@ -431,7 +441,8 @@ export class MemoryQueue {
                 result = await this.options.send(
                     batch.map(({ memory }) => memory),
                 );
-            } catch {
+            } catch (error) {
+                reportClientIncident("learning.sync_request", error, true, { outcome: "failed", retryable: true });
                 result = { type: "temporary" };
             }
 

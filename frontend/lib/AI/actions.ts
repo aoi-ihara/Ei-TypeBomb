@@ -1,5 +1,6 @@
 "use server";
 
+import { serverError } from "@/lib/server-console";
 import { generateWords } from "./generateWords";
 import { validateGenerationTheme } from "./generation-limits.mjs";
 import {
@@ -30,7 +31,8 @@ export async function generateWordsAction(
 
         return { words };
     } catch (error) {
-        console.error("Gemini generation failed:", error);
+        if (!(error instanceof GenerationUsageError))
+            serverError("Gemini generation failed", error, "SERVER", "ai.generate_words");
         return {
             error:
                 error instanceof GenerationUsageError

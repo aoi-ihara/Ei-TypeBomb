@@ -37,10 +37,8 @@ export type DistractorTagRow = {
 };
 
 type FlagEnvironment = {
-    NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN?: string;
-    NEXT_PUBLIC_POSTHOG_KEY?: string;
-    POSTHOG_HOST?: string;
-    NEXT_PUBLIC_POSTHOG_HOST?: string;
+    NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE?: string;
+    NEXT_PUBLIC_ETB_API_POSTHOG_URL?: string;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -116,7 +114,7 @@ async function fetchSimilarityStrength(
     signal: AbortSignal,
 ): Promise<number> {
     const token =
-        env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || env.NEXT_PUBLIC_POSTHOG_KEY;
+        env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
     if (!token) return DEFAULT_SIMILARITY_STRENGTH;
     try {
         // Assignment is room-scoped, not player-scoped, so all online players
@@ -129,8 +127,7 @@ async function fetchSimilarityStrength(
             n.toString(16).padStart(2, "0"),
         ).join("");
         const host = (
-            env.POSTHOG_HOST ||
-            env.NEXT_PUBLIC_POSTHOG_HOST ||
+            env.NEXT_PUBLIC_ETB_API_POSTHOG_URL ||
             "https://us.i.posthog.com"
         ).replace(/\/$/, "");
         const response = await fetch(host + "/flags?v=2", {
@@ -298,6 +295,7 @@ export async function loadRoomDistractorConfig(
         signal: AbortSignal,
     ) => Promise<readonly DistractorTagRow[]>,
     env: FlagEnvironment,
+    onFailure?: (error: unknown) => void,
 ): Promise<DistractorConfig | undefined> {
     try {
         if (items.length < 2) return;
@@ -305,7 +303,7 @@ export async function loadRoomDistractorConfig(
         const rows: DistractorTagRow[] = [];
         let signature: string | undefined;
         for (let offset = 0; ; offset += DISTRACTOR_PAGE_SIZE) {
-            if (deadline.aborted) return;
+            if (deadline.aborted) throw new Error("Distractor lookup timeout");
             const page = await readPage(offset, deadline);
             for (const row of page) {
                 // Each page contains only current scores. If the master changes
@@ -318,7 +316,8 @@ export async function loadRoomDistractorConfig(
             if (page.length < DISTRACTOR_PAGE_SIZE) break;
         }
         const config = buildDistractorConfig(items, rows);
-        if (!config || deadline.aborted) return;
+        if (deadline.aborted) throw new Error("Distractor lookup timeout");
+        if (!config) return;
         return {
             ...config,
             similarityStrength: await fetchSimilarityStrength(
@@ -327,9 +326,10 @@ export async function loadRoomDistractorConfig(
                 deadline,
             ),
         };
-    } catch {
-        // Missing migrations, RLS denial, network failures and untagged rooms
-        // all fall back to the original random choice generation.
+    } catch (error) {
+        // Expected untagged rooms return above. Report operational failures only.
+        try { onFailure?.(error); } catch { /* reporting is best effort */ }
+        // Preserve the original random choice generation.
         return;
     }
 }

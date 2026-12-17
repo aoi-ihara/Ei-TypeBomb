@@ -7,8 +7,8 @@ import { serverError } from "@/lib/server-console";
 // Public data reads work without cookies in ISR, MCP and anonymous requests.
 const createPublicClient = () =>
     createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE!,
         { auth: { autoRefreshToken: false, persistSession: false } },
     );
 

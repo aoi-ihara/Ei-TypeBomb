@@ -22,7 +22,7 @@ const key = (
     "etb:mcp-search:v1:" +
     encodeURIComponent(
         process.env.UPSTASH_CACHE_NAMESPACE ??
-            process.env.NEXT_PUBLIC_SUPABASE_URL ??
+            process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL ??
             getDeploymentCacheNamespace(),
     ) +
     ":" +

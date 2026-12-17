@@ -441,22 +441,21 @@ before(
             cwd: app,
             env: {
                 ...process.env,
-                ETB_BASE_URL: "https://etb.test",
+                ETB_PUBLIC_URL: "https://etb.test",
                 NEXT_TELEMETRY_DISABLED: "1",
                 NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fontFixture,
                 NEXT_PUBLIC_BETA_ENVIRONMENT: "false",
-                NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "fixture-token",
-                NEXT_PUBLIC_POSTHOG_HOST: `http://127.0.0.1:${db.address().port}`,
-                NEXT_PUBLIC_POSTHOG_KEY: "",
-                ETB_CLUSTER_CONFIG: "",
-                NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${db.address().port}`,
-                NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-anon",
-                SUPABASE_SERVICE_ROLE_KEY: "fixture-service",
-                UPSTASH_REDIS_REST_URL: "",
-                UPSTASH_REDIS_REST_TOKEN: "",
+                NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE: "fixture-token",
+                NEXT_PUBLIC_ETB_API_POSTHOG_URL: `http://127.0.0.1:${db.address().port}`,
+                ETB_GAME_CONFIG: "",
+                NEXT_PUBLIC_ETB_API_SUPABASE_URL: `http://127.0.0.1:${db.address().port}`,
+                NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "fixture-anon",
+                ETB_API_SUPABASE_SECRET: "fixture-service",
+                ETB_API_UPSTASH_URL: "",
+                ETB_API_UPSTASH_SECRET: "",
                 JWT_KEY_ID: keyId,
-                JWT_PUBLIC_KEY: JSON.stringify(await exportJWK(publicKey)),
-                JWT_PRIVATE_KEY: await exportPKCS8(privateKey),
+                ETB_GAME_JWT_PUBLIC: JSON.stringify(await exportJWK(publicKey)),
+                ETB_GAME_JWT_PRIVATE: await exportPKCS8(privateKey),
             },
         };
         function runNext(args) {
@@ -671,6 +670,20 @@ test(
             await page.route("**/ingest/**", (route) =>
                 route.fulfill({ json: {} }),
             );
+            // The SDK uses the local fixture host, not the production proxy.
+            await page.route(
+                (url) =>
+                    url.origin === `http://127.0.0.1:${db.address().port}` &&
+                    /^\/(?:flags|batch|e|i\/v0\/e|decide|static|array)(?:\/|$)/.test(url.pathname),
+                (route) => route.fulfill({ json: {} }),
+            );
+            // Make the initial local capture rejection deterministic.
+            await page.addInitScript(() => {
+                Object.defineProperty(navigator, "webdriver", {
+                    configurable: true,
+                    value: true,
+                });
+            });
             await page.goto(origin + "/latest");
             await page
                 .getByRole("navigation", { name: "ページナビゲーション" })
@@ -1907,16 +1920,23 @@ test(
 );
 
 test(
-    "room search falls back to keywords and logs its diagnostics to the console",
+    "room search falls back to keywords and reports unexpected incidents",
     { timeout: 60_000 },
     async () => {
         const browser = await chromium.launch();
         try {
             const page = await browser.newPage();
             const logs = [];
+            const incidents = [];
             page.on("console", (message) => {
                 if (message.text().startsWith("[room-search]"))
                     logs.push(message.type());
+            });
+            await page.route("**/ingest/i/v0/e/", async (route) => {
+                const payload = route.request().postDataJSON();
+                if (payload?.properties?.operation === "room.semantic_search_request")
+                    incidents.push(payload);
+                await route.fulfill({ json: {} });
             });
             const replies = [
                 (route) =>
@@ -1964,9 +1984,36 @@ test(
                 rooms[7].id,
             );
             await expect(cards).toHaveCount(5);
-            await expect
-                .poll(() => logs)
-                .toEqual(["info", "warning", "warning"]);
+            // An ordinary keyword fallback is informational. Unexpected
+            // failures are reported to PostHog instead of console warnings.
+            await expect.poll(() => logs).toEqual(["info"]);
+            if (production) {
+                await expect.poll(() => incidents.map(({ event, properties }) => ({
+                    event,
+                    code: properties.error_code,
+                    outcome: properties.outcome,
+                    fallback: properties.fallback,
+                    personProfile: properties.$process_person_profile,
+                }))).toEqual([
+                    {
+                        event: "$exception",
+                        code: "operation_failed",
+                        outcome: "degraded",
+                        fallback: "keyword_search",
+                        personProfile: false,
+                    },
+                    {
+                        event: "$exception",
+                        code: "TypeError",
+                        outcome: "degraded",
+                        fallback: "keyword_search",
+                        personProfile: false,
+                    },
+                ]);
+            } else {
+                assert.deepEqual(incidents, []);
+            }
+            assert.equal(replies.length, 0);
             await expect(
                 page.getByText(
                     /キーワード検索の結果を表示しています|AI検索は|AI search unavailable/,
