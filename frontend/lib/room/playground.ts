@@ -28,7 +28,7 @@ export const getPlaygroundRoom = async (
         .maybeSingle();
 
     if (error) {
-        serverError("failed to fetch playground room", error, "DB");
+        serverError("failed to fetch playground room", error, "DB", "room.playground");
         return null;
     }
 

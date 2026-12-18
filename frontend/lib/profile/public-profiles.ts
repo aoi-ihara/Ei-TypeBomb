@@ -80,6 +80,7 @@ export const getUsernamesByUserId = async (userIds: string[]) => {
                 "failed to load public usernames for room list",
                 error,
                 "DB",
+                "profile.public_usernames",
             );
             continue;
         }

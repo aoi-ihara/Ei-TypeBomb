@@ -45,6 +45,6 @@ export const recordRoomPlay = async (
         }
     } catch (error) {
         // A recording failure must not prevent a player from entering.
-        serverError("Failed to record room play", error, "DB", "room.record_play");
+        serverError("Failed to record room play", error, "DB", "room.record_play_exception");
     }
 };

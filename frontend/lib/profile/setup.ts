@@ -60,7 +60,7 @@ async function writeProfile(
             if (!current.error && current.data) return null;
             if (!current.error)
                 return "このユーザー名はすでに使用されています。";
-            serverError("Failed to resolve profile conflict", current.error, "DB", "profile.setup_lookup");
+            serverError("Failed to resolve profile conflict", current.error, "DB", "profile.setup_conflict_lookup");
             return "プロフィールを設定できませんでした。再度お試しください。";
         }
         serverError("Failed to complete profile", error, "DB", "profile.setup");
