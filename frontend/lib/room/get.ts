@@ -51,13 +51,16 @@ type PublicRoomRpcRow = {
 export const getRoomRouteFromLink = async (link: string) => {
     const room = await getRoomRouteData(link);
     if (!room) return null;
-    if (room.visibility === "private" && room.ownerId !== await getUser() &&
-        !(await readRoomAccess(room.id))?.has_password) return null;
+    if (
+        room.visibility === "private" &&
+        room.ownerId !== (await getUser()) &&
+        !(await readRoomAccess(room.id))?.has_password
+    )
+        return null;
     return { id: room.id, link: room.link };
 };
 
-const ROOM_PAGE_COLUMNS =
-    `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility, edit_version`;
+const ROOM_PAGE_COLUMNS = `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility, edit_version`;
 
 // Public and unlisted contents may be cached; private rows are always
 // resolved directly from Supabase before applying request-specific auth.
@@ -93,8 +96,12 @@ const getCachedRoomPageDataFromLink = cache(
         if (data) {
             // Redis can contain content from an earlier visibility or alias.
             const current = await getRoomRouteData(link);
-            if (current?.id !== data.id || current.visibility !== data.visibility ||
-                current.link !== (data.link ?? data.id)) data = null;
+            if (
+                current?.id !== data.id ||
+                current.visibility !== data.visibility ||
+                current.link !== (data.link ?? data.id)
+            )
+                data = null;
         }
 
         if (!data) {
@@ -146,20 +153,33 @@ const getCachedRoomPageDataFromLink = cache(
             data.visibility === "private" ? await getUser() : claimedViewerId;
         const isOwner = userId !== null && data.user_id === userId;
         const isPrivate = data.visibility === "private";
-        const authorized = isOwner || !isPrivate || (data.edit_version !== undefined &&
-            await isPrivateRoomRevisionAuthorized(data.id, data.edit_version));
-        const requiresPassword = isPrivate && !authorized &&
+        const authorized =
+            isOwner ||
+            !isPrivate ||
+            (data.edit_version !== undefined &&
+                (await isPrivateRoomRevisionAuthorized(
+                    data.id,
+                    data.edit_version,
+                )));
+        const requiresPassword =
+            isPrivate &&
+            !authorized &&
             (await readRoomAccess(data.id))?.has_password === true;
         if (!authorized && !requiresPassword) return null;
         const canViewDetails = authorized;
         // Legacy password gates require no owner lookup and reveal no new URL.
-        const author = (canViewDetails || username) && data.user_id
-            ? await getRoomOwnerProfile(data.user_id)
-            : null;
+        const author =
+            (canViewDetails || username) && data.user_id
+                ? await getRoomOwnerProfile(data.user_id)
+                : null;
         // Only public rooms with a known owner profile may correct a wrong handle.
         // Do not disclose canonical addresses for unlisted or private rooms.
-        if (username && author?.username !== username &&
-            (data.visibility !== "public" || !author?.username)) return null;
+        if (
+            username &&
+            author?.username !== username &&
+            (data.visibility !== "public" || !author?.username)
+        )
+            return null;
 
         const items = Array.isArray(data.items) ? (data.items as Item[]) : [];
 
@@ -171,7 +191,9 @@ const getCachedRoomPageDataFromLink = cache(
                   explanation: data.explanation ?? undefined,
                   maxPlayers: data.max_players ?? 2,
                   bombCount: data.bomb_count ?? null,
-                  disabledFormats: orderedDisabledFormats(data.disabled_formats),
+                  disabledFormats: orderedDisabledFormats(
+                      data.disabled_formats,
+                  ),
                   gameDuration: data.game_duration ?? 20,
                   createdAt: data.created_at ?? undefined,
                   updatedAt: data.updated_at ?? undefined,
@@ -187,7 +209,6 @@ const getCachedRoomPageDataFromLink = cache(
             link: data.link ?? data.id,
             requiresPassword,
             authorized,
-            // Viewing a room does not imply that the visitor is signed in.
             isSignedIn: userId !== null,
             isOwner,
             room,
@@ -197,8 +218,10 @@ const getCachedRoomPageDataFromLink = cache(
     },
 );
 
-export const getRoomPageDataFromLink = async (link: string, username?: string) =>
-    getCachedRoomPageDataFromLink(link, username);
+export const getRoomPageDataFromLink = async (
+    link: string,
+    username?: string,
+) => getCachedRoomPageDataFromLink(link, username);
 
 export const getRoomStatusFromId = async (id: string) => {
     if (!isUUID(id, 4)) return null;
@@ -392,7 +415,9 @@ export const getRoomPlayInfoFromId = async (id: string) => {
     const [{ data, error }, userId] = await Promise.all([
         supabase
             .from("rooms")
-            .select(`id, title, user_id, explanation, visibility, edit_version, ${ROOM_ITEMS_SELECT}, link`)
+            .select(
+                `id, title, user_id, explanation, visibility, edit_version, ${ROOM_ITEMS_SELECT}, link`,
+            )
             .eq("id", id)
             .maybeSingle(),
         getUser(),
@@ -412,8 +437,13 @@ export const getRoomPlayInfoFromId = async (id: string) => {
 
     const isPrivate = data.visibility === "private";
     const isOwner = userId !== null && data.user_id === userId;
-    const authorized = isOwner || !isPrivate || (await isPrivateRoomRevisionAuthorized(id, data.edit_version));
-    const requiresPassword = isPrivate && !authorized &&
+    const authorized =
+        isOwner ||
+        !isPrivate ||
+        (await isPrivateRoomRevisionAuthorized(id, data.edit_version));
+    const requiresPassword =
+        isPrivate &&
+        !authorized &&
         (await readRoomAccess(id))?.has_password === true;
     if (!authorized && !requiresPassword) return null;
     const canViewDetails = authorized;
@@ -459,7 +489,8 @@ export const getRoomMetadataFromId = async (id: string) => {
         isOwner ||
         (await isPrivateRoomRevisionAuthorized(id, data.edit_version));
 
-    if (!canViewDetails && !(await readRoomAccess(id))?.has_password) return null;
+    if (!canViewDetails && !(await readRoomAccess(id))?.has_password)
+        return null;
 
     return {
         // Never send private room details to an unauthenticated browser,
@@ -477,8 +508,7 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
     if (!link) return null;
 
     const supabase = await createAdminClient();
-    const fields =
-        `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
+    const fields = `id, title, user_id, explanation, max_players, bomb_count, disabled_formats, created_at, updated_at, edit_version, ${ROOM_ITEMS_SELECT}, link, game_duration, visibility`;
     // Only the current link opens an editor. A UUID-shaped link is still a
     // link, never a fallback to the room's internal ID.
     const { data, error } = await supabase
@@ -493,7 +523,8 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
     }
     if (!data) return null;
 
-    const access = data.visibility === "private" ? await readRoomAccess(data.id) : null;
+    const access =
+        data.visibility === "private" ? await readRoomAccess(data.id) : null;
     if (data.visibility === "private" && !access) return null;
     serverLog("DB", "room fetched");
     return {
@@ -538,11 +569,12 @@ export const getRoomFromId = async (id: string) => {
     }
 
     if (!data || data.user_id !== userId) {
-        serverError("room access denied", undefined, "AUTH");
+        serverLog("AUTH", "room access denied");
         return null;
     }
 
-    const access = data.visibility === "private" ? await readRoomAccess(data.id) : null;
+    const access =
+        data.visibility === "private" ? await readRoomAccess(data.id) : null;
     if (data.visibility === "private" && !access) return null;
     serverLog("DB", "room fetched");
     return {

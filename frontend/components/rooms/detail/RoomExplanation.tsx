@@ -13,7 +13,9 @@ function textRects(element: HTMLElement) {
 
     const range = document.createRange();
     // Measure rendered text runs so trailing whitespace does not count as a visible change.
-    return Array.from((text.textContent ?? "").matchAll(/[^ \t\r\n\f]+/g)).flatMap((match) => {
+    return Array.from(
+        (text.textContent ?? "").matchAll(/[^ \t\r\n\f]+/g),
+    ).flatMap((match) => {
         range.setStart(text, match.index);
         range.setEnd(text, match.index + match[0].length);
         return Array.from(range.getClientRects());
@@ -28,7 +30,8 @@ function layoutsDiffer(
     if (
         preview.clientHeight > collapsed.clientHeight ||
         preview.clientHeight !== expanded.clientHeight
-    ) return true;
+    )
+        return true;
 
     // Compare unclamped text geometry. WebKit can report overflow and
     // different text rectangles for a clamp even when no line is hidden.
@@ -36,10 +39,14 @@ function layoutsDiffer(
     const after = textRects(expanded);
     // WebKit rounds text ranges at preserved spaces to whole CSS pixels.
     const differs = (a: number, b: number) => Math.abs(a - b) > 1;
-    return before.length !== after.length || before.some((rect, index) =>
-        differs(rect.x, after[index].x) ||
-        differs(rect.y, after[index].y) ||
-        differs(rect.width, after[index].width),
+    return (
+        before.length !== after.length ||
+        before.some(
+            (rect, index) =>
+                differs(rect.x, after[index].x) ||
+                differs(rect.y, after[index].y) ||
+                differs(rect.width, after[index].width),
+        )
     );
 }
 

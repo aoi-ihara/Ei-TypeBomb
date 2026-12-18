@@ -12,15 +12,16 @@ const TIMEOUT_MS = 1000;
 function getUpstashConfig() {
     if (process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true") return null;
 
-    const url = process.env.UPSTASH_REDIS_REST_URL;
-    const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const url = process.env.ETB_API_UPSTASH_URL;
+    const token = process.env.ETB_API_UPSTASH_SECRET;
     return url && token ? { url, token } : null;
 }
 
 export const isUpstashConfigured = () => getUpstashConfig() !== null;
 
 export const getDeploymentCacheNamespace = () => {
-    const environment = process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "local";
+    const environment =
+        process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "local";
     const branch =
         environment === "preview"
             ? ":" + (process.env.VERCEL_GIT_COMMIT_REF ?? "default")

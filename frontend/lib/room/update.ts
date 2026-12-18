@@ -1,9 +1,17 @@
 "use server";
-import { isDisabledFormats, orderedDisabledFormats } from "../../../backend/shared/study-formats";
+import { serverError } from "@/lib/server-console";
+import {
+    isDisabledFormats,
+    orderedDisabledFormats,
+} from "../../../backend/shared/study-formats";
 import { prepareRoomUpdate } from "./prepare-update";
 import { revalidateRoomContent } from "./revalidate";
 import { invalidatePublicRooms } from "./get";
-import { blockRoomDataCache, invalidateRoomDataCache, releaseRoomDataCache } from "./room-data-cache";
+import {
+    blockRoomDataCache,
+    invalidateRoomDataCache,
+    releaseRoomDataCache,
+} from "./room-data-cache";
 import { validRoomUpdate } from "./partial-update";
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
 
@@ -33,7 +41,7 @@ export const updateRoomFromId = async (
     expectedEditVersion: number,
 ): Promise<RoomUpdateResult> => {
     if (!Number.isSafeInteger(expectedEditVersion) || expectedEditVersion < 0) {
-        return { status: "error", message: "ルームの更新番号が不正です。" };
+        return { status: "error", message: "セットの更新番号が不正です。" };
     }
     room = validRoomUpdate(room);
     const validationErrors: string[] = [];
@@ -78,7 +86,10 @@ export const updateRoomFromId = async (
     if (room.disabledFormats !== undefined) {
         if (!isDisabledFormats(room.disabledFormats))
             validationErrors.push("学習形式の設定が不正です。");
-        else updateData.disabled_formats = orderedDisabledFormats(room.disabledFormats);
+        else
+            updateData.disabled_formats = orderedDisabledFormats(
+                room.disabledFormats,
+            );
     }
 
     if (room.gameDuration !== undefined) {
@@ -152,7 +163,7 @@ export const updateRoomFromId = async (
     );
     if (prepared.status === "conflict") return { status: "conflict" };
     if (prepared.status === "error")
-        return { status: "error", message: "ルームを取得できませんでした。" };
+        return { status: "error", message: "セットを取得できませんでした。" };
     // Only an authenticated owner editing the current version may spend hashing
     // resources. Keep the conditional UPDATE below to fence edits during hashing.
     if (shouldUpdatePassword && typeof pendingPassword === "string") {
@@ -160,37 +171,50 @@ export const updateRoomFromId = async (
         if (hashed === null) {
             return {
                 status: "error",
-                message: "パスワードの変更が混み合っています。少し待ってから再度お試しください。",
+                message:
+                    "パスワードの変更が混み合っています。少し待ってから再度お試しください。",
             };
         }
         updateData.password = hashed;
     }
     updateData.items = prepared.items;
     const restrictsAccess =
-        updateData.visibility === "private" && prepared.previousVisibility !== "private";
+        updateData.visibility === "private" &&
+        prepared.previousVisibility !== "private";
     let privacyFence: string | null = null;
     if (restrictsAccess) {
         try {
-            privacyFence = await blockRoomDataCache(room.id, prepared.previousLink, room.link);
+            privacyFence = await blockRoomDataCache(
+                room.id,
+                prepared.previousLink,
+                room.link,
+            );
         } catch {
-            return { status: "error", message: "ルームの公開設定を安全に変更できませんでした。もう一度お試しください。" };
+            return {
+                status: "error",
+                message:
+                    "セットの公開設定を安全に変更できませんでした。もう一度お試しください。",
+            };
         }
     }
-    const { data, error: updateError } = await supabase
-        .rpc("write_room", {
-            p_room_id: room.id,
-            p_user_id: userId,
-            p_expected_version: expectedEditVersion,
-            p_patch: updateData,
-        });
+    const { data, error: updateError } = await supabase.rpc("write_room", {
+        p_room_id: room.id,
+        p_user_id: userId,
+        p_expected_version: expectedEditVersion,
+        p_patch: updateData,
+    });
 
     if (restrictsAccess && (updateError || !data)) {
         // The DB update did not commit; release the temporary cache fence.
-        await releaseRoomDataCache(privacyFence, room.id, prepared.previousLink, room.link);
+        await releaseRoomDataCache(
+            privacyFence,
+            room.id,
+            prepared.previousLink,
+            room.link,
+        );
     }
 
     if (updateError) {
-        console.error(updateError);
         if (updateError.code === "23505") {
             return {
                 status: "error",
@@ -204,9 +228,10 @@ export const updateRoomFromId = async (
                 message: "公開設定とパスワードの組み合わせが正しくありません。",
             };
         }
+        serverError("Failed to update room", updateError, "DB", "room.update");
         return {
             status: "error",
-            message: "ルームを保存できませんでした。もう一度お試しください。",
+            message: "セットを保存できませんでした。もう一度お試しください。",
         };
     }
     if (!data) {
@@ -217,27 +242,41 @@ export const updateRoomFromId = async (
             .eq("user_id", userId)
             .maybeSingle();
 
+        if (lookupError)
+            serverError("Failed to check room update conflict", lookupError, "DB", "room.update_lookup");
         if (!lookupError && existing) return { status: "conflict" };
         return {
             status: "error",
-            message: "ルームが見つからないか、アクセス権限がありません。",
+            message: "セットが見つからないか、アクセス権限がありません。",
         };
     }
 
     await Promise.all([
         invalidatePublicRooms(),
         restrictsAccess
-            ? releaseRoomDataCache(privacyFence, room.id, prepared.previousLink, room.link)
-            : invalidateRoomDataCache(room.id, prepared.previousLink, room.link),
+            ? releaseRoomDataCache(
+                  privacyFence,
+                  room.id,
+                  prepared.previousLink,
+                  room.link,
+              )
+            : invalidateRoomDataCache(
+                  room.id,
+                  prepared.previousLink,
+                  room.link,
+              ),
     ]);
-    // Also expires old aliases and lists in the calling browser after a commit.
     revalidateRoomContent();
 
     const posthog = getPostHogClient();
     posthog.capture({
         distinctId: userId,
         event: "room_updated",
-        properties: { room_id: room.id, visibility: room.visibility ?? prepared.previousVisibility, app: "ei-typebomb" },
+        properties: {
+            room_id: room.id,
+            visibility: room.visibility ?? prepared.previousVisibility,
+            app: "ei-typebomb",
+        },
     });
     await posthog.shutdown();
 

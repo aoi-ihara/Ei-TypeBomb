@@ -15,7 +15,9 @@
     "author": "",
     "license": "MIT",
     "type": "commonjs",
-    "engines": { "node": ">=22.13.0" },
+    "engines": {
+        "node": ">=22.13.0"
+    },
     "dependencies": {
         "@supabase/supabase-js": "^2.119.2",
         "dotenv": "^17.4.2",

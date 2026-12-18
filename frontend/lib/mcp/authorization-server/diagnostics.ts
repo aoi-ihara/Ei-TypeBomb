@@ -55,8 +55,16 @@ export function logOAuthServerFailure(
     stage: OAuthFailureStage = "unknown",
 ): void {
     const code = oauthFailureCode(error);
-    console.error("[MCP OAuth] request could not be completed", { code, stage });
-    reportServerIncident({ service: "mcp-oauth", code, stage, source: "oauth" });
+    console.error("[MCP OAuth] request could not be completed", {
+        code,
+        stage,
+    });
+    reportServerIncident({
+        service: "mcp-oauth",
+        code,
+        stage,
+        source: "oauth",
+    });
 }
 
 /** Log only a fixed endpoint label and HTTP status, never client secrets,

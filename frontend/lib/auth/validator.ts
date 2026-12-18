@@ -1,4 +1,8 @@
 import { promptLengthError, answerLengthError } from "../room/item-limits.mjs";
+import {
+    isValidDisplayName,
+    MAX_DISPLAY_NAME_LENGTH,
+} from "../../../backend/shared/displayName";
 import type { Item } from "@/type";
 
 export const validateEmail = (email?: string) => {
@@ -56,7 +60,9 @@ export const validateItems = (items?: Item[]) => {
         ids.add(item.id);
 
         if (item.type === "typed_recall") {
-            const lengthError = promptLengthError(item.prompt) ?? answerLengthError(item.answer);
+            const lengthError =
+                promptLengthError(item.prompt) ??
+                answerLengthError(item.answer);
             if (lengthError) return lengthError;
 
             if (!item.answer.trim()) {
@@ -120,11 +126,11 @@ export const validateTitle = (title?: string) => {
     const MAX_TITLE_LENGTH = 64;
 
     if (!title) {
-        return "ルーム名を入力してください。";
+        return "セット名を入力してください。";
     }
 
     if (title.length > MAX_TITLE_LENGTH) {
-        return "ルーム名は64文字以内で入力してください。";
+        return "セット名は64文字以内で入力してください。";
     }
 
     return null;
@@ -132,7 +138,8 @@ export const validateTitle = (title?: string) => {
 
 // Keep in sync with ei_typebomb_user_profiles_username_check.
 export const validateUsername = (username?: string) => {
-    if (typeof username !== "string" || !username) return "ユーザー名を入力してください。";
+    if (typeof username !== "string" || !username)
+        return "ユーザー名を入力してください。";
     if (username.length < 3 || username.length > 32)
         return "ユーザー名は3〜32文字で入力してください。";
     if (!/^[a-z0-9][a-z0-9_.-]{1,30}[a-z0-9]$/.test(username))
@@ -141,8 +148,13 @@ export const validateUsername = (username?: string) => {
 };
 
 export const validateDisplayName = (displayName?: string) => {
-    if (typeof displayName !== "string" || !displayName.trim()) return "表示名を入力してください。";
-    if (Array.from(displayName.trim()).length > 50) return "表示名は50文字以内で入力してください。";
+    if (typeof displayName !== "string" || !displayName.trim())
+        return "表示名を入力してください。";
+    const name = displayName.trim();
+    if (name.length > MAX_DISPLAY_NAME_LENGTH)
+        return "表示名は50文字以内で入力してください（絵文字など一部の文字は2文字分です）。";
+    if (!isValidDisplayName(name))
+        return "表示名に使用できない制御文字や書式文字が含まれています。";
     return null;
 };
 

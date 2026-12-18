@@ -24,7 +24,12 @@ export const getSession = async () => {
     const { data, error } = await supabase.auth.getSession();
     if (error) {
         if (error.name !== "AuthSessionMissingError") {
-            serverError("failed to get session", error, "AUTH", "auth.get_session");
+            serverError(
+                "failed to get session",
+                error,
+                "AUTH",
+                "auth.get_session",
+            );
         }
         return;
     }
@@ -37,7 +42,7 @@ export const getSession = async () => {
 const verifiedClaims = cache(async () => {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.getClaims();
-    return error ? null : data?.claims ?? null;
+    return error ? null : (data?.claims ?? null);
 });
 
 export const getClaimedViewerId = async () => {

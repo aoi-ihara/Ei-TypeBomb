@@ -1,9 +1,13 @@
+import { reportServerIncident } from "@/lib/server-incidents";
 import { NextResponse } from "next/server";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/db/server";
 import { getRoomSearchPrompts } from "@/lib/room/search-prompts";
 import { createRoomKeywordScorer } from "@/lib/room/exam-search";
+import { beginRoomSearch, MAX_ROOM_SEARCH_BODY_BYTES } from "./search-limits";
+import { iteratePublicRoomSearchRows } from "./public-search-rows";
+export { MAX_ROOM_SEARCH_BODY_BYTES } from "./search-limits";
 import {
     createSearchRequest,
     parseRoomTagScores,
@@ -14,12 +18,7 @@ import {
 } from "@/lib/room/search";
 
 const headers = { "Cache-Control": "private, no-store, max-age=0" };
-export const MAX_ROOM_SEARCH_BODY_BYTES = 1024;
 const maxJevRequestBytes = 96 * 1024;
-const cooldownMs = 5_000;
-const maxTrackedUsers = 1024;
-const pendingUsers = new Set<string>();
-const lastRequest = new Map<string, number>();
 
 const fail = (error: string, status: number) =>
     NextResponse.json({ error }, { status, headers });
@@ -82,16 +81,21 @@ function safeErrorDetails(cause: unknown) {
 }
 
 type RoomSearchIdentity =
-    | { userId: string; ipHash: null }
-    | { userId: null; ipHash: string };
+    { userId: string; ipHash: null } | { userId: null; ipHash: string };
 
 /** Server-only: callers must supply an identity from verified authentication or
  * the web route's trusted anonymous IP. Never accept identity from tool arguments. */
-export async function searchPublicRooms(query: string, { userId, ipHash }: RoomSearchIdentity) {
+export async function searchPublicRooms(
+    query: string,
+    { userId, ipHash }: RoomSearchIdentity,
+) {
     const requester = userId ?? ipHash;
     if (!requester) return keywordFallback();
     if (!query.trim()) return fail("検索ワードを入力してください。", 400);
-    if (Buffer.byteLength(JSON.stringify({ query }), "utf8") > MAX_ROOM_SEARCH_BODY_BYTES) {
+    if (
+        Buffer.byteLength(JSON.stringify({ query }), "utf8") >
+        MAX_ROOM_SEARCH_BODY_BYTES
+    ) {
         return fail("解析するデータが大きすぎます。", 413);
     }
 
@@ -104,6 +108,15 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
         cause?: unknown,
         upstreamStatus?: number,
     ) => {
+        reportServerIncident({
+            service: "web",
+            stage: "search",
+            code,
+            operation: "room.semantic_search",
+            outcome: "degraded",
+            fallback: "keyword_search",
+            status: upstreamStatus ?? status,
+        });
         console.warn("[room-search]", {
             requestId,
             code,
@@ -118,7 +131,7 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
         );
     };
 
-    const apiKey = process.env.JEV_API_KEY;
+    const apiKey = process.env.ETB_API_TYPESAFE_SECRET;
     if (!apiKey)
         return diagnosticFail(
             "JEV_NOT_CONFIGURED",
@@ -126,26 +139,12 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
             503,
         );
 
-    const now = Date.now();
-    for (const [id, timestamp] of lastRequest) {
-        if (now - timestamp >= cooldownMs) lastRequest.delete(id);
-    }
-    if (pendingUsers.has(requester) || lastRequest.has(requester)) {
-        return keywordFallback(5);
-    }
-    if (
-        pendingUsers.size >= maxTrackedUsers ||
-        lastRequest.size >= maxTrackedUsers
-    ) {
-        return keywordFallback(5);
-    }
-
-    pendingUsers.add(requester);
+    const releaseSearch = beginRoomSearch(requester);
+    if (!releaseSearch) return keywordFallback(5);
     let stage: FailureCode = "ROOM_FETCH_FAILED";
     let jevTimeout: AbortSignal | undefined;
     try {
         const supabase = await createAdminClient();
-        lastRequest.set(requester, Date.now());
         stage = "TAG_MASTER_FETCH_FAILED";
         const [masterResult, promptResult] = await Promise.allSettled([
             supabase
@@ -207,6 +206,14 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
             p_ip_hash: ipHash,
         });
         if (quota.error || !Number.isInteger(quota.data)) {
+            reportServerIncident({
+                service: "web",
+                stage: "search",
+                code: "USAGE_CHECK_FAILED",
+                operation: "room.semantic_search",
+                outcome: "degraded",
+                fallback: "keyword_search",
+            });
             return keywordFallback();
         }
         if (quota.data > 0) return keywordFallback(quota.data);
@@ -239,43 +246,28 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
         stage = "JEV_RESPONSE_INVALID";
         const tags = parseRoomTagScores(await response.json(), entries);
         stage = "ROOM_FETCH_FAILED";
-        const weights = Object.fromEntries(master.data.map(({ category, weight }) => [category, weight]));
+        const weights = Object.fromEntries(
+            master.data.map(({ category, weight }) => [category, weight]),
+        );
         const keywordScore = createRoomKeywordScorer(query);
         const matches: Parameters<typeof rankRoomMatches>[0] = [];
-        const pageSize = 500;
-        type PublicRoomSearchRow = {
-            id: string;
-            tags: unknown;
-            title: string | null;
-            link: string | null;
-            explanation: string | null;
-        };
-        // Isolate the Supabase query from the loop-carried cursor. The
-        // explicit function return type prevents recursive inference.
-        const fetchPage = async (cursor: string | null): Promise<PublicRoomSearchRow[]> => {
-            const page = supabase.from("rooms")
-                .select("id,tags,title,link,explanation").eq("visibility", "public").order("id").limit(pageSize);
-            const result = await (cursor === null ? page : page.gt("id", cursor));
-            if (result.error) throw result.error;
-            if (!result.data) throw new Error("Missing public room search rows");
-            return result.data;
-        };
-        let lastId: string | null = null;
-        for (;;) {
-            const data: PublicRoomSearchRow[] = await fetchPage(lastId);
-            for (const room of data) {
-                const scores = roomTagScoresSchema.safeParse(room.tags);
-                const keywordMatch = keywordScore(room);
-                matches.push({
-                    id: room.id,
-                    semantic: matchScore(tags, scores.success ? scores.data : {}, weights),
-                    ...keywordMatch,
-                });
-            }
-            if (data.length < pageSize) break;
-            lastId = data[data.length - 1].id;
+        for await (const room of iteratePublicRoomSearchRows(supabase)) {
+            const scores = roomTagScoresSchema.safeParse(room.tags);
+            const keywordMatch = keywordScore(room);
+            matches.push({
+                id: room.id,
+                semantic: matchScore(
+                    tags,
+                    scores.success ? scores.data : {},
+                    weights,
+                ),
+                ...keywordMatch,
+            });
         }
-        return NextResponse.json({ ids: rankRoomMatches(matches) }, { headers });
+        return NextResponse.json(
+            { ids: rankRoomMatches(matches) },
+            { headers },
+        );
     } catch (cause) {
         if (
             jevTimeout?.aborted &&
@@ -299,6 +291,6 @@ export async function searchPublicRooms(query: string, { userId, ipHash }: RoomS
             cause,
         );
     } finally {
-        pendingUsers.delete(requester);
+        releaseSearch();
     }
 }

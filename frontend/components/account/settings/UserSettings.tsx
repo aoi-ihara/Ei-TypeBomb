@@ -2,41 +2,73 @@
 
 import Toggle from "@/components/ui/Toggle";
 import { useUserSettings } from "@/components/settings/UserSettingsProvider";
-import type { UserSettingKey } from "@/lib/user-settings";
 
 type SettingsSection = "audio" | "appearance";
 
-const rows: Record<SettingsSection, { key: UserSettingKey; label: string }[]> = {
-    audio: [
-        { key: "background_musics", label: "BGM" },
-        { key: "sound_effects", label: "効果音" },
-        { key: "read_question_aloud", label: "問題文の読み上げ" },
-        { key: "read_answer_aloud", label: "回答の読み上げ" },
-    ],
-    appearance: [
-        { key: "custom_cursor", label: "カスタムカーソル" },
-    ],
-};
-
-export default function UserSettings({ section }: { section: SettingsSection }) {
-    const { settings, authStatus, ready, saving, error, setSetting } = useUserSettings();
+export default function UserSettings({
+    section,
+}: {
+    section: SettingsSection;
+}) {
+    const { settings, authStatus, ready, saving, error, setSetting } =
+        useUserSettings();
 
     if (authStatus !== "signed-in") return null;
 
+    const disabled = !ready || saving;
+
     return (
         <div className="flex w-full flex-col gap-4">
-            {rows[section].map(({ key, label }) => (
-                <div key={key} className="flex w-full items-center justify-between pl-3">
-                    <div data-cursor="text">{label}</div>
+            {section === "audio" ? (
+                <>
                     <Toggle
-                        checked={settings[key]}
-                        onChange={(value) => void setSetting(key, value)}
-                        disabled={!ready || saving}
-                        ariaLabel={label}
+                        label="BGM"
+                        checked={settings.background_musics}
+                        onChange={(value) =>
+                            void setSetting("background_musics", value)
+                        }
+                        disabled={disabled}
                     />
-                </div>
-            ))}
-            {error && <p role="alert" className="text-sm">{error}</p>}
+                    <Toggle
+                        label="効果音"
+                        checked={settings.sound_effects}
+                        onChange={(value) =>
+                            void setSetting("sound_effects", value)
+                        }
+                        disabled={disabled}
+                    />
+                    <Toggle
+                        label="問題文の読み上げ"
+                        checked={settings.read_question_aloud}
+                        onChange={(value) =>
+                            void setSetting("read_question_aloud", value)
+                        }
+                        disabled={disabled}
+                    />
+                    <Toggle
+                        label="回答の読み上げ"
+                        checked={settings.read_answer_aloud}
+                        onChange={(value) =>
+                            void setSetting("read_answer_aloud", value)
+                        }
+                        disabled={disabled}
+                    />
+                </>
+            ) : (
+                <Toggle
+                    label="カスタムカーソル"
+                    checked={settings.custom_cursor}
+                    onChange={(value) =>
+                        void setSetting("custom_cursor", value)
+                    }
+                    disabled={disabled}
+                />
+            )}
+            {error && (
+                <p role="alert" className="text-sm">
+                    {error}
+                </p>
+            )}
         </div>
     );
 }

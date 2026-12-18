@@ -1,7 +1,8 @@
 @import "./slide-motion.css";
 
 /* Full-screen game and loading views opt out of the single site header. */
-[data-site-frame]:has([data-page-without-header]:not([inert] *)) > [data-navigation-header] {
+[data-site-frame]:has([data-page-without-header]:not([inert] *))
+    > [data-navigation-header] {
     display: none;
 }
 
@@ -169,12 +170,18 @@ html:has([data-room-list], [data-room-detail], [data-room-editor]) {
 }
 
 /* Standalone views keep the shared layout mounted. */
-:has(> [data-sidebar-navigation]):has([data-room-browse] [data-room-not-found]:not([inert] *))
+:has(> [data-sidebar-navigation]):has(
+        [data-room-browse] [data-room-not-found]:not([inert] *)
+    )
     > [data-sidebar-navigation],
-[data-site-frame]:has([data-room-not-found]:not([inert] *)) [data-navigation-header-actions],
-:has(> [data-sidebar-navigation]):has([data-room-browse] [data-room-password-gate]:not([inert] *))
+[data-site-frame]:has([data-room-not-found]:not([inert] *))
+    [data-navigation-header-actions],
+:has(> [data-sidebar-navigation]):has(
+        [data-room-browse] [data-room-password-gate]:not([inert] *)
+    )
     > [data-sidebar-navigation],
-[data-site-frame]:has([data-room-password-gate]:not([inert] *)) [data-navigation-header-actions] {
+[data-site-frame]:has([data-room-password-gate]:not([inert] *))
+    [data-navigation-header-actions] {
     display: none;
 }
 

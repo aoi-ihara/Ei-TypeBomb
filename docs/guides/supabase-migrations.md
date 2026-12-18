@@ -1,9 +1,9 @@
 # Ei-TypeBomb の Supabase マイグレーション運用
 
-| 環境 | Git ブランチ | Supabase | Vercel |
-| --- | --- | --- | --- |
-| Beta | `main` | Ei-TypeBomb - Beta | 同じ Vercel プロジェクトの `main` Preview と Beta ドメイン |
-| Production | `production` | Ei-TypeBomb | 同じ Vercel プロジェクトの Production と本番ドメイン |
+| 環境       | Git ブランチ | Supabase           | Vercel                                                     |
+| ---------- | ------------ | ------------------ | ---------------------------------------------------------- |
+| Beta       | `main`       | Ei-TypeBomb - Beta | 同じ Vercel プロジェクトの `main` Preview と Beta ドメイン |
+| Production | `production` | Ei-TypeBomb        | 同じ Vercel プロジェクトの Production と本番ドメイン       |
 
 アプリケーションの DB 定義の正本は各ブランチの `supabase/migrations/` と `supabase/roles.sql`。通常は `main` で検証したファイルを `production` に昇格する。適用済みファイルは固定し、変更には `supabase migration new <name>` で新しいファイルを作る。`migrations_legacy/` は旧ファイルの照合用。
 
@@ -71,12 +71,12 @@ bash supabase/deploy.sh
 
 ### 4. GitHub Environments と Vercel を切り替える
 
-| Environment | Actions の許可ブランチ | Variables | Secrets |
-| --- | --- | --- | --- |
-| `beta` | `main` | `SUPABASE_PROJECT_ID`、`VERCEL_TEAM_ID`、`VERCEL_PROJECT_ID`、`VERCEL_EXPECTED_ALIAS`、切り替え後に `DB_AUTO_DEPLOY=true` | `SUPABASE_ACCESS_TOKEN`、`SUPABASE_DB_PASSWORD`、`VERCEL_TOKEN` |
-| `production` | `production` | 同上。参照先は Production | 同上。環境別の資格情報 |
-| `beta-drift` | `main` | Beta の `SUPABASE_PROJECT_ID` | `SUPABASE_ACCESS_TOKEN` |
-| `production-drift` | `main` | Production の `SUPABASE_PROJECT_ID` | `SUPABASE_ACCESS_TOKEN` |
+| Environment        | Actions の許可ブランチ | Variables                                                                                                                 | Secrets                                                         |
+| ------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `beta`             | `main`                 | `SUPABASE_PROJECT_ID`、`VERCEL_TEAM_ID`、`VERCEL_PROJECT_ID`、`VERCEL_EXPECTED_ALIAS`、切り替え後に `DB_AUTO_DEPLOY=true` | `SUPABASE_ACCESS_TOKEN`、`SUPABASE_DB_PASSWORD`、`VERCEL_TOKEN` |
+| `production`       | `production`           | 同上。参照先は Production                                                                                                 | 同上。環境別の資格情報                                          |
+| `beta-drift`       | `main`                 | Beta の `SUPABASE_PROJECT_ID`                                                                                             | `SUPABASE_ACCESS_TOKEN`                                         |
+| `production-drift` | `main`                 | Production の `SUPABASE_PROJECT_ID`                                                                                       | `SUPABASE_ACCESS_TOKEN`                                         |
 
 - 本番には利用可能であれば承認ルールを設定する。Drift はデフォルトブランチから実行するため、書き込み用 Environment と分ける。Drift のトークンには対象プロジェクトの読み取り権限を割り当てる。毎日の確認に手動承認を必須にすると待機する。
 - Vercel の接続リポジトリと Root Directory `frontend`、Production Branch `production`、`main` の Beta ドメイン割り当てを確認し、`VERCEL_EXPECTED_ALIAS` に各リリース先のホスト名を設定する。`frontend/vercel.json` は両リリースブランチの Vercel ネイティブ Git 自動デプロイを停止する。切り替え PR が届く前に、この設定が対象プロジェクトに適用されることと、並行する Deploy Hook や別プロジェクトの自動デプロイがないことを確認する。以後、この2ブランチの再デプロイには GitHub Actions を使う。

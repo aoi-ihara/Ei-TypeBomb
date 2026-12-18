@@ -43,10 +43,10 @@ RTT プローブは ID を検証してからアドレス枠を消費し、不正
 
 ## Distributed topology configuration
 
-Set the **same** `ETB_CLUSTER_CONFIG` on Vercel and every game server:
+Set the **same** `ETB_GAME_CONFIG` on Vercel and every game server:
 
 ```dotenv
-ETB_CLUSTER_CONFIG='{"version":1,"servers":["https://primary.example.com","https://worker.example.com/ws","https://render.example.com"]}'
+ETB_GAME_CONFIG='{"version":1,"servers":["https://primary.example.com","https://worker.example.com/ws","https://render.example.com"]}'
 ```
 
 The array defines priority and `/ws` identifies Workers. Server-specific keys and `CLUSTER_SERVER_TOKEN` authentication have been removed. Node restores its URL from `CLUSTER_STATE_DIR`; a fresh local Node defaults to Primary, Render uses `RENDER_EXTERNAL_URL`, and a sole Worker entry is selected automatically. Set `SERVER_PUBLIC_URL` for other replicas or multiple Workers. Keep voting state on persistent storage. Peer access is trusted: public declarations do not prevent impersonation. Player JWT authentication remains required. See [distributed setup](../DISTRIBUTED.md).
@@ -54,11 +54,11 @@ The array defines priority and `/ws` identifies Workers. Server-specific keys an
 ## Production runtime storage
 
 Node never uses an earlier cluster's saved self URL/topology. It selects its
-identity from the CURRENT `ETB_CLUSTER_CONFIG`, `SERVER_PUBLIC_URL`, and
+identity from the CURRENT `ETB_GAME_CONFIG`, `SERVER_PUBLIC_URL`, and
 `RENDER_EXTERNAL_URL`. Its SQLite recovery state must be outside the repo:
 
 ```dotenv
-ETB_CLUSTER_CONFIG='{"version":1,"servers":["https://primary.example.com","https://worker.example.com/ws","https://render.example.com"]}'
+ETB_GAME_CONFIG='{"version":1,"servers":["https://primary.example.com","https://worker.example.com/ws","https://render.example.com"]}'
 CLUSTER_STATE_DIR=/var/data/ei-typebomb-cluster
 ```
 
@@ -69,3 +69,18 @@ path to recover after a restart. A different topology gets a separate
 `v2-<sha256>` subdirectory; old SQLite is never read or auto-migrated.
 Only log files may be written under the server source tree at runtime.
 Do not change the topology while rooms are active.
+
+## Better Stack heartbeat (Primary Server)
+
+Set `BETTER_STACK_HEARTBEAT_URL` to the private heartbeat URL in the Primary
+Server process environment only. Do not commit it, use a public environment
+variable, or set the same URL on replicas. The Node server sends a GET after
+HTTP startup and every 30 seconds while running, with a five-second timeout
+and no concurrent requests. Missing configuration disables the feature;
+invalid URLs and delivery errors are logged without the secret URL.
+
+After deploying and confirming regular deliveries, configure the Better Stack
+heartbeat Period to 60 seconds and Grace to 30 seconds (90 seconds since last
+successful receipt). Keep existing HTTP/Socket.IO health monitors: the heartbeat
+measures process liveness and outbound connectivity, not database availability,
+authentication, or end-to-end public reachability.

@@ -26,13 +26,17 @@ test("public declarations and statements contain no private keys and provide no 
     const original = await Identity.create(declaration, "original-process");
     const sameClaim = await Identity.create(declaration, "another-process");
     assert.equal(
-        (await original.inspectPeer(
-            sameClaim.member.declaration!,
-            sameClaim.member.boot,
-        )).boot,
+        (
+            await original.inspectPeer(
+                sameClaim.member.declaration!,
+                sameClaim.member.boot,
+            )
+        ).boot,
         "another-process",
     );
-    const statement = await original.statement("test", { hash: "public-value" });
+    const statement = await original.statement("test", {
+        hash: "public-value",
+    });
     assert.equal(JSON.parse(statement).hash, "public-value");
     await assert.rejects(
         original.inspectPeer(

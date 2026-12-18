@@ -1,6 +1,13 @@
 "use client";
 
-import { answerModeFromFormat, getRecognitionChoiceCount, getTypingAnswer, toLearningAnswerMode } from "@/lib/answer-mode";
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
+import {
+    answerModeFromFormat,
+    getRecognitionChoiceCount,
+    getTypingAnswer,
+    toLearningAnswerMode,
+} from "@/lib/answer-mode";
+import { isValidDisplayName } from "../../../../backend/shared/displayName";
 import {
     getOnlineStudyFormat,
     onlineChoiceOptions,
@@ -8,7 +15,14 @@ import {
 } from "../../../../backend/shared/study-formats";
 
 import { getSignInUrl } from "@/lib/auth/sign-in-url";
-import { useEffect, useLayoutEffect, useState, useRef, useCallback, useMemo } from "react";
+import {
+    useEffect,
+    useLayoutEffect,
+    useState,
+    useRef,
+    useCallback,
+    useMemo,
+} from "react";
 import { useRouter } from "next/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { io } from "@/lib/room/socket";
@@ -23,7 +37,7 @@ import GameView from "@/components/game/GameView";
 import GameSettings from "@/components/settings/GameSettings";
 import { useUserSettings } from "@/components/settings/UserSettingsProvider";
 import type { GameNoticeProps } from "@/components/game/GameNotice";
-import { Item, LegacyWord, Room, User } from "@/type";
+import { GameBomb, GameLoser, Item, Room, User } from "@/type";
 import { getAuthToken, getClientSessionToken } from "@/lib/room/auth";
 import {
     getEffectiveClusterServers,
@@ -35,7 +49,6 @@ import { newPositions } from "@/lib/ui/position";
 import posthog from "posthog-js";
 import { gameFormat, captureGame } from "@/lib/analytics/events/game";
 import type { RoomVisibility } from "@/type";
-import { legacyWireWordsToItems } from "@/lib/item";
 import {
     loadPlaygroundMemory,
     startMemorySync,
@@ -66,9 +79,17 @@ import {
 type Props = {
     clusterServers: string[];
     roomId: string;
+    backHref: string;
     visibility: RoomVisibility;
+    accountDisplayName?: string | null;
 };
-type OnlineRoom = Room & { gameId?: string; isStart: boolean; users: User[] };
+type OnlineRoom = Room & {
+    gameId?: string;
+    isStart: boolean;
+    users: User[];
+    items: Item[];
+    bombs?: GameBomb[];
+};
 
 // Connection internals belong in DevTools, never in student-facing UI.
 const CONNECTING_MESSAGE = "接続中…";
@@ -76,11 +97,14 @@ const UNAVAILABLE_MESSAGE =
     "現在はプレイできません。時間をおいて再度お試しください。";
 const SERVER_FAILOVER_TIMEOUT_MS = 5_000;
 const MAX_CURRENT_INPUT_LENGTH = 4096;
-// Match the standard timed-hint intervals for this online experiment.
 const ONLINE_HINT_DELAYS_MS = [1_000, 1_500, 2_000, 2_500];
 
 export default function Clinet({
-    clusterServers, roomId: analyticsRoomId, visibility,
+    clusterServers,
+    roomId: analyticsRoomId,
+    backHref,
+    visibility,
+    accountDisplayName = null,
 }: Props) {
     const { bombRef, explode, resetExplosion, explosionLayer } =
         useBombExplosion();
@@ -89,7 +113,16 @@ export default function Clinet({
     const gameNumberRef = useRef(0);
     const activeGameRef = useRef<string | null>(null);
     const lastStartedGameRef = useRef<string | null>(null);
-    const gameContext = useMemo(() => ({ mode: "online", format: "typing", room_id: analyticsRoomId, visibility } as const), [analyticsRoomId, visibility]);
+    const gameContext = useMemo(
+        () =>
+            ({
+                mode: "online",
+                format: "typing",
+                room_id: analyticsRoomId,
+                visibility,
+            }) as const,
+        [analyticsRoomId, visibility],
+    );
     const captureQuit = useCallback(() => {
         const gameId = activeGameRef.current;
         if (!gameId) return;
@@ -104,9 +137,7 @@ export default function Clinet({
     const [room, setRoom] = useState<OnlineRoom | null>(null);
     const [serverError, setServerError] = useState<string | null>(null);
     const [users, setUsers] = useState<User[]>([]);
-    const [currentItem, setCurrentItem] = useState<Item | null>(null);
-    const [currentTurn, setCurrentTurn] = useState<number>(0);
-    const [displayName] = useState(() => {
+    const [guestDisplayName] = useState(() => {
         if (typeof window === "undefined") return "";
         try {
             return localStorage.getItem("display-name") ?? "";
@@ -114,6 +145,12 @@ export default function Clinet({
             return "";
         }
     });
+    const displayName =
+        isValidDisplayName(accountDisplayName) && accountDisplayName
+            ? accountDisplayName
+            : isValidDisplayName(guestDisplayName)
+              ? guestDisplayName
+              : "";
     const [bombStatus, setBombStatus] = useState<number | null>(0);
 
     const socketRef = useRef<ReturnType<typeof io> | null>(null);
@@ -133,7 +170,9 @@ export default function Clinet({
         itemId: string;
     } | null>(null);
     const [authSessionGeneration, setAuthSessionGeneration] = useState(0);
-    const memorySyncRef = useRef<ReturnType<typeof startMemorySync> | null>(null);
+    const memorySyncRef = useRef<ReturnType<typeof startMemorySync> | null>(
+        null,
+    );
     const [onlineMemoryReady, setOnlineMemoryReady] = useState(0);
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -143,7 +182,15 @@ export default function Clinet({
     const [isStarted, setIsStarted] = useState<boolean>(false);
     const router = useRouter();
     const [isSpectator, setIsSpectator] = useState<boolean>(false);
-    const { settings, ready, saving, error: settingsError, setSetting } = useUserSettings();
+    const {
+        settings,
+        authStatus,
+        ready,
+        saving,
+        error: settingsError,
+        setSetting,
+    } = useUserSettings();
+    const showGameSettings = authStatus === "guest";
     const backgroundMusic = ready && settings.background_musics;
     const soundEffects = ready && settings.sound_effects;
     const [notice, setNotice] = useState<GameNoticeProps>();
@@ -151,7 +198,6 @@ export default function Clinet({
     const [currentInput, setCurrentInput] = useState("");
     const [hintLengths, setHintLengths] = useState<Record<string, number>>({});
     const [failureCount, setFailureCount] = useState(0);
-    const [lostDisplayName, setLostDisplayName] = useState<string | null>();
     const [loserNames, setLoserNames] = useState<string[]>([]);
     const [sharedFocusPlayerId, setSharedFocusPlayerId] = useState<
         string | null
@@ -185,32 +231,55 @@ export default function Clinet({
                 ? result.memoryByItem
                 : loadOnlineGuestMemory(memoryRoomId, itemIds);
             const sync = result.userId
-                ? startMemorySync(result.userId, memoryRoomId, "online", !result.persistenceDisabled)
+                ? startMemorySync(
+                      result.userId,
+                      memoryRoomId,
+                      "online",
+                      !result.persistenceDisabled,
+                  )
                 : null;
             memorySyncRef.current = sync;
             sync?.queue.restore(memory, new Set(itemIds));
             const items = room.items ?? [];
-            const modes = items.map((item) => [
-                item.id, answerModeFromFormat(getOnlineStudyFormat(item, items, room.disabledFormats)),
-            ] as const);
+            const modes = items.map(
+                (item) =>
+                    [
+                        item.id,
+                        answerModeFromFormat(
+                            getOnlineStudyFormat(
+                                item,
+                                items,
+                                room.disabledFormats,
+                            ),
+                        ),
+                    ] as const,
+            );
             const choiceCount = getRecognitionChoiceCount(
-                modes.some(([, mode]) => mode === "card") ? "card" : "selection",
-                new Set(items.map(({ answer }) => answer).filter((answer) => answer.trim())).size,
+                modes.some(([, mode]) => mode === "card")
+                    ? "card"
+                    : "selection",
+                new Set(
+                    items
+                        .map(({ answer }) => answer)
+                        .filter((answer) => answer.trim()),
+                ).size,
             );
             const session = createOnlineMemorySession(
                 memoryRoomId,
                 itemIds,
                 result.userId,
                 memory,
-                Object.fromEntries(modes.map(([id, mode]) => [id, toLearningAnswerMode(mode)])),
+                Object.fromEntries(
+                    modes.map(([id, mode]) => [id, toLearningAnswerMode(mode)]),
+                ),
                 choiceCount,
-                sync ? value => sync.queue.enqueue(value) : undefined,
+                sync ? (value) => sync.queue.enqueue(value) : undefined,
             );
             onlineMemoryRef.current = session;
             setOnlineMemoryReady((n) => n + 1);
         };
-        void load().catch(error => {
-            if (!cancelled) console.error("Online memory load failed", error);
+        void load().catch((error) => {
+            if (!cancelled) reportClientIncident("learning.memory_load_request", error, true, { outcome: "degraded", fallback: "empty_memory" });
         });
         return () => {
             cancelled = true;
@@ -275,7 +344,17 @@ export default function Clinet({
 
         const configuredServers = getEffectiveClusterServers(clusterServers);
         const primaryUrl = configuredServers[0] ?? resolveServerUrl();
-        const sessionTokenPromise = getClientSessionToken().catch(() => null);
+        const sessionTokenPromise = getClientSessionToken().catch((error: unknown) => {
+            reportClientIncident("connection.credentials", error);
+            connectionError(
+                "AUTH",
+                "Unable to obtain client session credentials",
+                {
+                    code: "SESSION_CREDENTIALS_UNAVAILABLE",
+                },
+            );
+            return null;
+        });
         let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
         let disposed = false;
         const secondaryUrl = configuredServers.length
@@ -354,6 +433,7 @@ export default function Clinet({
                 ]);
             } catch (error) {
                 if (disposed || socketRef.current !== socket) return;
+                reportClientIncident("connection.credentials", error);
                 connectionError(
                     "AUTH",
                     "Unable to retrieve authentication credentials",
@@ -374,6 +454,8 @@ export default function Clinet({
                     {
                         server: candidate.url,
                         tier: candidate.tier,
+                        code: "JWT_MISSING",
+                        phase: !authToken ? "room_token" : "session_token",
                         reason: !authToken
                             ? "room_token_missing"
                             : "session_token_missing",
@@ -631,18 +713,7 @@ export default function Clinet({
 
             socket.on(
                 "room:broadcast",
-                (
-                    newRoom: Room & {
-                        gameId?: string;
-                        words?: LegacyWord[];
-                        migrating?: boolean;
-                        users: User[];
-                        isStart: boolean;
-                        bombHolder: number;
-                        wordIndex: number;
-                        bombStatus: number;
-                    },
-                ) => {
+                (newRoom: OnlineRoom & { migrating?: boolean }) => {
                     if (!selected || socketRef.current !== socket) return;
                     if (!firstSnapshotCaptured) {
                         firstSnapshotCaptured = true;
@@ -658,20 +729,14 @@ export default function Clinet({
                     setServerError(
                         newRoom.migrating ? CONNECTING_MESSAGE : null,
                     );
-                    const normalizedItems =
-                        newRoom.items ?? legacyWireWordsToItems(newRoom.words);
-                    const normalizedRoom: OnlineRoom = {
-                        ...newRoom,
-                        items: normalizedItems,
-                    };
                     const summary = finishRecallDiagnosticForSnapshot(
                         recallDiagnosticsRef.current,
                         onlineMemoryRef.current,
-                        normalizedRoom,
+                        newRoom,
                         userIdRef.current,
                     );
                     if (summary) socket.emit("learning:diagnostic", summary);
-                    setRoom(normalizedRoom);
+                    setRoom(newRoom);
                     setHintLengths(
                         Object.fromEntries(
                             (newRoom.bombs ?? [])
@@ -687,33 +752,29 @@ export default function Clinet({
                             };
                         }),
                     );
-                    if (newRoom.isStart && newRoom.gameId &&
-                        newRoom.users.some(user => user.id === userIdRef.current) &&
-                        lastStartedGameRef.current !== newRoom.gameId) {
+                    if (
+                        newRoom.isStart &&
+                        newRoom.gameId &&
+                        newRoom.users.some(
+                            (user) => user.id === userIdRef.current,
+                        ) &&
+                        lastStartedGameRef.current !== newRoom.gameId
+                    ) {
                         captureQuit();
                         lastStartedGameRef.current = newRoom.gameId;
                         activeGameRef.current = newRoom.gameId;
                         gameNumberRef.current += 1;
                         captureGame("game_started", gameContext, {
-                            game_id: newRoom.gameId, player_count: newRoom.users.length,
+                            game_id: newRoom.gameId,
+                            player_count: newRoom.users.length,
                             game_number: gameNumberRef.current,
                         });
                     }
                     setIsStarted(newRoom.isStart);
-                    setCurrentTurn(newRoom.bombHolder);
-                    if (newRoom.wordIndex !== undefined) {
-                        setCurrentItem(
-                            normalizedItems[newRoom.wordIndex] ?? null,
-                        );
-                    } else {
-                        setCurrentItem(null);
-                    }
-                    setBombStatus(newRoom.bombStatus);
+                    setBombStatus(newRoom.bombs?.[0]?.status ?? 0);
                     const sharedPlayerId =
                         newRoom.typingFocusPlayerId ??
-                        newRoom.users[
-                            newRoom.bombs?.[0]?.holder ?? newRoom.bombHolder
-                        ]?.id ??
+                        newRoom.users[newRoom.bombs?.[0]?.holder ?? 0]?.id ??
                         null;
                     setSharedFocusPlayerId(sharedPlayerId);
                     viewedHolderIdRef.current = sharedPlayerId;
@@ -764,7 +825,7 @@ export default function Clinet({
                 showNotice({
                     iconName: "globeOff",
                     title: "接続が切れました",
-                    description: "プレイヤーがルームから退出しました。",
+                    description: "プレイヤーが退出しました。",
                 });
                 connectionLog("CONNECTION", "Player exited the room", {
                     reason: "player_left",
@@ -897,41 +958,34 @@ export default function Clinet({
                 }
             });
 
-            socket.on(
-                "game:end",
-                ({
-                    holderUserId,
-                    holderDisplayName,
-                    losers,
-                }: {
-                    holderUserId: string;
-                    holderDisplayName?: string;
-                    losers?: { id: string; displayName?: string }[];
-                }) => {
-                    if (!selected || socketRef.current !== socket) return;
-                    explode();
-                    const didLose = losers
-                        ? losers.some((loser) => loser.id === userIdRef.current)
-                        : userIdRef.current === holderUserId;
-                    finishUnansweredRecall(didLose ? "exploded" : "game_ended");
-                    setResult(didLose);
-                    void memorySyncRef.current?.queue.flush();
-                    setLostDisplayName(holderDisplayName ?? null);
-                    setLoserNames(
-                        losers?.map(
-                            (loser) => loser.displayName ?? "プレイヤー",
-                        ) ?? [],
-                    );
+            socket.on("game:end", ({ losers }: { losers: GameLoser[] }) => {
+                if (!selected || socketRef.current !== socket) return;
+                explode();
+                const didLose = losers.some(
+                    (loser) => loser.id === userIdRef.current,
+                );
+                finishUnansweredRecall(didLose ? "exploded" : "game_ended");
+                setResult(didLose);
+                void memorySyncRef.current?.queue.flush();
+                setLoserNames(
+                    losers.map((loser) => loser.displayName ?? "プレイヤー"),
+                );
 
-                    const gameId = activeGameRef.current;
-                    if (gameId) {
-                        activeGameRef.current = null;
-                        const properties = { game_id: gameId, game_number: gameNumberRef.current };
-                        captureGame("game_finished", gameContext, properties);
-                        captureGame(didLose ? "game_lost" : "game_won", gameContext, properties);
-                    }
-                },
-            );
+                const gameId = activeGameRef.current;
+                if (gameId) {
+                    activeGameRef.current = null;
+                    const properties = {
+                        game_id: gameId,
+                        game_number: gameNumberRef.current,
+                    };
+                    captureGame("game_finished", gameContext, properties);
+                    captureGame(
+                        didLose ? "game_lost" : "game_won",
+                        gameContext,
+                        properties,
+                    );
+                }
+            });
         };
 
         const startFailover = () => {
@@ -1013,7 +1067,14 @@ export default function Clinet({
             secondaryCandidate?.socket.disconnect();
             fallbackCandidate?.socket.disconnect();
         };
-    }, [explode, displayName, clusterServers, finishUnansweredRecall, captureQuit, gameContext]);
+    }, [
+        explode,
+        displayName,
+        clusterServers,
+        finishUnansweredRecall,
+        captureQuit,
+        gameContext,
+    ]);
 
     const isFirstRoomRender = useRef(true);
     useEffect(() => {
@@ -1101,7 +1162,10 @@ export default function Clinet({
     };
 
     const handleWatch = () => {
-        posthog.capture("room_spectating_started", { room_id: analyticsRoomId, visibility });
+        posthog.capture("room_spectating_started", {
+            room_id: analyticsRoomId,
+            visibility,
+        });
         setIsSpectator(true);
     };
 
@@ -1112,7 +1176,6 @@ export default function Clinet({
     const handlePlayAgain = () => {
         resetExplosion();
         setResult(null);
-        setLostDisplayName(null);
         setLoserNames([]);
         setCurrentInput("");
         setHintLengths({});
@@ -1142,23 +1205,55 @@ export default function Clinet({
             (bomb) => users[bomb.holder]?.id === sharedFocusPlayerId,
         ) ??
         room?.bombs?.[0];
-    const focusedItem = focusedBomb
-        ? focusedBomb.wordIndex === undefined
+    const focusedItem =
+        focusedBomb?.wordIndex === undefined
             ? null
-            : (room?.items?.[focusedBomb.wordIndex] ?? null)
-        : currentItem;
+            : (room?.items[focusedBomb.wordIndex] ?? null);
 
-    const items = room?.items ?? [];
-    const studyFormat = focusedItem ? getOnlineStudyFormat(focusedItem, items, room?.disabledFormats) : "typing";
-    const choiceOptions = studyFormat === "multiple_choice" && focusedItem && focusedBomb && room?.gameId
-        ? onlineChoiceOptions(focusedItem, items, room.gameId, focusedBomb.id, focusedBomb.turn, room.distractorConfig)
-        : undefined;
+    const items = useMemo(() => room?.items ?? [], [room?.items]);
+    const studyFormat = focusedItem
+        ? getOnlineStudyFormat(focusedItem, items, room?.disabledFormats)
+        : "typing";
+    const gameId = room?.gameId;
+    const bombId = focusedBomb?.id;
+    const turn = focusedBomb?.turn;
+    const distractorConfig = room?.distractorConfig;
+    const choiceOptions = useMemo(
+        () =>
+            studyFormat === "multiple_choice" &&
+            focusedItem &&
+            bombId !== undefined &&
+            turn !== undefined &&
+            gameId
+                ? onlineChoiceOptions(
+                      focusedItem,
+                      items,
+                      gameId,
+                      bombId,
+                      turn,
+                      distractorConfig,
+                  )
+                : undefined,
+        [
+            studyFormat,
+            focusedItem,
+            items,
+            gameId,
+            bombId,
+            turn,
+            distractorConfig,
+        ],
+    );
 
     const promptPresentedAt = useRef<number | undefined>(undefined);
-    const promptKey = room?.gameId && focusedBomb && focusedItem && userId &&
+    const promptKey =
+        room?.gameId &&
+        focusedBomb &&
+        focusedItem &&
+        userId &&
         users[focusedBomb.holder]?.id === userId
-        ? recallAttemptKey(room.gameId, focusedBomb)
-        : null;
+            ? recallAttemptKey(room.gameId, focusedBomb)
+            : null;
     useLayoutEffect(() => {
         promptPresentedAt.current = promptKey ? Date.now() : undefined;
     }, [promptKey]);
@@ -1166,12 +1261,13 @@ export default function Clinet({
     return (
         <>
             <GameView
+                reserveTopSpace={showGameSettings}
                 room={room}
                 users={users}
                 positions={userPositions}
                 userId={userId}
-                currentTurn={focusedBomb?.holder ?? currentTurn}
-                bombStatus={focusedBomb?.status ?? bombStatus ?? 0}
+                currentTurn={focusedBomb?.holder ?? 0}
+                bombStatus={focusedBomb?.status ?? 0}
                 currentItem={focusedItem}
                 itemPresentationKey={
                     focusedBomb ? focusedBomb.id + ":" + focusedBomb.turn : 0
@@ -1223,7 +1319,6 @@ export default function Clinet({
                 connection={connection}
                 notice={notice}
                 result={result}
-                lostDisplayName={lostDisplayName}
                 loserNames={loserNames}
                 loserIds={room?.losers?.map((loser) => loser.id)}
                 bombs={room?.bombs}
@@ -1288,19 +1383,34 @@ export default function Clinet({
                     publishOnlineRecommendation();
                 }}
                 onSuccess={(answer) => {
-                    if (!focusedItem || !userId || users[focusedBomb?.holder ?? currentTurn]?.id !== userId)
+                    if (
+                        !focusedItem ||
+                        !userId ||
+                        users[focusedBomb?.holder ?? 0]?.id !== userId
+                    )
                         return;
-                    const submission: WordSubmission | undefined = room?.gameId && focusedBomb
-                        ? { ...answer, gameId: room.gameId, bombId: focusedBomb.id, turn: focusedBomb.turn }
-                        : undefined; // Room snapshots from older servers may not have bombs.
+                    const submission: WordSubmission | undefined =
+                        room?.gameId && focusedBomb
+                            ? {
+                                  ...answer,
+                                  gameId: room.gameId,
+                                  bombId: focusedBomb.id,
+                                  turn: focusedBomb.turn,
+                              }
+                            : undefined; // Room snapshots from older servers may not have bombs.
                     if (activeGameRef.current)
                         posthog.capture("item_answered", {
                             ...gameContext,
-                            format: gameFormat(answerModeFromFormat(answer.format)),
-                            ...(answer.format === "flashcard" ? { completed: true } : { correct: true }),
+                            format: gameFormat(
+                                answerModeFromFormat(answer.format),
+                            ),
+                            ...(answer.format === "flashcard"
+                                ? { completed: true }
+                                : { correct: true }),
                             item_id: focusedItem.id,
                         });
-                    if (submission) socketRef.current?.emit("word:success", submission);
+                    if (submission)
+                        socketRef.current?.emit("word:success", submission);
                     else socketRef.current?.emit("word:success");
                 }}
                 onChangeInput={(input, failed, feedback) => {
@@ -1343,17 +1453,28 @@ export default function Clinet({
                 onWatch={handleWatch}
                 onStartGame={handleStartGame}
                 onLeave={handleLeave}
+                onBack={() => {
+                    handleLeave();
+                    startNavigationProgress();
+                    router.push(backHref);
+                }}
             />
-            <header className="absolute top-0 right-0 flex justify-end p-4 gap-4">
-                <GameSettings
-                    backgroundMusic={backgroundMusic}
-                    soundEffects={soundEffects}
-                    onBackgroundMusicChange={(next) => void setSetting("background_musics", next)}
-                    userSettingsDisabled={!ready || saving}
-                    userSettingsError={settingsError}
-                    onSoundEffectsChange={(next) => void setSetting("sound_effects", next)}
-                />
-            </header>
+            {showGameSettings && (
+                <header className="absolute top-0 right-0 flex justify-end p-4 gap-4">
+                    <GameSettings
+                        backgroundMusic={backgroundMusic}
+                        soundEffects={soundEffects}
+                        onBackgroundMusicChange={(next) =>
+                            void setSetting("background_musics", next)
+                        }
+                        userSettingsDisabled={!ready || saving}
+                        userSettingsError={settingsError}
+                        onSoundEffectsChange={(next) =>
+                            void setSetting("sound_effects", next)
+                        }
+                    />
+                </header>
+            )}
         </>
     );
 }

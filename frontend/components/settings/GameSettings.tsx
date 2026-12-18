@@ -3,7 +3,7 @@
 import { useState } from "react";
 import LearningDiagnosticCopy from "@/components/game/offline/LearningDiagnosticCopy";
 import Button from "@/components/ui/Button";
-import MorphDialog from "@/components/ui/MorphDialog";
+import Dialog from "@/components/ui/Dialog";
 import Toggle from "@/components/ui/Toggle";
 import { useUserSettings } from "@/components/settings/UserSettingsProvider";
 
@@ -53,7 +53,7 @@ function GuestGameSettings({
                     : "w-20 shrink-0"
             }
         >
-            <MorphDialog
+            <Dialog
                 button={
                     <Button
                         onClick={() => setShowSettings(!showSettings)}
@@ -69,52 +69,49 @@ function GuestGameSettings({
                 open={showSettings}
                 onClose={() => setShowSettings(false)}
             >
-                <div className="flex w-full items-center justify-between pl-3">
-                    <div data-cursor="text">BGM</div>
-                    <Toggle
-                        checked={backgroundMusic}
-                        onChange={onBackgroundMusicChange}
-                        disabled={userSettingsDisabled}
-                        ariaLabel="BGM"
-                    />
-                </div>
-                <div className="flex w-full items-center justify-between pl-3">
-                    <div data-cursor="text">効果音</div>
-                    <Toggle
-                        checked={soundEffects}
-                        onChange={onSoundEffectsChange}
-                        disabled={userSettingsDisabled}
-                        ariaLabel="効果音"
-                    />
-                </div>
+                <Toggle
+                    label="BGM"
+                    checked={backgroundMusic}
+                    onChange={onBackgroundMusicChange}
+                    disabled={userSettingsDisabled}
+                    ariaLabel="BGM"
+                />
+                <Toggle
+                    label="効果音"
+                    checked={soundEffects}
+                    onChange={onSoundEffectsChange}
+                    disabled={userSettingsDisabled}
+                    ariaLabel="効果音"
+                />
                 {onReadQuestionChange && readQuestion !== undefined && (
-                    <div className="flex w-full items-center justify-between pl-3">
-                        <div data-cursor="text">読み上げ（問題）</div>
-                        <Toggle
-                            checked={readQuestion}
-                            onChange={onReadQuestionChange}
-                            disabled={userSettingsDisabled}
-                            ariaLabel="問題文の読み上げ"
-                        />
-                    </div>
+                    <Toggle
+                        label="読み上げ（問題）"
+                        checked={readQuestion}
+                        onChange={onReadQuestionChange}
+                        disabled={userSettingsDisabled}
+                        ariaLabel="問題文の読み上げ"
+                    />
                 )}
                 {onReadAnswerChange && readAnswer !== undefined && (
-                    <div className="flex w-full items-center justify-between pl-3">
-                        <div data-cursor="text">読み上げ（解答）</div>
-                        <Toggle
-                            checked={readAnswer}
-                            onChange={onReadAnswerChange}
-                            disabled={userSettingsDisabled}
-                            ariaLabel="回答の読み上げ"
-                        />
-                    </div>
+                    <Toggle
+                        label="読み上げ（解答）"
+                        checked={readAnswer}
+                        onChange={onReadAnswerChange}
+                        disabled={userSettingsDisabled}
+                        ariaLabel="回答の読み上げ"
+                    />
                 )}
                 {userSettingsError && (
-                    <p role="alert" className="text-sm">{userSettingsError}</p>
+                    <p role="alert" className="text-sm">
+                        {userSettingsError}
+                    </p>
                 )}
                 {process.env.NEXT_PUBLIC_BETA_ENVIRONMENT === "true" &&
                     getLearningDiagnostic && (
-                        <LearningDiagnosticCopy getDiagnostic={getLearningDiagnostic} iconOnly={false} />
+                        <LearningDiagnosticCopy
+                            getDiagnostic={getLearningDiagnostic}
+                            iconOnly={false}
+                        />
                     )}
                 <Button
                     className="w-full"
@@ -124,7 +121,7 @@ function GuestGameSettings({
                 >
                     完了
                 </Button>
-            </MorphDialog>
+            </Dialog>
         </div>
     );
 }

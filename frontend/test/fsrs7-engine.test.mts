@@ -27,9 +27,13 @@ test("the engine pins FSRS-7 and a versioned configuration", () => {
 
 test("card identities do not collide between recall and recognition", async () => {
     const identity = { roomId: "room", itemId: "term" } as const;
-    const recalled = await createMemoryCard({ ...identity, mode: "recall" }, t0);
+    const recalled = await createMemoryCard(
+        { ...identity, mode: "recall" },
+        t0,
+    );
     const recognized = await createMemoryCard(
-        { ...identity, mode: "recognition" }, t0,
+        { ...identity, mode: "recognition" },
+        t0,
     );
     assert.notEqual(recalled.cardId, recognized.cardId);
     assert.equal(recalled.cardId, cardId({ ...identity, mode: "recall" }));
@@ -49,7 +53,8 @@ test("answer grading never credits hints or corrected mistakes as first-try reca
 
 test("review returns a separate card and revlog without mutating the input", async () => {
     const card = await createMemoryCard(
-        { roomId: "r", itemId: "a", mode: "recall" }, t0,
+        { roomId: "r", itemId: "a", mode: "recall" },
+        t0,
     );
     const before = JSON.stringify(card);
     const reviewed = await reviewMemoryCard(card, unaided, t0);
@@ -65,14 +70,17 @@ test("review returns a separate card and revlog without mutating the input", asy
 
 test("predicted retention decreases over time without an intervening review", async () => {
     const card = await createMemoryCard(
-        { roomId: "r", itemId: "b", mode: "recall" }, t0,
+        { roomId: "r", itemId: "b", mode: "recall" },
+        t0,
     );
     const { card: reviewed } = await reviewMemoryCard(card, unaided, t0);
     const atHour = await predictRetention(
-        reviewed, new Date(t0.getTime() + 3_600_000),
+        reviewed,
+        new Date(t0.getTime() + 3_600_000),
     );
     const atWeek = await predictRetention(
-        reviewed, new Date(t0.getTime() + 7 * 86_400_000),
+        reviewed,
+        new Date(t0.getTime() + 7 * 86_400_000),
     );
     assert(atHour !== null && atWeek !== null);
     assert(atHour <= 1 && atHour >= 0);
@@ -81,10 +89,13 @@ test("predicted retention decreases over time without an intervening review", as
 
 test("recognition failures produce Again review logs, not recall credit", async () => {
     const card = await createMemoryCard(
-        { roomId: "r", itemId: "c", mode: "recognition" }, t0,
+        { roomId: "r", itemId: "c", mode: "recognition" },
+        t0,
     );
     const result = await reviewMemoryCard(
-        card, { ...unaided, firstAttemptCorrect: false }, t0,
+        card,
+        { ...unaided, firstAttemptCorrect: false },
+        t0,
     );
     assert.equal(result.revlog.rating, Rating.Again);
 });

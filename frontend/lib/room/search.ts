@@ -22,12 +22,20 @@ const responseSchema = z.object({
     answers: z.record(z.string(), z.object({ noul: z.number().min(0).max(1) })),
 });
 
-export function createSearchRequest(query: string, master: RoomTagMaster, prompts: { instructions: string; task: string }) {
+export function createSearchRequest(
+    query: string,
+    master: RoomTagMaster,
+    prompts: { instructions: string; task: string },
+) {
     // Opaque request-local IDs avoid collisions between category/tag names.
     // Preserve the master names for reconstruction of the nested JSON result.
     const entries = master
-        .flatMap(({ category, tags, question_template }) =>
-            [...new Set(tags)].map((tag) => ({ category, tag, question: question_template.replaceAll("{{tag}}", () => tag) })),
+        .flatMap(({ category, tags, question_template: questionTemplate }) =>
+            [...new Set(tags)].map((tag) => ({
+                category,
+                tag,
+                question: questionTemplate.replaceAll("{{tag}}", () => tag),
+            })),
         )
         .map((entry, index) => ({ ...entry, id: `q${index}` }));
 
@@ -83,17 +91,35 @@ export function parseRoomTagScores(
     );
 }
 
-export { matchScore } from "../../../backend/shared/tag-similarity";
+export {
+    matchScore,
+    explicitTagMatchScore,
+} from "../../../backend/shared/tag-similarity";
 
-export function rankRoomMatches(rooms: { id: string; semantic: number; keyword: number; priority?: number }[]) {
+export function rankRoomMatches(
+    rooms: {
+        id: string;
+        semantic: number;
+        keyword: number;
+        priority?: number;
+    }[],
+) {
     let min = Infinity;
     let max = -Infinity;
     for (const room of rooms) {
         min = Math.min(min, room.semantic);
         max = Math.max(max, room.semantic);
     }
-    return rooms.map(room => {
-        const semantic = max > min ? (room.semantic - min) / (max - min) : 0;
-        return { id: room.id, priority: room.priority ?? 0, score: 0.4 * semantic + 0.6 * room.keyword };
-    }).sort((a, b) => b.priority - a.priority || b.score - a.score).map(room => room.id);
+    return rooms
+        .map((room) => {
+            const semantic =
+                max > min ? (room.semantic - min) / (max - min) : 0;
+            return {
+                id: room.id,
+                priority: room.priority ?? 0,
+                score: 0.4 * semantic + 0.6 * room.keyword,
+            };
+        })
+        .sort((a, b) => b.priority - a.priority || b.score - a.score)
+        .map((room) => room.id);
 }

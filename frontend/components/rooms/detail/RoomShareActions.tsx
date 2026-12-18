@@ -5,22 +5,20 @@ import { QRCodeSVG } from "qrcode.react";
 import posthog from "posthog-js";
 import type { RoomVisibility } from "@/type";
 import Button from "@/components/ui/Button";
+import Menu from "@/components/ui/Menu";
 import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 
 export default function RoomShareActions({
-    roomPath,
-    roomId, visibility,
+    roomUrl,
+    roomId,
+    visibility,
 }: {
-    roomPath: string;
+    roomUrl: string;
     roomId: string;
     visibility: RoomVisibility;
 }) {
     const [isCopied, setIsCopied] = useState(false);
     const [showQrCode, setShowQrCode] = useState(false);
-    const roomUrl = new URL(
-        roomPath,
-        process.env.NEXT_PUBLIC_JOIN_LINK!,
-    ).toString();
 
     useEffect(() => {
         if (!showQrCode) return;
@@ -41,29 +39,44 @@ export default function RoomShareActions({
         setTimeout(() => setIsCopied(false), 3000);
     };
 
+    const handleShowQrCode = () => {
+        if (!showQrCode)
+            posthog.capture("room_qr_opened", {
+                room_id: roomId,
+                visibility,
+            });
+        setShowQrCode(true);
+    };
+
     return (
         <>
-            <div className="flex gap-4 w-full">
-                <Button
-                    onClick={() => {
-                        if (!showQrCode)
-                            posthog.capture("room_qr_opened", {
-                                room_id: roomId, visibility,
-                            });
-                        setShowQrCode(true);
-                    }}
-                    iconName="qrCode"
-                    className="w-full"
-                >
-                    QRコード
-                </Button>
-                <Button
-                    onClick={handleCopy}
-                    iconName={isCopied ? "check" : "copy"}
-                    className="w-full"
-                >
-                    リンク
-                </Button>
+            <div className="grid min-w-0 flex-1">
+                <Menu
+                    name="共有"
+                    button={
+                        <Button
+                            iconName={isCopied ? "check" : "share"}
+                            className="w-full"
+                        >
+                            共有
+                        </Button>
+                    }
+                    items={[
+                        {
+                            label: "リンク",
+                            icon: "copy",
+                            onClick: handleCopy,
+                        },
+                        {
+                            label: "QRコード",
+                            icon: "qrCode",
+                            onClick: handleShowQrCode,
+                        },
+                    ]}
+                />
+                <span className="sr-only" role="status">
+                    {isCopied ? "リンクをコピーしました" : ""}
+                </span>
             </div>
 
             <div
@@ -76,7 +89,7 @@ export default function RoomShareActions({
                 role="dialog"
                 aria-modal="true"
                 aria-hidden={!showQrCode}
-                aria-label="ルームのQRコード"
+                aria-label="セットのQRコード"
                 aria-keyshortcuts="Enter"
             >
                 <div className="font-extrabold text-cyan-600 text-2xl">

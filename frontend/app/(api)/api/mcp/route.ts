@@ -36,15 +36,34 @@ import {
 import { prepareItemReadings } from "@/lib/room/readings";
 import { prepareRoomUpdate } from "@/lib/room/prepare-update";
 import { invalidatePublicRooms } from "@/lib/room/get";
-import { blockRoomDataCache, invalidateRoomDataCache, releaseRoomDataCache } from "@/lib/room/room-data-cache";
+import {
+    blockRoomDataCache,
+    invalidateRoomDataCache,
+    releaseRoomDataCache,
+} from "@/lib/room/room-data-cache";
 import { revalidateRoomContent } from "@/lib/room/revalidate";
 import type { Item, Room, View } from "@/type";
 import { getRoomCollectionsForUser } from "@/lib/room/list-data";
 import { selectRoomsForView } from "@/lib/room/list-view";
-import { parseRankedRoomIds, searchRoomsForView } from "@/lib/room/list-search";
-import { MAX_ROOM_SEARCH_BODY_BYTES, searchPublicRooms } from "@/lib/room/search-server";
+import { applyRoomSearch } from "@/lib/room/list-search";
+import { MAX_ROOM_SEARCH_BODY_BYTES } from "@/lib/room/search-limits";
+import {
+    mcpSearchIdentity,
+    mcpTagProperties,
+    parseMcpTags,
+    validateMcpTagWeights,
+} from "@/lib/room/mcp-tag-search";
+import {
+    loadMcpTagMaster,
+    rankMcpPublicTags,
+} from "@/lib/room/mcp-tag-search-server";
 import { readSearchPage, saveSearchPage } from "@/lib/room/mcp-search-pages";
 import { getSavedRoomsForUser } from "@/lib/room/list-queries";
+import {
+    loadMcpLearningStatuses,
+    McpLearningRateLimitError,
+    McpLearningRowLimitError,
+} from "@/lib/mcp/learning-status-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,11 +76,11 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
     "2024-11-05",
 ]);
 const serverInfo = { name: "ei-typebomb", version: "1.0.0" };
-const projectToken = process.env.NEXT_PUBLIC_POSTHOG_KEY;
+const projectToken = process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
 const analytics = projectToken
     ? new PostHogMCP(projectToken, {
           host:
-              process.env.NEXT_PUBLIC_POSTHOG_HOST ||
+              process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL ||
               "https://us.i.posthog.com",
           serverBuild: process.env.VERCEL_GIT_COMMIT_SHA,
           requestTimeout: 2000,
@@ -80,8 +99,18 @@ async function flushAnalytics() {
 
 const MAX_BODY_BYTES = 32 * 1024;
 const ROOM_FIELDS = [
-    "id", "link", "title", "explanation", "max_players", "bomb_count",
-    "disabled_formats", "game_duration", "visibility", "created_at", "updated_at", "edit_version",
+    "id",
+    "link",
+    "title",
+    "explanation",
+    "max_players",
+    "bomb_count",
+    "disabled_formats",
+    "game_duration",
+    "visibility",
+    "created_at",
+    "updated_at",
+    "edit_version",
 ] as const;
 const ROOM_READ_FIELDS = `${ROOM_FIELDS.join(", ")}, ${ROOM_ITEMS_SELECT}`;
 
@@ -164,7 +193,9 @@ function toolError(
 function publicToolResult(result: ToolResult): ToolResult {
     return {
         content: result.content,
-        ...(result.structuredContent ? { structuredContent: result.structuredContent } : {}),
+        ...(result.structuredContent
+            ? { structuredContent: result.structuredContent }
+            : {}),
         ...(result.isError ? { isError: true } : {}),
     };
 }
@@ -172,11 +203,18 @@ function publicToolResult(result: ToolResult): ToolResult {
 function normalizeRoomIdentifier(value: string) {
     const identifier = value.trim();
     if (!identifier) return null;
-    if (!identifier.startsWith("@") && !/^https?:\/\//i.test(identifier) && !identifier.startsWith("/")) {
+    if (
+        !identifier.startsWith("@") &&
+        !/^https?:\/\//i.test(identifier) &&
+        !identifier.startsWith("/")
+    ) {
         return { link: identifier, username: null };
     }
     try {
-        const url = new URL(identifier.startsWith("@") ? "/" + identifier : identifier, getEtbUrl("/"));
+        const url = new URL(
+            identifier.startsWith("@") ? "/" + identifier : identifier,
+            getEtbUrl("/"),
+        );
         const canonical = new URL(getEtbUrl("/"));
         if (url.origin !== canonical.origin || url.username || url.password) {
             return null;
@@ -201,12 +239,13 @@ const itemSchema = {
 };
 
 const roomProperties = {
-    title: { type: "string", description: "ルーム名（64文字以内）" },
-    explanation: { type: "string", description: "ルームの説明（512文字以内）" },
+    title: { type: "string", description: "セット名（64文字以内）" },
+    explanation: { type: "string", description: "セットの説明（512文字以内）" },
     visibility: {
         type: "string",
         enum: ["public", "unlisted", "private"],
-        description: "公開範囲",
+        description:
+            "公開設定。privateはパスワードなしでも設定可能。publicとunlistedではパスワードを削除します。",
     },
     max_players: { type: "integer", minimum: 2, maximum: 16 },
     bomb_count: { type: "integer", minimum: 1, maximum: 4 },
@@ -214,100 +253,139 @@ const roomProperties = {
         type: "array",
         items: { type: "string", enum: DISABLABLE_FORMATS },
         uniqueItems: true,
-        description: "無効にする学習形式。カードは常に有効。空配列ですべて有効。",
+        description:
+            "無効にする学習形式。カードは常に有効。空配列ですべて有効。",
     },
     game_duration: { type: "integer", minimum: 1, maximum: 2147473 },
-    password: { type: "string", minLength: 8, maxLength: 64 },
+    password: {
+        type: ["string", "null"],
+        minLength: 8,
+        maxLength: 64,
+        description:
+            "非公開セットの任意のパスワード（8〜64文字）。省略またはnullでパスワードなし。公開・限定公開では使用しません。",
+    },
     link: {
         type: "string",
         minLength: MIN_LINK_LENGTH,
         maxLength: MAX_LINK_LENGTH,
         pattern: ROOM_LINK_PATTERN,
-        description: "3〜64文字の半角英小文字・数字・ピリオド・アンダースコア・ハイフン。先頭と末尾は英小文字または数字。予約語は使用不可。",
+        description:
+            "3〜64文字の半角英小文字・数字・ピリオド・アンダースコア・ハイフン。先頭と末尾は英小文字または数字。予約語は使用不可。",
     },
     items: {
         type: "array",
         maxItems: 512,
         items: itemSchema,
-        description: "ルームに登録する問題",
+        description: "セットに登録する問題",
+    },
+};
+
+const learningStatusProperty = {
+    type: "boolean",
+    default: false,
+    description:
+        "trueの場合のみ、認証ユーザー本人の学習状況（予測保持率・現在/3時間後/24時間後の定着数）を返します。",
+};
+
+const listSetsTool = {
+    name: "list_sets",
+    description:
+        "おすすめ・自分のセット・保存済みセットを一覧取得・検索します。view省略時は自分のセット。おすすめは公開セットのみ、保存済みは公開・限定公開および自分の非公開セットのみ返します。",
+    inputSchema: {
+        type: "object",
+        properties: {
+            include_learning_status: learningStatusProperty,
+            view: {
+                type: "string",
+                enum: ["recommended", "mine", "saved"],
+                description:
+                    "recommended=おすすめ、mine=自分のセット、saved=保存済み。省略時はmine。",
+            },
+            query: {
+                type: "string",
+                description:
+                    "純粋なキーワード検索。公開教材を探す場合はviewをrecommendedに指定。tagsとの併用も可能。空欄かつ有効なtagsなしは一覧取得。",
+            },
+            tags: {
+                type: "object",
+                properties: {},
+                additionalProperties: false,
+                description:
+                    "公開セット（recommended）用のタグ重み。0.0〜1.0の0.1刻み。0と未指定は無視。合計は1でなくてよい。キーはスキーマに掲載された表記をそのまま指定。",
+            },
+            search_token: {
+                type: "string",
+                description:
+                    "検索の続きでは同じquery・tags・viewとnext_offset、および前回のsearch_tokenを指定。5分間有効。",
+            },
+            limit: {
+                type: "integer",
+                minimum: 1,
+                maximum: 100,
+                description: "1回に返す件数（省略時50、最大100）",
+            },
+            offset: {
+                type: "integer",
+                minimum: 0,
+                description: "先頭からスキップする件数（省略時0）",
+            },
+        },
+        additionalProperties: false,
     },
 };
 
 const tools = [
+    listSetsTool,
     {
-        name: "list_rooms",
+        name: "create_set",
         description:
-            "おすすめ・自分のルーム・保存済みルームを一覧取得・検索します。view省略時は自分のルーム。おすすめは公開ルームのみ、保存済みは公開・限定公開および自分の非公開ルームのみ返します。",
+            "認証中のユーザーのEi-TypeBombセットを作成します。公開設定の省略時は非公開です。非公開はパスワードなし（セットの作成者のみ）またはパスワード付きにできます。作成後はEi-TypeBombで通常どおり利用できます。",
         inputSchema: {
             type: "object",
             properties: {
-                view: {
-                    type: "string",
-                    enum: ["recommended", "mine", "saved"],
-                    description:
-                        "recommended=おすすめ、mine=自分のルーム、saved=保存済み。省略時はmine。",
-                },
-                query: {
-                    type: "string",
-                    description: "検索ワード。公開教材を探す場合はviewをrecommendedに指定。Web版と同じ検索・利用回数制限を使用。空欄は一覧取得。",
-                },
-                search_token: {
-                    type: "string",
-                    description: "検索の続きでは前回返されたsearch_tokenを同じquery・view・next_offsetとともに指定。5分間有効。",
-                },
-                limit: {
-                    type: "integer",
-                    minimum: 1,
-                    maximum: 100,
-                    description: "1回に返す件数（省略時50、最大100）",
-                },
-                offset: {
-                    type: "integer",
-                    minimum: 0,
-                    description: "先頭からスキップする件数（省略時0）",
+                ...roomProperties,
+                visibility: {
+                    ...roomProperties.visibility,
+                    default: "private",
                 },
             },
             additionalProperties: false,
         },
     },
     {
-        name: "create_room",
+        name: "get_set",
         description:
-            "認証中のユーザーのEi-TypeBombルームを作成します。作成後はEi-TypeBombで通常どおり利用できます。",
-        inputSchema: {
-            type: "object",
-            properties: roomProperties,
-            additionalProperties: false,
-        },
-    },
-    {
-        name: "get_room",
-        description:
-            "認証中のユーザーが所有するルームの設定を取得します。ルームIDまたはリンクを指定できます。",
+            "認証中のユーザーが所有するセットの設定を取得します。セットIDまたはリンクを指定できます。",
         inputSchema: {
             type: "object",
             properties: {
-                room_identifier: {
+                include_learning_status: learningStatusProperty,
+                set_identifier: {
                     type: "string",
-                    description: "ルームIDまたは共有リンク",
+                    description: "セットIDまたは共有リンク",
                 },
             },
-            required: ["room_identifier"],
+            required: ["set_identifier"],
             additionalProperties: false,
         },
     },
     {
-        name: "update_room",
+        name: "update_set",
         description:
-            "認証中のユーザーが所有するルームの設定を更新します。指定した項目だけを変更します。",
+            "認証中のユーザーが所有するセットの設定を更新します。指定した項目だけを変更します。非公開はパスワードなしでも設定可能です。",
         inputSchema: {
             type: "object",
             properties: {
-                room_id: { type: "string", description: "変更するルームのID" },
+                set_id: { type: "string", description: "変更するセットのID" },
                 expected_edit_version: { type: "integer", minimum: 0 },
                 ...roomProperties,
+                password: {
+                    ...roomProperties.password,
+                    description:
+                        "非公開セットのパスワード。省略で維持、nullで削除、8〜64文字の文字列で設定・変更。公開・限定公開への変更時は自動的に削除します。",
+                },
             },
-            required: ["room_id"],
+            required: ["set_id"],
             additionalProperties: false,
         },
     },
@@ -317,21 +395,21 @@ const tools = [
 // Never include room content, identifiers, passwords, or other raw arguments.
 function inferToolIntent(name: string): string {
     switch (name) {
-        case "list_rooms":
-            return "The user is discovering available Ei-TypeBomb rooms to choose a learning activity.";
-        case "create_room":
-            return "The user is creating an Ei-TypeBomb room to prepare a learning activity.";
-        case "get_room":
-            return "The user is reviewing an owned Ei-TypeBomb room before using or editing it.";
-        case "update_room":
-            return "The user is updating an owned Ei-TypeBomb room to adjust a learning activity.";
+        case "list_sets":
+            return "The user is discovering available Ei-TypeBomb sets to choose a learning activity.";
+        case "create_set":
+            return "The user is creating an Ei-TypeBomb set to prepare a learning activity.";
+        case "get_set":
+            return "The user is reviewing an owned Ei-TypeBomb set before using or editing it.";
+        case "update_set":
+            return "The user is updating an owned Ei-TypeBomb set to adjust a learning activity.";
         default:
             return "The user is requesting an unsupported Ei-TypeBomb operation.";
     }
 }
 
 const fallbackInstructions =
-    "Ei-TypeBombのMCPサーバーです。OAuthで認証されたユーザー本人のルームを作成・取得・編集でき、おすすめの公開ルームや保存済みの閲覧可能なルームも一覧取得できます。";
+    "Ei-TypeBombのMCPサーバーです。OAuthで認証されたユーザー本人のセットを作成・取得・編集でき、おすすめの公開セットや保存済みの閲覧可能なセットも一覧取得できます。";
 
 function validateRoomPatch(input: JsonRecord): {
     patch: JsonRecord;
@@ -344,7 +422,7 @@ function validateRoomPatch(input: JsonRecord): {
             (v) =>
                 typeof v === "string"
                     ? validateTitle(v)
-                    : "ルーム名が不正です。",
+                    : "セット名が不正です。",
             "title",
         ],
         [
@@ -419,9 +497,6 @@ function validateRoomPatch(input: JsonRecord): {
         }
         patch.visibility = input.visibility;
         patch.is_public = input.visibility === "public";
-        if (input.visibility === "public" || input.visibility === "unlisted") {
-            patch.password = null;
-        }
     }
 
     if (input.items !== undefined) {
@@ -432,21 +507,20 @@ function validateRoomPatch(input: JsonRecord): {
         patch.items = input.items;
     }
 
-    if (input.password !== undefined) {
-        if (input.password !== null && typeof input.password !== "string") {
-            return { patch, error: "パスワードが不正です。" };
-        }
-        if (typeof input.password === "string" && input.password.length > 0) {
+    // Match the web editor: an explicit non-private visibility always clears
+    // the password. Otherwise omission preserves it and only null removes it.
+    if (input.visibility === "public" || input.visibility === "unlisted") {
+        patch.password = null;
+    } else if (input.password !== undefined) {
+        if (input.password === null) {
+            patch.password = null;
+        } else if (typeof input.password === "string") {
             const error = validatePassword(input.password);
             if (error) return { patch, error };
             patch.password = input.password;
         } else {
-            patch.password = null;
+            return { patch, error: "パスワードが不正です。" };
         }
-    }
-
-    if (input.visibility === "public" || input.visibility === "unlisted") {
-        patch.password = null;
     }
 
     return { patch, error: null };
@@ -458,19 +532,31 @@ function presentWrittenRoom(room: JsonRecord): JsonRecord {
 }
 
 function getOwnedRoomUrl(room: JsonRecord, ownerUsername?: string) {
-    return getEtbUrl(getRoomPath({
-        id: room.id as string,
-        link: room.link as string | null,
-        ownerUsername,
-    }));
+    return getEtbUrl(
+        getRoomPath({
+            id: room.id as string,
+            link: room.link as string | null,
+            ownerUsername,
+        }),
+    );
 }
 
 async function callTool(
     name: string,
     args: JsonRecord,
     userId: string,
+    signal?: AbortSignal,
 ): Promise<ToolResult> {
-    if (name === "list_rooms") {
+    if (
+        (name === "list_sets" || name === "get_set") &&
+        args.include_learning_status !== undefined &&
+        typeof args.include_learning_status !== "boolean"
+    ) {
+        return toolError(
+            "include_learning_statusはbooleanを指定してください。",
+        );
+    }
+    if (name === "list_sets") {
         const view = args.view ?? "mine";
         if (view !== "recommended" && view !== "mine" && view !== "saved") {
             return toolError(
@@ -481,7 +567,10 @@ async function callTool(
             return toolError("queryは文字列を指定してください。");
         }
         const query = typeof args.query === "string" ? args.query.trim() : "";
-        if (Buffer.byteLength(JSON.stringify({ query }), "utf8") > MAX_ROOM_SEARCH_BODY_BYTES) {
+        if (
+            Buffer.byteLength(JSON.stringify({ query }), "utf8") >
+            MAX_ROOM_SEARCH_BODY_BYTES
+        ) {
             return toolError("検索ワードが長すぎます。");
         }
         const limit = args.limit ?? 50;
@@ -502,16 +591,56 @@ async function callTool(
             return toolError("offsetは0以上の整数を指定してください。");
         }
 
-        const token = args.search_token;
-        if (token !== undefined && (typeof token !== "string" || !query)) {
-            return toolError("search_tokenには検索ワードと有効なトークンを指定してください。");
+        const suppliedTags = args.tags === undefined ? {} : args.tags;
+        let activeTags: ReturnType<typeof validateMcpTagWeights>;
+        try {
+            activeTags = validateMcpTagWeights(suppliedTags);
+        } catch (error) {
+            return toolError(
+                error instanceof Error ? error.message : "Invalid tags.",
+            );
         }
-        if (query && offset > 0 && token === undefined) {
+        const hasTags = Object.keys(activeTags).length > 0;
+        if (hasTags && view !== "recommended") {
+            return toolError("tagsはview: recommendedでのみ指定できます。");
+        }
+        const searching = Boolean(query) || hasTags;
+        const searchIdentity = mcpSearchIdentity(query, activeTags);
+        const token = args.search_token;
+        if (token !== undefined && (typeof token !== "string" || !searching)) {
+            return toolError(
+                "search_tokenには同じ検索条件と有効なトークンを指定してください。",
+            );
+        }
+        if (searching && offset > 0 && token === undefined) {
             return toolError("検索の続きには前回のsearch_tokenが必要です。");
         }
-        const previousIds = typeof token === "string" ? await readSearchPage(userId, view, query, token) : null;
+        const previousIds =
+            typeof token === "string"
+                ? await readSearchPage(userId, view, searchIdentity, token)
+                : null;
         if (typeof token === "string" && previousIds === null) {
-            return toolError("検索結果の有効期限が切れたか無効です。offsetを0にして検索し直してください。", "SEARCH_EXPIRED");
+            return toolError(
+                "検索結果の有効期限が切れたか無効です。offsetを0にして検索し直してください。",
+                "SEARCH_EXPIRED",
+            );
+        }
+
+        // Only new searches need the current master. A matching snapshot
+        // already authenticated and validated the effective search criteria.
+        const master =
+            previousIds === null && Object.keys(suppliedTags as object).length
+                ? await loadMcpTagMaster()
+                : [];
+        let parsedTags: ReturnType<typeof parseMcpTags> | undefined;
+        if (previousIds === null) {
+            try {
+                parsedTags = parseMcpTags(suppliedTags, master);
+            } catch (error) {
+                return toolError(
+                    error instanceof Error ? error.message : "Invalid tags.",
+                );
+            }
         }
 
         const { publicRooms, myRooms, savedRoomIds, savedRooms } =
@@ -524,36 +653,86 @@ async function callTool(
             savedRooms,
             currentUserId: userId,
         });
-        const selected = previousIds !== null ? [] : await searchRoomsForView(view, roomsInView, query, async (searchQuery) => {
-            try {
-                // principal.userId is derived from the verified MCP OAuth token.
-                // The same reservation RPC and cooldown as the web route apply.
-                const response = await searchPublicRooms(searchQuery, { userId, ipHash: null });
-                return response.ok ? parseRankedRoomIds(await response.json()) : null;
-            } catch {
-                return null;
+        let rankedIds: readonly string[] | null = null;
+        if (parsedTags && hasTags) {
+            const ranked = await rankMcpPublicTags(
+                userId,
+                query,
+                parsedTags.nested,
+                master,
+            );
+            if ("retryAfter" in ranked && ranked.retryAfter !== undefined) {
+                return toolError(
+                    "検索回数制限に達しました。再試行まで " +
+                        ranked.retryAfter +
+                        " 秒お待ちください。",
+                    "SEARCH_RATE_LIMIT",
+                );
             }
-        });
+            rankedIds = ranked.ids ?? [];
+        }
+        const selected =
+            previousIds !== null
+                ? []
+                : searching
+                  ? applyRoomSearch(roomsInView, query, rankedIds)
+                  : roomsInView;
         const ownIds = new Set(myRooms.map((room) => room.id));
         const savedIds = new Set(savedRoomIds);
-        const ids = previousIds ?? selected.map(room => room.id);
+        const ids = previousIds ?? selected.map((room) => room.id);
         const nextOffset = offset + limit < ids.length ? offset + limit : null;
         let searchToken = typeof token === "string" ? token : null;
-        if (query && nextOffset !== null && !searchToken) {
-            searchToken = await saveSearchPage(userId, view, query, ids);
+        if (searching && nextOffset !== null && !searchToken) {
+            searchToken = await saveSearchPage(
+                userId,
+                view,
+                searchIdentity,
+                ids,
+            );
         }
         let page = selected.slice(offset, offset + limit);
-        if (query) {
+        if (searching) {
             // Slice the immutable ranking first, then recheck current access.
             // Removed rooms leave holes rather than shifting subsequent offsets.
             const pageIds = ids.slice(offset, offset + limit);
             const fresh = await getSavedRoomsForUser(userId, pageIds);
-            if (fresh === null) return toolError("ルームの取得に失敗しました。", "DATABASE_ERROR", true);
-            const visible = new Map(fresh.filter(room => view === "recommended"
-                ? room.visibility === "public"
-                : view === "mine" ? room.userId === userId : savedIds.has(room.id))
-                .map(room => [room.id, room]));
-            page = pageIds.flatMap(id => visible.get(id) ?? []);
+            if (fresh === null)
+                return toolError(
+                    "セットの取得に失敗しました。",
+                    "DATABASE_ERROR",
+                    true,
+                );
+            const visible = new Map(
+                fresh
+                    .filter((room) =>
+                        view === "recommended"
+                            ? room.visibility === "public"
+                            : view === "mine"
+                              ? room.userId === userId
+                              : savedIds.has(room.id),
+                    )
+                    .map((room) => [room.id, room]),
+            );
+            page = pageIds.flatMap((id) => visible.get(id) ?? []);
+        }
+        const learningStatuses =
+            args.include_learning_status === true
+                ? await loadMcpLearningStatuses(
+                      userId,
+                      page.map((room) => room.id),
+                      view,
+                      undefined,
+                      signal,
+                  )
+                : null;
+        if (
+            learningStatuses &&
+            page.some((room) => !learningStatuses.has(room.id))
+        ) {
+            return toolError(
+                "学習状況を取得できませんでした。セットのアクセス権限を確認してください。",
+                "LEARNING_STATUS_UNAVAILABLE",
+            );
         }
         return toolResult({
             view,
@@ -561,14 +740,17 @@ async function callTool(
             offset,
             limit,
             next_offset: nextOffset,
-            ...(query ? { search_token: searchToken } : {}),
-            rooms: page.map((room) => ({
+            ...(searching ? { search_token: searchToken } : {}),
+            sets: page.map((room) => ({
                 id: room.id,
                 link: room.link ?? room.id,
                 title: room.title ?? null,
                 explanation: room.explanation ?? null,
                 visibility: room.visibility ?? "public",
-                item_count: room.itemCount ?? 0,
+                item_count:
+                    learningStatuses?.get(room.id)?.total_items ??
+                    room.itemCount ??
+                    0,
                 max_players: room.maxPlayers ?? 2,
                 bomb_count: room.bombCount ?? null,
                 game_duration: room.gameDuration ?? 20,
@@ -577,6 +759,9 @@ async function callTool(
                 is_owner: ownIds.has(room.id),
                 is_saved: savedIds.has(room.id),
                 url: getEtbUrl(getRoomPath(room)),
+                ...(learningStatuses
+                    ? { learning_status: learningStatuses.get(room.id) }
+                    : {}),
             })),
         });
     }
@@ -584,20 +769,22 @@ async function callTool(
     const supabase = await createAdminClient();
     const getOwnerProfile = () => getRoomOwnerProfile(userId);
 
-    if (name === "create_room") {
+    if (name === "create_set") {
         const { patch, error } = validateRoomPatch(args);
         if (error) return toolError(error);
 
         const profile = await getOwnerProfile();
-        if (!profile) return toolError(
-            "ルームを作成する前にプロフィールを設定してください: " + getEtbUrl(PROFILE_SETUP_PATH),
-            "PROFILE_REQUIRED",
-        );
+        if (!profile)
+            return toolError(
+                "セットを作成する前にプロフィールを設定してください: " +
+                    getEtbUrl(PROFILE_SETUP_PATH),
+                "PROFILE_REQUIRED",
+            );
 
         const id = crypto.randomUUID();
         const insert: JsonRecord = {
             items: [],
-            visibility: "unlisted",
+            visibility: "private",
             ...patch,
         };
         if (
@@ -615,18 +802,17 @@ async function callTool(
         }
 
         insert.items = await prepareItemReadings(insert.items as Item[]);
-        const { data, error: insertError } = await supabase
-            .rpc("write_room", {
-                p_room_id: id,
-                p_user_id: userId,
-                p_expected_version: null,
-                p_patch: insert,
-            });
+        const { data, error: insertError } = await supabase.rpc("write_room", {
+            p_room_id: id,
+            p_user_id: userId,
+            p_expected_version: null,
+            p_patch: insert,
+        });
 
         if (insertError || !data) {
             console.error("MCP room creation failed", insertError?.code);
             return toolError(
-                "ルームを作成できませんでした。入力内容と設定を確認してください。",
+                "セットを作成できませんでした。入力内容と設定を確認してください。",
                 "DATABASE_ERROR",
                 true,
             );
@@ -637,19 +823,21 @@ async function callTool(
         ]);
         revalidateRoomContent();
         return toolResult({
-            room: presentWrittenRoom(data as unknown as JsonRecord),
+            set: presentWrittenRoom(data as unknown as JsonRecord),
             url: getOwnedRoomUrl(data, profile.username),
         });
     }
 
-    if (name === "get_room") {
-        const rawIdentifier = args.room_identifier;
+    if (name === "get_set") {
+        const rawIdentifier = args.set_identifier;
         if (typeof rawIdentifier !== "string" || !rawIdentifier.trim()) {
-            return toolError("room_identifierを指定してください。");
+            return toolError("set_identifierを指定してください。");
         }
         const address = normalizeRoomIdentifier(rawIdentifier);
         if (!address) {
-            return toolError("有効なEi-TypeBombのルームIDまたは共有リンクを指定してください。");
+            return toolError(
+                "有効なEi-TypeBombのセットIDまたは共有リンクを指定してください。",
+            );
         }
         const { link: identifier, username } = address;
         // The id column is UUID-typed, while custom room links are arbitrary strings.
@@ -670,7 +858,7 @@ async function callTool(
             if (error) {
                 console.error("MCP room lookup by id failed", error.code);
                 return toolError(
-                    "ルームを取得できませんでした。",
+                    "セットを取得できませんでした。",
                     "DATABASE_ERROR",
                     true,
                 );
@@ -688,7 +876,7 @@ async function callTool(
             if (error) {
                 console.error("MCP room lookup by link failed", error.code);
                 return toolError(
-                    "ルームを取得できませんでした。",
+                    "セットを取得できませんでした。",
                     "DATABASE_ERROR",
                     true,
                 );
@@ -697,29 +885,69 @@ async function callTool(
         }
 
         const profile = room
-            ? await (username ? getOwnerProfile() : getOwnerProfile().catch(() => null))
+            ? await (username
+                  ? getOwnerProfile()
+                  : getOwnerProfile().catch(() => null))
             : null;
         if (!room || (username && profile?.username !== username))
             return toolError(
-                "ルームが見つからないか、アクセス権限がありません。",
+                "セットが見つからないか、アクセス権限がありません。",
                 "ROOM_NOT_FOUND",
             );
-        const { data: hasPassword, error: passwordError } = await supabase
-            .rpc("room_has_password", { p_room_id: room.id });
+        const { data: hasPassword, error: passwordError } = await supabase.rpc(
+            "room_has_password",
+            { p_room_id: room.id },
+        );
         if (passwordError) {
-            console.error("MCP room password status lookup failed", passwordError.code);
-            return toolError("ルームを取得できませんでした。", "DATABASE_ERROR", true);
+            console.error(
+                "MCP room password status lookup failed",
+                passwordError.code,
+            );
+            return toolError(
+                "セットを取得できませんでした。",
+                "DATABASE_ERROR",
+                true,
+            );
+        }
+        const learningStatuses =
+            args.include_learning_status === true
+                ? await loadMcpLearningStatuses(
+                      userId,
+                      [room.id as string],
+                      "mine",
+                      {
+                          roomId: room.id as string,
+                          items: room.items as Item[],
+                      },
+                      signal,
+                  )
+                : null;
+        if (learningStatuses && !learningStatuses.has(room.id as string)) {
+            return toolError(
+                "学習状況を取得できませんでした。",
+                "LEARNING_STATUS_UNAVAILABLE",
+            );
         }
         return toolResult({
-            room: { ...room, has_password: hasPassword === true },
+            set: {
+                ...room,
+                has_password: hasPassword === true,
+                ...(learningStatuses
+                    ? {
+                          learning_status: learningStatuses.get(
+                              room.id as string,
+                          ),
+                      }
+                    : {}),
+            },
             url: getOwnedRoomUrl(room, profile?.username),
         });
     }
 
-    if (name === "update_room") {
-        const roomId = args.room_id;
+    if (name === "update_set") {
+        const roomId = args.set_id;
         if (typeof roomId !== "string" || !roomId.trim()) {
-            return toolError("room_idを指定してください。");
+            return toolError("set_idを指定してください。");
         }
         const { ...input } = args;
         const { patch, error } = validateRoomPatch(input);
@@ -744,11 +972,24 @@ async function callTool(
             version,
         );
         const conflict =
-            "ルームが更新されました。get_roomで再取得してください。";
-        if (prepared.status === "conflict") return toolError(conflict, "EDIT_CONFLICT");
+            "セットが更新されました。get_setで再取得してください。";
+        if (prepared.status === "conflict")
+            return toolError(conflict, "EDIT_CONFLICT");
         if (prepared.status === "error")
-            return toolError("ルームを取得できませんでした。", "DATABASE_ERROR", true);
-        if (typeof patch.password === "string") {
+            return toolError(
+                "セットを取得できませんでした。",
+                "DATABASE_ERROR",
+                true,
+            );
+        const effectiveVisibility =
+            patch.visibility ?? prepared.previousVisibility;
+        if (
+            typeof patch.password === "string" &&
+            (effectiveVisibility === "public" ||
+                effectiveVisibility === "unlisted")
+        ) {
+            patch.password = null;
+        } else if (typeof patch.password === "string") {
             const hashed = await hashPassword(patch.password, userId);
             if (hashed === null)
                 return toolError(
@@ -759,39 +1000,71 @@ async function callTool(
         patch.items = prepared.items;
         patch.updated_at = new Date().toISOString();
         const restrictsAccess =
-            patch.visibility === "private" && prepared.previousVisibility !== "private";
+            patch.visibility === "private" &&
+            prepared.previousVisibility !== "private";
         let privacyFence: string | null = null;
         if (restrictsAccess) {
             try {
-                privacyFence = await blockRoomDataCache(roomId, prepared.previousLink, patch.link as string | undefined);
+                privacyFence = await blockRoomDataCache(
+                    roomId,
+                    prepared.previousLink,
+                    patch.link as string | undefined,
+                );
             } catch {
-                return toolError("ルームの公開設定を安全に変更できませんでした。", "CACHE_UNAVAILABLE", true);
+                return toolError(
+                    "セットの公開設定を安全に変更できませんでした。",
+                    "CACHE_UNAVAILABLE",
+                    true,
+                );
             }
         }
 
-        const { data, error: updateError } = await supabase
-            .rpc("write_room", {
-                p_room_id: roomId,
-                p_user_id: userId,
-                p_expected_version: prepared.editVersion,
-                p_patch: patch,
-            });
+        const { data, error: updateError } = await supabase.rpc("write_room", {
+            p_room_id: roomId,
+            p_user_id: userId,
+            p_expected_version: prepared.editVersion,
+            p_patch: patch,
+        });
 
         if (restrictsAccess && (updateError || !data))
-            await releaseRoomDataCache(privacyFence, roomId, prepared.previousLink, patch.link as string | undefined);
+            await releaseRoomDataCache(
+                privacyFence,
+                roomId,
+                prepared.previousLink,
+                patch.link as string | undefined,
+            );
         if (!updateError && !data) return toolError(conflict);
         if (updateError || !data) {
             console.error("MCP room update failed", updateError?.code);
-            return toolError("ルームが見つからないか、更新できませんでした。", "DATABASE_ERROR", true);
+            return toolError(
+                "セットが見つからないか、更新できませんでした。",
+                "DATABASE_ERROR",
+                true,
+            );
         }
         await Promise.all([
             invalidatePublicRooms(),
             restrictsAccess
-                ? releaseRoomDataCache(privacyFence, roomId, prepared.previousLink, data.link)
-                : invalidateRoomDataCache(roomId, prepared.previousLink, data.link),
+                ? releaseRoomDataCache(
+                      privacyFence,
+                      roomId,
+                      prepared.previousLink,
+                      data.link,
+                  )
+                : invalidateRoomDataCache(
+                      roomId,
+                      prepared.previousLink,
+                      data.link,
+                  ),
         ]);
         revalidateRoomContent();
-        return toolResult({ room: presentWrittenRoom(data), url: getOwnedRoomUrl(data, (await getOwnerProfile().catch(() => null))?.username) });
+        return toolResult({
+            set: presentWrittenRoom(data),
+            url: getOwnedRoomUrl(
+                data,
+                (await getOwnerProfile().catch(() => null))?.username,
+            ),
+        });
     }
 
     return toolError(`未対応のToolです: ${name}`);
@@ -849,7 +1122,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (body.method === "initialize") {
-        const presentation = await getMcpPresentation(tools, fallbackInstructions);
+        const presentation = await getMcpPresentation(
+            tools,
+            fallbackInstructions,
+        );
         const params = isRecord(body.params) ? body.params : {};
         const requestedVersion = params.protocolVersion;
         const protocolVersion =
@@ -878,7 +1154,56 @@ export async function POST(request: NextRequest) {
         },
     };
     if (body.method === "tools/list") {
-        const presentation = await getMcpPresentation(tools, fallbackInstructions);
+        // The current database master is authoritative; managed descriptions
+        // must not reintroduce obsolete AI-search instructions.
+        const master = await loadMcpTagMaster().catch(() => null);
+        const presentation = await getMcpPresentation(
+            tools,
+            fallbackInstructions,
+        );
+        const listProperties = listSetsTool.inputSchema.properties;
+        const presentedTools = presentation.tools.map((tool) =>
+            tool.name === "list_sets"
+                ? {
+                      ...tool,
+                      description:
+                          listSetsTool.description +
+                          " 公開セットの意味検索はtagsの重みで指定し、queryはキーワード検索のみです。",
+                      inputSchema: {
+                          ...tool.inputSchema,
+                          properties: {
+                              ...tool.inputSchema.properties,
+                              include_learning_status: learningStatusProperty,
+                              query: listProperties.query,
+                              search_token: listProperties.search_token,
+                              tags: {
+                                  ...listProperties.tags,
+                                  properties: master
+                                      ? mcpTagProperties(master)
+                                      : {},
+                                  ...(!master
+                                      ? {
+                                            description:
+                                                "タグ一覧を取得できません。タグ検索を使うにはtools/listを再取得してください。",
+                                        }
+                                      : {}),
+                              },
+                          },
+                      },
+                  }
+                : tool.name === "get_set"
+                  ? {
+                        ...tool,
+                        inputSchema: {
+                            ...tool.inputSchema,
+                            properties: {
+                                ...tool.inputSchema.properties,
+                                include_learning_status: learningStatusProperty,
+                            },
+                        },
+                    }
+                  : tool,
+        );
         analytics?.captureToolsList({
             ...metadata,
             toolNames: tools.map((tool) => tool.name),
@@ -886,8 +1211,8 @@ export async function POST(request: NextRequest) {
         await flushAnalytics();
         return jsonRpc(id, {
             tools: analytics
-                ? analytics.prepareToolList(presentation.tools, { context: true })
-                : presentation.tools,
+                ? analytics.prepareToolList(presentedTools, { context: true })
+                : presentedTools,
         });
     }
 
@@ -907,10 +1232,33 @@ export async function POST(request: NextRequest) {
     const started = performance.now();
     let result: ToolResult;
     try {
-        result = await callTool(params.name, preparedCall?.args ?? args, principal.userId);
+        result = await callTool(
+            params.name,
+            preparedCall?.args ?? args,
+            principal.userId,
+            request.signal,
+        );
     } catch (error) {
-        console.error("MCP tool execution failed", error);
-        result = toolError("処理中にエラーが発生しました。", "INTERNAL_ERROR", true);
+        if (error instanceof McpLearningRowLimitError) {
+            result = toolError(
+                params.name === "list_sets"
+                    ? "学習状況の取得行数上限に達しました。limitを減らして再取得してください。"
+                    : "このセットの学習状況が取得行数上限を超えています。include_learning_statusをfalseにするとセットのみ取得できます。",
+                "LEARNING_STATUS_ROW_LIMIT",
+            );
+        } else if (error instanceof McpLearningRateLimitError) {
+            result = toolError(
+                "学習状況の取得回数制限に達しました。時間をおいて再試行してください。",
+                "LEARNING_STATUS_RATE_LIMIT",
+            );
+        } else {
+            console.error("MCP tool execution failed", error);
+            result = toolError(
+                "処理中にエラーが発生しました。",
+                "INTERNAL_ERROR",
+                true,
+            );
+        }
     }
     analytics?.captureToolCall({
         ...metadata,
@@ -931,7 +1279,8 @@ export async function POST(request: NextRequest) {
         durationMs: Math.round(performance.now() - started),
         // PostHog's MCP SDK creates Error Tracking issues for isError=true.
         // Expected validation/not-found results are not server exceptions.
-        isError: result.isError === true && result.reportToErrorTracking === true,
+        isError:
+            result.isError === true && result.reportToErrorTracking === true,
     });
     await flushAnalytics();
     return jsonRpc(id, publicToolResult(result));

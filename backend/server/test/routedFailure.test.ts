@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RoutedSocket, recoveryRetryDelayMs } from "../../../frontend/lib/room/routedSocket";
+import {
+    RoutedSocket,
+    recoveryRetryDelayMs,
+} from "../../../frontend/lib/room/routedSocket";
 
 for (const beaconResult of [true, false, "throw"] as const) {
     test(`page exit uses the connected endpoint with a friendly owner ID (beacon ${beaconResult})`, async () => {
         const originalFetch = globalThis.fetch;
-        const originalBeacon = Object.getOwnPropertyDescriptor(navigator, "sendBeacon");
+        const originalBeacon = Object.getOwnPropertyDescriptor(
+            navigator,
+            "sendBeacon",
+        );
         const endpoint = "https://owner.test";
         const beacons: Array<{ url: string; body: unknown }> = [];
         const requests: Array<{ url: string; options?: RequestInit }> = [];
@@ -13,7 +19,8 @@ for (const beaconResult of [true, false, "throw"] as const) {
             configurable: true,
             value: (url: URL, body: unknown) => {
                 beacons.push({ url: String(url), body });
-                if (beaconResult === "throw") throw new Error("Beacon unavailable");
+                if (beaconResult === "throw")
+                    throw new Error("Beacon unavailable");
                 return beaconResult;
             },
         });
@@ -22,38 +29,61 @@ for (const beaconResult of [true, false, "throw"] as const) {
                 requests.push({ url: String(url), options });
                 return new Response(null, { status: 204 });
             }
-            return Response.json({ ownership: null, servers: [
-                { id: endpoint, depth: 0, transport: "socket.io" },
-            ] });
+            return Response.json({
+                ownership: null,
+                servers: [{ id: endpoint, depth: 0, transport: "socket.io" }],
+            });
         }) as typeof fetch;
         let publish!: () => void;
-        const socket = new RoutedSocket([endpoint], () => {
-            const handlers = new Map<string, (value?: unknown) => void>();
-            publish = () => {
-                handlers.get("auth:session")?.({ id: "player" });
-                handlers.get("room:broadcast")?.({
-                    id: "room", ownerServerId: "primary", roomInstanceId: "instance",
-                    epoch: 1, revision: 1, users: [], bombs: [], isStart: false,
-                });
-            };
-            setTimeout(() => handlers.get("auth:request")?.(), 0);
-            return {
-                id: "connection", connected: true,
-                on(event, listener) { handlers.set(event, listener); return this; },
-                emit() {},
-                disconnect() {},
-            };
-        }, async () => "room-jwt", () => true, async () => "session-jwt");
+        const socket = new RoutedSocket(
+            [endpoint],
+            () => {
+                const handlers = new Map<string, (value?: unknown) => void>();
+                publish = () => {
+                    handlers.get("auth:session")?.({ id: "player" });
+                    handlers.get("room:broadcast")?.({
+                        id: "room",
+                        ownerServerId: "primary",
+                        roomInstanceId: "instance",
+                        epoch: 1,
+                        revision: 1,
+                        users: [],
+                        bombs: [],
+                        isStart: false,
+                    });
+                };
+                setTimeout(() => handlers.get("auth:request")?.(), 0);
+                return {
+                    id: "connection",
+                    connected: true,
+                    on(event, listener) {
+                        handlers.set(event, listener);
+                        return this;
+                    },
+                    emit() {},
+                    disconnect() {},
+                };
+            },
+            async () => "room-jwt",
+            () => true,
+            async () => "session-jwt",
+        );
         try {
             // connect() completes after the transport's auth:request handshake.
-            await new Promise<void>((resolve) => socket.once("connect", resolve));
+            await new Promise<void>((resolve) =>
+                socket.once("connect", resolve),
+            );
             publish();
             assert.doesNotThrow(() => socket.closePage());
             const body = JSON.stringify({
-                jwtToken: "room-jwt", sessionToken: "session-jwt",
-                expectedInstance: "instance", connectionId: "connection",
+                jwtToken: "room-jwt",
+                sessionToken: "session-jwt",
+                expectedInstance: "instance",
+                connectionId: "connection",
             });
-            assert.deepEqual(beacons, [{ url: `${endpoint}/cluster/leave`, body }]);
+            assert.deepEqual(beacons, [
+                { url: `${endpoint}/cluster/leave`, body },
+            ]);
             assert.equal(requests.length, beaconResult === true ? 0 : 1);
             if (requests.length) {
                 assert.equal(requests[0].url, `${endpoint}/cluster/leave`);
@@ -61,11 +91,16 @@ for (const beaconResult of [true, false, "throw"] as const) {
                 assert.equal(requests[0].options?.body, body);
             }
             socket.closePage();
-            assert.equal(beacons.length, 1, "duplicate page-exit events send once");
+            assert.equal(
+                beacons.length,
+                1,
+                "duplicate page-exit events send once",
+            );
         } finally {
             socket.disconnect();
             globalThis.fetch = originalFetch;
-            if (originalBeacon) Object.defineProperty(navigator, "sendBeacon", originalBeacon);
+            if (originalBeacon)
+                Object.defineProperty(navigator, "sendBeacon", originalBeacon);
             else Reflect.deleteProperty(navigator, "sendBeacon");
         }
     });
@@ -75,66 +110,140 @@ test("delayed snapshots cannot replace a newer room incarnation or revision", as
     const original = globalThis.fetch;
     const owner = "https://owner.test";
     const backup = "https://backup.test";
-    const servers = [{ id: owner, depth: 0, transport: "socket.io" },
-        { id: backup, depth: 1, transport: "socket.io" }];
-    globalThis.fetch = (async () => Response.json({ ownership: null,
-        servers })) as typeof fetch;
+    const servers = [
+        { id: owner, depth: 0, transport: "socket.io" },
+        { id: backup, depth: 1, transport: "socket.io" },
+    ];
+    globalThis.fetch = (async () =>
+        Response.json({ ownership: null, servers })) as typeof fetch;
     const handlers = new Map<string, ((value?: any) => void)[]>();
-    const push = (event: string, value?: any) => handlers.get(event)?.forEach(fn => fn(value));
-    const current = { id: "room", roomInstanceId: "new", ownerServerId: owner,
-        epoch: 4, revision: 10, users: [], bombs: [], isStart: false };
+    const push = (event: string, value?: any) =>
+        handlers.get(event)?.forEach((fn) => fn(value));
+    const current = {
+        id: "room",
+        roomInstanceId: "new",
+        ownerServerId: owner,
+        epoch: 4,
+        revision: 10,
+        users: [],
+        bombs: [],
+        isStart: false,
+    };
     const broadcasts: any[] = [];
     const opened: string[] = [];
-    const routed = new RoutedSocket([owner, backup], target => {
-        opened.push(target);
-        const socket = {
-            connected: true,
-            on(event: string, fn: (value?: any) => void) { handlers.set(event, [...(handlers.get(event) ?? []), fn]); return this; },
-            emit(event: string) {
-                if (event === "auth:response") {
-                    push("auth:session", { id: "a" });
-                    push("room:broadcast", target === backup
-                        ? { ...current, roomInstanceId: "next", epoch: 5, revision: 2, ownerServerId: backup }
-                        : current);
-                }
-                if (event === "cluster:ping") push("cluster:pong");
-            },
-            disconnect() { this.connected = false; },
-        };
-        setTimeout(() => push("auth:request"), 0);
-        return socket;
-    }, async () => "jwt", () => true);
-    routed.on("auth:request", () => routed.emit("auth:response", { jwtToken: "jwt" }));
-    routed.on("room:broadcast", value => broadcasts.push(value));
+    const routed = new RoutedSocket(
+        [owner, backup],
+        (target) => {
+            opened.push(target);
+            const socket = {
+                connected: true,
+                on(event: string, fn: (value?: any) => void) {
+                    handlers.set(event, [...(handlers.get(event) ?? []), fn]);
+                    return this;
+                },
+                emit(event: string) {
+                    if (event === "auth:response") {
+                        push("auth:session", { id: "a" });
+                        push(
+                            "room:broadcast",
+                            target === backup
+                                ? {
+                                      ...current,
+                                      roomInstanceId: "next",
+                                      epoch: 5,
+                                      revision: 2,
+                                      ownerServerId: backup,
+                                  }
+                                : current,
+                        );
+                    }
+                    if (event === "cluster:ping") push("cluster:pong");
+                },
+                disconnect() {
+                    this.connected = false;
+                },
+            };
+            setTimeout(() => push("auth:request"), 0);
+            return socket;
+        },
+        async () => "jwt",
+        () => true,
+    );
+    routed.on("auth:request", () =>
+        routed.emit("auth:response", { jwtToken: "jwt" }),
+    );
+    routed.on("room:broadcast", (value) => broadcasts.push(value));
     try {
         for (let attempt = 0; attempt < 100 && !broadcasts.length; attempt++)
-            await new Promise(resolve => setTimeout(resolve, 10));
+            await new Promise((resolve) => setTimeout(resolve, 10));
         assert.equal(broadcasts.length, 1);
         push("room:broadcast", { ...current, epoch: 3, revision: 100 });
-        push("room:broadcast", { ...current, roomInstanceId: "old", epoch: 2, revision: 200 });
-        push("room:broadcast", { ...current, roomInstanceId: "conflicting", revision: 999 });
+        push("room:broadcast", {
+            ...current,
+            roomInstanceId: "old",
+            epoch: 2,
+            revision: 200,
+        });
+        push("room:broadcast", {
+            ...current,
+            roomInstanceId: "conflicting",
+            revision: 999,
+        });
         push("room:broadcast", { ...current, revision: 9 });
-        assert.equal(broadcasts.length, 1, "no stale or conflicting snapshot is exposed");
+        assert.equal(
+            broadcasts.length,
+            1,
+            "no stale or conflicting snapshot is exposed",
+        );
         push("room:broadcast", { ...current, revision: 11 });
         assert.equal(broadcasts.at(-1).revision, 11);
-        push("room:broadcast", { ...current, roomInstanceId: "next", epoch: 5, revision: 1 });
+        push("room:broadcast", {
+            ...current,
+            roomInstanceId: "next",
+            epoch: 5,
+            revision: 1,
+        });
         assert.equal(broadcasts.at(-1).roomInstanceId, "next");
         // A fast stale route/tombstone must not clear the client fence and
         // make it authenticate to a retired owner before the other read wins.
-        globalThis.fetch = (async (url: string) => Response.json({ servers, ownership:
-            String(url).startsWith(owner) ? { owner, epoch: 2, revision: 100,
-                instance: "old", lifecycle: "DELETED", roomId: "room" }
-                : { owner: backup, epoch: 5, revision: 2,
-                    instance: "next", lifecycle: "ACTIVE", roomId: "room" },
-        })) as typeof fetch;
+        globalThis.fetch = (async (url: string) =>
+            Response.json({
+                servers,
+                ownership: String(url).startsWith(owner)
+                    ? {
+                          owner,
+                          epoch: 2,
+                          revision: 100,
+                          instance: "old",
+                          lifecycle: "DELETED",
+                          roomId: "room",
+                      }
+                    : {
+                          owner: backup,
+                          epoch: 5,
+                          revision: 2,
+                          instance: "next",
+                          lifecycle: "ACTIVE",
+                          roomId: "room",
+                      },
+            })) as typeof fetch;
         await routed.connect();
-        assert.equal(opened.at(-1), backup, "stale routing cannot reset the snapshot version fence");
-    } finally { routed.disconnect(); globalThis.fetch = original; }
+        assert.equal(
+            opened.at(-1),
+            backup,
+            "stale routing cannot reset the snapshot version fence",
+        );
+    } finally {
+        routed.disconnect();
+        globalThis.fetch = original;
+    }
 });
 
 test("a first interrupted session starts recovery without a fixed 250ms delay", () => {
-    assert.deepEqual([0, 1, 2, 3, 4].map(recoveryRetryDelayMs),
-        [0, 500, 1000, 2000, 2000]);
+    assert.deepEqual(
+        [0, 1, 2, 3, 4].map(recoveryRetryDelayMs),
+        [0, 500, 1000, 2000, 2000],
+    );
 });
 
 test("a reloaded tab reports a failed owner before receiving its first game snapshot", async () => {
@@ -250,7 +359,8 @@ test("a DELETED route followed by VOTER_STATE_LOST retries at a lower tier", asy
     const servers = ids.map((id, depth) => ({
         id,
         depth,
-        transport: depth === 1 ? "websocket" as const : "socket.io" as const,
+        transport:
+            depth === 1 ? ("websocket" as const) : ("socket.io" as const),
     }));
     const tombstone = {
         owner: ids[1],
@@ -294,7 +404,10 @@ test("a DELETED route followed by VOTER_STATE_LOST retries at a lower tier", asy
             }
             return new Promise<Response>((resolve, reject) => {
                 const timer = setTimeout(
-                    () => resolve(Response.json({ ownership: tombstone, servers })),
+                    () =>
+                        resolve(
+                            Response.json({ ownership: tombstone, servers }),
+                        ),
                     30,
                 );
                 options?.signal?.addEventListener(
@@ -309,7 +422,10 @@ test("a DELETED route followed by VOTER_STATE_LOST retries at a lower tier", asy
         }
         if (target.endsWith("/cluster/report")) {
             reportCalls++;
-            return Response.json({ code: "UNEXPECTED_REPORT", retryable: false }, { status: 409 });
+            return Response.json(
+                { code: "UNEXPECTED_REPORT", retryable: false },
+                { status: 409 },
+            );
         }
         throw new Error("Unexpected request: " + target);
     }) as typeof fetch;
@@ -325,18 +441,22 @@ test("a DELETED route followed by VOTER_STATE_LOST retries at a lower tier", asy
                 id: "socket-" + opened.length,
                 connected: true,
                 on(event: string, listener: (value?: any) => void) {
-                    handlers.set(event, [...(handlers.get(event) ?? []), listener]);
+                    handlers.set(event, [
+                        ...(handlers.get(event) ?? []),
+                        listener,
+                    ]);
                     return transport;
                 },
                 emit(event: string) {
                     if (event === "auth:response") {
                         if (url === ids[0]) {
                             setTimeout(
-                                () => dispatch("error", {
-                                    code: "VOTER_STATE_LOST",
-                                    retryable: false,
-                                    message: "lost voter state",
-                                }),
+                                () =>
+                                    dispatch("error", {
+                                        code: "VOTER_STATE_LOST",
+                                        retryable: false,
+                                        message: "lost voter state",
+                                    }),
                                 0,
                             );
                         } else if (url === ids[1] + "/ws") {
@@ -397,11 +517,24 @@ test("a DELETED route followed by VOTER_STATE_LOST retries at a lower tier", asy
                 );
             }),
         ]);
-        assert.ok(workerRouteCalls >= 2, "the stale lower-epoch route was retried");
-        assert.ok(opened.includes(ids[0]), "the primary should be attempted first");
-        assert.ok(opened.includes(ids[1] + "/ws"), "recovery should open the secondary");
+        assert.ok(
+            workerRouteCalls >= 2,
+            "the stale lower-epoch route was retried",
+        );
+        assert.ok(
+            opened.includes(ids[0]),
+            "the primary should be attempted first",
+        );
+        assert.ok(
+            opened.includes(ids[1] + "/ws"),
+            "recovery should open the secondary",
+        );
         assert.deepEqual(opened.slice(1), [ids[1] + "/ws"]);
-        assert.equal(reportCalls, 0, "a DELETED instance should be reopened, not elected via /report");
+        assert.equal(
+            reportCalls,
+            0,
+            "a DELETED instance should be reopened, not elected via /report",
+        );
     } finally {
         clearTimeout(timeout);
         socket.disconnect();
@@ -414,10 +547,15 @@ test("routed participant rejoins after a disconnected Socket.IO owner, but a spe
     const url = "https://owner.test";
     const servers = [{ id: url, depth: 0, transport: "socket.io" }];
     const ownership = {
-        owner: url, epoch: 1, revision: 0, instance: "instance",
-        lifecycle: "ACTIVE", roomId: "room",
+        owner: url,
+        epoch: 1,
+        revision: 0,
+        instance: "instance",
+        lifecycle: "ACTIVE",
+        roomId: "room",
     };
-    globalThis.fetch = (async () => Response.json({ ownership, servers })) as typeof fetch;
+    globalThis.fetch = (async () =>
+        Response.json({ ownership, servers })) as typeof fetch;
     const sessions: Array<{
         close(): void;
         commands: string[];
@@ -434,8 +572,14 @@ test("routed participant rejoins after a disconnected Socket.IO owner, but a spe
         const publish = () => {
             receivedSnapshots++;
             dispatch("room:broadcast", {
-                id: "room", ownerServerId: url, roomInstanceId: "instance",
-                epoch: 1, revision: ++revision, users, bombs: [], isStart: false,
+                id: "room",
+                ownerServerId: url,
+                roomInstanceId: "instance",
+                epoch: 1,
+                revision: ++revision,
+                users,
+                bombs: [],
+                isStart: false,
             });
         };
         const transport = {
@@ -456,7 +600,10 @@ test("routed participant rejoins after a disconnected Socket.IO owner, but a spe
                         users = [{ id: "player" }];
                         connectedPlayers++;
                     }
-                    dispatch("command:ack", { id: value.id, status: "accepted" });
+                    dispatch("command:ack", {
+                        id: value.id,
+                        status: "accepted",
+                    });
                     publish();
                 }
                 if (event === "room:leave") {
@@ -481,13 +628,20 @@ test("routed participant rejoins after a disconnected Socket.IO owner, but a spe
         setTimeout(() => dispatch("auth:request"), 0);
         return transport;
     };
-    socket = new RoutedSocket([url], open, async () => "token", () => true);
+    socket = new RoutedSocket(
+        [url],
+        open,
+        async () => "token",
+        () => true,
+    );
     socket.on("auth:request", () =>
-        socket.emit("auth:response", { jwtToken: "token" }));
+        socket.emit("auth:response", { jwtToken: "token" }),
+    );
     const waitFor = async (predicate: () => boolean) => {
         const until = Date.now() + 4000;
         while (!predicate()) {
-            if (Date.now() > until) throw new Error("Timed out waiting for routed reconnect");
+            if (Date.now() > until)
+                throw new Error("Timed out waiting for routed reconnect");
             await new Promise((resolve) => setTimeout(resolve, 20));
         }
     };
@@ -498,7 +652,11 @@ test("routed participant rejoins after a disconnected Socket.IO owner, but a spe
         socket.emit("room:join");
         assert.deepEqual(sessions[0].commands, ["room:join"]);
         sessions[0].close();
-        await waitFor(() => sessions.length >= 2 && sessions[1].commands.includes("room:join"));
+        await waitFor(
+            () =>
+                sessions.length >= 2 &&
+                sessions[1].commands.includes("room:join"),
+        );
         assert.equal(connectedPlayers, 2);
         socket.emit("room:leave");
         assert.ok(sessions[1].commands.includes("room:leave"));
@@ -520,23 +678,37 @@ test("routing reaches the surviving Render node without waiting for offline pred
         "https://secondary.test",
         "https://render.test",
     ];
-    const servers = ids.map((id, depth) => ({ id, depth, transport: "socket.io" }));
+    const servers = ids.map((id, depth) => ({
+        id,
+        depth,
+        transport: "socket.io",
+    }));
     let pending = 0;
     globalThis.fetch = ((url: string, options: RequestInit) => {
         if (String(url).startsWith(ids[2]))
-            return Promise.resolve(Response.json({
-                ownership: {
-                    owner: ids[2], epoch: 3, revision: 2,
-                    instance: "instance", lifecycle: "ACTIVE", roomId: "room",
-                },
-                servers,
-            }));
+            return Promise.resolve(
+                Response.json({
+                    ownership: {
+                        owner: ids[2],
+                        epoch: 3,
+                        revision: 2,
+                        instance: "instance",
+                        lifecycle: "ACTIVE",
+                        roomId: "room",
+                    },
+                    servers,
+                }),
+            );
         pending++;
         return new Promise<Response>((_, reject) => {
-            options.signal?.addEventListener("abort", () => {
-                pending--;
-                reject(new Error("Offline node request aborted"));
-            }, { once: true });
+            options.signal?.addEventListener(
+                "abort",
+                () => {
+                    pending--;
+                    reject(new Error("Offline node request aborted"));
+                },
+                { once: true },
+            );
         });
     }) as typeof fetch;
     let opened = "";
@@ -549,20 +721,35 @@ test("routing reaches the surviving Render node without waiting for offline pred
                 handlers.set(event, [...(handlers.get(event) ?? []), fn]);
                 return socket;
             },
-            emit() { return socket; },
-            disconnect() { socket.connected = false; },
+            emit() {
+                return socket;
+            },
+            disconnect() {
+                socket.connected = false;
+            },
         };
-        setTimeout(() => handlers.get("auth:request")?.forEach((fn) => fn()), 0);
+        setTimeout(
+            () => handlers.get("auth:request")?.forEach((fn) => fn()),
+            0,
+        );
         return socket;
     };
     const start = Date.now();
-    const socket = new RoutedSocket(ids, open, async () => "room-jwt", () => true);
+    const socket = new RoutedSocket(
+        ids,
+        open,
+        async () => "room-jwt",
+        () => true,
+    );
     const until = start + 2500;
     try {
         while (opened !== ids[2] && Date.now() < until)
             await new Promise((resolve) => setTimeout(resolve, 10));
         assert.equal(opened, ids[2]);
-        assert.ok(Date.now() - start < 2500, "Routing should not wait for two 6s timeouts");
+        assert.ok(
+            Date.now() - start < 2500,
+            "Routing should not wait for two 6s timeouts",
+        );
         assert.equal(pending, 0, "Loser probes should be canceled");
     } finally {
         socket.disconnect();
@@ -570,14 +757,17 @@ test("routing reaches the surviving Render node without waiting for offline pred
     }
 });
 
-
 test("a successful answer during an outage is replayed with its original turn", async () => {
     const originalFetch = globalThis.fetch;
     const url = "https://owner.test";
     const servers = [{ id: url, depth: 0, transport: "socket.io" }];
     const ownership = {
-        owner: url, epoch: 1, revision: 12, instance: "instance",
-        lifecycle: "ACTIVE", roomId: "room",
+        owner: url,
+        epoch: 1,
+        revision: 12,
+        instance: "instance",
+        lifecycle: "ACTIVE",
+        roomId: "room",
     };
     globalThis.fetch = (async () =>
         Response.json({ ownership, servers })) as typeof fetch;
@@ -597,30 +787,50 @@ test("a successful answer during an outage is replayed with its original turn", 
                 if (event === "auth:response") {
                     dispatch("auth:session", { id: "player" });
                     dispatch("room:broadcast", {
-                        id: "room", ownerServerId: url, roomInstanceId: "instance",
-                        epoch: 1, revision: 12, gameId: "game", isStart: true,
-                        migrating: false, users: [{ id: "player" }],
+                        id: "room",
+                        ownerServerId: url,
+                        roomInstanceId: "instance",
+                        epoch: 1,
+                        revision: 12,
+                        gameId: "game",
+                        isStart: true,
+                        migrating: false,
+                        users: [{ id: "player" }],
                         bombs: [{ id: "bomb", holder: 0, turn: 4 }],
                     });
                 }
                 if (event === "cluster:ping") dispatch("cluster:pong");
                 if (event === "game:command") {
                     session.commands.push(value);
-                    dispatch("command:ack", { id: value.id, status: "accepted" });
+                    dispatch("command:ack", {
+                        id: value.id,
+                        status: "accepted",
+                    });
                 }
                 return session;
             },
             connected: true,
-            disconnect() { session.connected = false; },
-            close() { session.connected = false; dispatch("disconnect"); },
+            disconnect() {
+                session.connected = false;
+            },
+            close() {
+                session.connected = false;
+                dispatch("disconnect");
+            },
         };
         sessions.push(session);
         setTimeout(() => dispatch("auth:request"), 0);
         return session;
     };
-    const socket = new RoutedSocket([url], open, async () => "token", () => true);
+    const socket = new RoutedSocket(
+        [url],
+        open,
+        async () => "token",
+        () => true,
+    );
     socket.on("auth:request", () =>
-        socket.emit("auth:response", { jwtToken: "token" }));
+        socket.emit("auth:response", { jwtToken: "token" }),
+    );
     socket.on("cluster:recovered", (value) => {
         recoveryMs = value.snapshotRecoveryMs;
     });
@@ -635,7 +845,9 @@ test("a successful answer during an outage is replayed with its original turn", 
         await waitFor(() => sessions.length === 1 && socket.connected);
         sessions[0].close();
         socket.emit("word:success");
-        await waitFor(() => sessions.length >= 2 && sessions[1].commands.length === 1);
+        await waitFor(
+            () => sessions.length >= 2 && sessions[1].commands.length === 1,
+        );
         assert.equal(sessions[1].commands[0].event.type, "word:success");
         assert.equal(sessions[1].commands[0].gameId, "game");
         assert.equal(sessions[1].commands[0].bombId, "bomb");
@@ -646,7 +858,6 @@ test("a successful answer during an outage is replayed with its original turn", 
         globalThis.fetch = originalFetch;
     }
 });
-
 
 test("recovery records a start and waits for auth when the playable snapshot arrives first", async () => {
     const originalFetch = globalThis.fetch;
@@ -701,7 +912,10 @@ test("recovery records a start and waits for auth when the playable snapshot arr
                     if (url === servers[1].id) {
                         // Node may publish game.connect's snapshot before
                         // emitting auth:session for the newly joined socket.
-                        dispatch("room:broadcast", { ...snapshot, migrating: true });
+                        dispatch("room:broadcast", {
+                            ...snapshot,
+                            migrating: true,
+                        });
                         setTimeout(
                             () => dispatch("room:broadcast", snapshot),
                             20,
@@ -718,7 +932,9 @@ test("recovery records a start and waits for auth when the playable snapshot arr
                 if (event === "cluster:ping") dispatch("cluster:pong");
                 return transport;
             },
-            disconnect() { transport.connected = false; },
+            disconnect() {
+                transport.connected = false;
+            },
             close() {
                 transport.connected = false;
                 dispatch("disconnect");
@@ -736,22 +952,30 @@ test("recovery records a start and waits for auth when the playable snapshot arr
         () => true,
         async () => "session-jwt",
     );
-    socket.on("auth:request", () => socket.emit("auth:response", {
-        jwtToken: "room-jwt",
-        sessionToken: "session-jwt",
-    }));
+    socket.on("auth:request", () =>
+        socket.emit("auth:response", {
+            jwtToken: "room-jwt",
+            sessionToken: "session-jwt",
+        }),
+    );
     let started: { recoveryId: string; fromDepth: number } | undefined;
-    let completed: {
-        recoveryId: string;
-        snapshotBeforeAuth: boolean;
-        authenticationMs: number;
-        migrationWaitMs: number;
-        fromDepth: number;
-        toDepth: number;
-    } | undefined;
+    let completed:
+        | {
+              recoveryId: string;
+              snapshotBeforeAuth: boolean;
+              authenticationMs: number;
+              migrationWaitMs: number;
+              fromDepth: number;
+              toDepth: number;
+          }
+        | undefined;
     let secondarySnapshotSeen = false;
-    socket.on("cluster:recovery-started", (event) => { started = event; });
-    socket.on("cluster:recovered", (event) => { completed = event; });
+    socket.on("cluster:recovery-started", (event) => {
+        started = event;
+    });
+    socket.on("cluster:recovered", (event) => {
+        completed = event;
+    });
     socket.on("room:broadcast", (room) => {
         if (room.ownerServerId === servers[1].id && !room.migrating)
             secondarySnapshotSeen = true;
@@ -769,36 +993,50 @@ test("recovery records a start and waits for auth when the playable snapshot arr
         await new Promise((resolve) => setTimeout(resolve, 10));
         sessions[0].close();
         await waitFor(() => secondarySnapshotSeen);
-        assert.ok(started, "Recovery start is captured independently of its completion");
+        assert.ok(
+            started,
+            "Recovery start is captured independently of its completion",
+        );
         assert.equal(started.fromDepth, 0);
-        assert.equal(completed, undefined,
-            "A room snapshot cannot end recovery before authentication");
+        assert.equal(
+            completed,
+            undefined,
+            "A room snapshot cannot end recovery before authentication",
+        );
         await waitFor(() => completed !== undefined);
         assert.equal(completed!.recoveryId, started.recoveryId);
         assert.equal(completed!.snapshotBeforeAuth, true);
         assert.equal(completed!.fromDepth, 0);
         assert.equal(completed!.toDepth, 1);
-        assert.ok(completed!.authenticationMs >= 100,
-            "Authentication time includes the delayed auth:session event");
-        assert.ok(completed!.migrationWaitMs >= 0 &&
-            completed!.migrationWaitMs < completed!.authenticationMs,
-            "Migration wait must end at the ready snapshot before authentication");
+        assert.ok(
+            completed!.authenticationMs >= 100,
+            "Authentication time includes the delayed auth:session event",
+        );
+        assert.ok(
+            completed!.migrationWaitMs >= 0 &&
+                completed!.migrationWaitMs < completed!.authenticationMs,
+            "Migration wait must end at the ready snapshot before authentication",
+        );
     } finally {
         socket.disconnect();
         globalThis.fetch = originalFetch;
     }
 });
 
-
 test("an explicit leave bypasses a lost game-command ACK and does not rejoin on failover", async () => {
     const originalFetch = globalThis.fetch;
     const url = "https://owner.test";
     const servers = [{ id: url, depth: 0, transport: "socket.io" }];
     const ownership = {
-        owner: url, epoch: 1, revision: 4, instance: "instance",
-        lifecycle: "ACTIVE", roomId: "room",
+        owner: url,
+        epoch: 1,
+        revision: 4,
+        instance: "instance",
+        lifecycle: "ACTIVE",
+        roomId: "room",
     };
-    globalThis.fetch = (async () => Response.json({ ownership, servers })) as typeof fetch;
+    globalThis.fetch = (async () =>
+        Response.json({ ownership, servers })) as typeof fetch;
     const sessions: Array<{
         sends: string[];
         close(): void;
@@ -808,11 +1046,17 @@ test("an explicit leave bypasses a lost game-command ACK and does not rejoin on 
         const listeners = new Map<string, Array<(value?: any) => void>>();
         const dispatch = (event: string, value?: any) =>
             listeners.get(event)?.forEach((fn) => fn(value));
-        const snapshot = () => dispatch("room:broadcast", {
-            id: "room", roomInstanceId: "instance", ownerServerId: url,
-            epoch: 1, revision: 4, isStart: false,
-            users: [{ id: "player" }], bombs: [],
-        });
+        const snapshot = () =>
+            dispatch("room:broadcast", {
+                id: "room",
+                roomInstanceId: "instance",
+                ownerServerId: url,
+                epoch: 1,
+                revision: 4,
+                isStart: false,
+                users: [{ id: "player" }],
+                bombs: [],
+            });
         const transport = {
             connected: true,
             sends: [] as string[],
@@ -832,20 +1076,33 @@ test("an explicit leave bypasses a lost game-command ACK and does not rejoin on 
                     transport.sends.push("room:leave");
                 } else if (event === "cluster:ping") dispatch("cluster:pong");
             },
-            disconnect() { transport.connected = false; },
-            close() { transport.connected = false; dispatch("disconnect"); },
+            disconnect() {
+                transport.connected = false;
+            },
+            close() {
+                transport.connected = false;
+                dispatch("disconnect");
+            },
             emitSnapshot: snapshot,
         };
         sessions.push(transport);
         setTimeout(() => dispatch("auth:request"), 0);
         return transport;
     };
-    const socket = new RoutedSocket([url], open, async () => "jwt", () => true);
-    socket.on("auth:request", () => socket.emit("auth:response", { jwtToken: "jwt" }));
+    const socket = new RoutedSocket(
+        [url],
+        open,
+        async () => "jwt",
+        () => true,
+    );
+    socket.on("auth:request", () =>
+        socket.emit("auth:response", { jwtToken: "jwt" }),
+    );
     const until = async (predicate: () => boolean) => {
         const deadline = Date.now() + 4_000;
         while (!predicate()) {
-            if (Date.now() > deadline) throw new Error("Timed out waiting for reconnect");
+            if (Date.now() > deadline)
+                throw new Error("Timed out waiting for reconnect");
             await new Promise((resolve) => setTimeout(resolve, 15));
         }
     };
@@ -855,8 +1112,10 @@ test("an explicit leave bypasses a lost game-command ACK and does not rejoin on 
         socket.emit("game:start");
         assert.ok(sessions[0].sends.includes("game:start"));
         socket.emit("room:leave");
-        assert.ok(sessions[0].sends.includes("room:leave"),
-            "The leave must not be blocked by the unacknowledged game:start");
+        assert.ok(
+            sessions[0].sends.includes("room:leave"),
+            "The leave must not be blocked by the unacknowledged game:start",
+        );
         // Even a stale pre-leave snapshot must not opt us back in.
         sessions[0].emitSnapshot();
         sessions[0].close();
@@ -864,11 +1123,15 @@ test("an explicit leave bypasses a lost game-command ACK and does not rejoin on 
         // The newly authenticated owner receives the queued exit exactly once.
         await until(() => sessions[1].sends.includes("room:leave"));
         assert.ok(!sessions[1].sends.includes("room:join"));
-        assert.ok(!sessions[1].sends.includes("game:start"),
-            "Canceled commands must not replay after leave");
+        assert.ok(
+            !sessions[1].sends.includes("game:start"),
+            "Canceled commands must not replay after leave",
+        );
         socket.emit("room:join");
-        assert.ok(sessions[1].sends.includes("room:join"),
-            "An intentional rejoin must still work after leaving");
+        assert.ok(
+            sessions[1].sends.includes("room:join"),
+            "An intentional rejoin must still work after leaving",
+        );
     } finally {
         socket.disconnect();
         globalThis.fetch = originalFetch;
@@ -879,19 +1142,26 @@ test("leaving while disconnected defers the exit until the next authenticated so
     const originalFetch = globalThis.fetch;
     const url = "https://owner.test";
     const ownership = {
-        owner: url, epoch: 1, revision: 3, instance: "instance",
-        lifecycle: "ACTIVE", roomId: "room",
+        owner: url,
+        epoch: 1,
+        revision: 3,
+        instance: "instance",
+        lifecycle: "ACTIVE",
+        roomId: "room",
     };
-    globalThis.fetch = (async () => Response.json({
-        ownership, servers: [{ id: url, depth: 0, transport: "socket.io" }],
-    })) as typeof fetch;
+    globalThis.fetch = (async () =>
+        Response.json({
+            ownership,
+            servers: [{ id: url, depth: 0, transport: "socket.io" }],
+        })) as typeof fetch;
     const sessions: Array<{ leaveCount: number; close(): void }> = [];
     const open = () => {
         const handlers = new Map<string, Array<(data?: any) => void>>();
         const dispatch = (event: string, value?: any) =>
             handlers.get(event)?.forEach((cb) => cb(value));
         const transport = {
-            connected: true, leaveCount: 0,
+            connected: true,
+            leaveCount: 0,
             on(event: string, handler: (data?: any) => void) {
                 handlers.set(event, [...(handlers.get(event) ?? []), handler]);
                 return transport;
@@ -900,23 +1170,40 @@ test("leaving while disconnected defers the exit until the next authenticated so
                 if (event === "auth:response") {
                     dispatch("auth:session", { id: "player" });
                     dispatch("room:broadcast", {
-                        id: "room", roomInstanceId: "instance",
-                        ownerServerId: url, epoch: 1, revision: 3,
-                        users: [{ id: "player" }], bombs: [], isStart: false,
+                        id: "room",
+                        roomInstanceId: "instance",
+                        ownerServerId: url,
+                        epoch: 1,
+                        revision: 3,
+                        users: [{ id: "player" }],
+                        bombs: [],
+                        isStart: false,
                     });
                 }
                 if (event === "room:leave") transport.leaveCount++;
                 if (event === "cluster:ping") dispatch("cluster:pong");
             },
-            disconnect() { transport.connected = false; },
-            close() { transport.connected = false; dispatch("disconnect"); },
+            disconnect() {
+                transport.connected = false;
+            },
+            close() {
+                transport.connected = false;
+                dispatch("disconnect");
+            },
         };
         sessions.push(transport);
         setTimeout(() => dispatch("auth:request"), 0);
         return transport;
     };
-    const socket = new RoutedSocket([url], open, async () => "jwt", () => true);
-    socket.on("auth:request", () => socket.emit("auth:response", { jwtToken: "jwt" }));
+    const socket = new RoutedSocket(
+        [url],
+        open,
+        async () => "jwt",
+        () => true,
+    );
+    socket.on("auth:request", () =>
+        socket.emit("auth:response", { jwtToken: "jwt" }),
+    );
     const until = async (predicate: () => boolean) => {
         const deadline = Date.now() + 4_000;
         while (!predicate()) {
@@ -937,17 +1224,22 @@ test("leaving while disconnected defers the exit until the next authenticated so
     }
 });
 
-
 test("leave confirmation requires the matching authoritative ACK, not a stale absent snapshot", async () => {
     const originalFetch = globalThis.fetch;
     const url = "https://owner.test";
     const owner = {
-        owner: url, epoch: 1, revision: 10,
-        instance: "instance", lifecycle: "ACTIVE", roomId: "room",
+        owner: url,
+        epoch: 1,
+        revision: 10,
+        instance: "instance",
+        lifecycle: "ACTIVE",
+        roomId: "room",
     };
-    globalThis.fetch = (async () => Response.json({
-        ownership: owner, servers: [{ id: url, depth: 0, transport: "socket.io" }],
-    })) as typeof fetch;
+    globalThis.fetch = (async () =>
+        Response.json({
+            ownership: owner,
+            servers: [{ id: url, depth: 0, transport: "socket.io" }],
+        })) as typeof fetch;
     const sessions: Array<{
         leaves: string[];
         push(event: string, value?: any): void;
@@ -969,25 +1261,41 @@ test("leave confirmation requires the matching authoritative ACK, not a stale ab
                 if (event === "auth:response") {
                     push("auth:session", { id: "player" });
                     push("room:broadcast", {
-                        id: "room", roomInstanceId: "instance",
-                        ownerServerId: url, epoch: 1, revision: 10,
-                        users: [{ id: "player" }], bombs: [], isStart: false,
+                        id: "room",
+                        roomInstanceId: "instance",
+                        ownerServerId: url,
+                        epoch: 1,
+                        revision: 10,
+                        users: [{ id: "player" }],
+                        bombs: [],
+                        isStart: false,
                     });
                 }
                 if (event === "room:leave")
                     transport.leaves.push(value.requestId);
                 if (event === "cluster:ping") push("cluster:pong");
             },
-            disconnect() { transport.connected = false; },
-            close() { transport.connected = false; push("disconnect"); },
+            disconnect() {
+                transport.connected = false;
+            },
+            close() {
+                transport.connected = false;
+                push("disconnect");
+            },
         };
         sessions.push(transport);
         setTimeout(() => push("auth:request"), 0);
         return transport;
     };
-    const routed = new RoutedSocket([url], open, async () => "jwt", () => true);
+    const routed = new RoutedSocket(
+        [url],
+        open,
+        async () => "jwt",
+        () => true,
+    );
     routed.on("auth:request", () =>
-        routed.emit("auth:response", { jwtToken: "jwt" }));
+        routed.emit("auth:response", { jwtToken: "jwt" }),
+    );
     const until = async (predicate: () => boolean) => {
         const deadline = Date.now() + 4000;
         while (!predicate()) {
@@ -1003,21 +1311,34 @@ test("leave confirmation requires the matching authoritative ACK, not a stale ab
         // Not even an absent (but unconfirmed) snapshot should cancel the
         // request: it may have raced an unacknowledged mutation.
         sessions[0].push("room:broadcast", {
-            id: "room", roomInstanceId: "instance",
-            ownerServerId: url, epoch: 1, revision: 11,
-            users: [], bombs: [], isStart: false,
+            id: "room",
+            roomInstanceId: "instance",
+            ownerServerId: url,
+            epoch: 1,
+            revision: 11,
+            users: [],
+            bombs: [],
+            isStart: false,
         });
         sessions[0].push("room:leave:ack", { requestId: crypto.randomUUID() });
         sessions[0].close();
-        await until(() => sessions.length >= 2 && sessions[1].leaves.length === 1);
-        assert.equal(sessions[1].leaves[0], requestId,
-            "Unconfirmed intent must use the same ID after failover");
+        await until(
+            () => sessions.length >= 2 && sessions[1].leaves.length === 1,
+        );
+        assert.equal(
+            sessions[1].leaves[0],
+            requestId,
+            "Unconfirmed intent must use the same ID after failover",
+        );
         sessions[1].push("room:leave:ack", { requestId });
         sessions[1].close();
         await until(() => sessions.length >= 3);
         await new Promise((resolve) => setTimeout(resolve, 30));
-        assert.deepEqual(sessions[2].leaves, [],
-            "Confirmed leave must not be sent again");
+        assert.deepEqual(
+            sessions[2].leaves,
+            [],
+            "Confirmed leave must not be sent again",
+        );
     } finally {
         routed.disconnect();
         globalThis.fetch = originalFetch;
@@ -1030,11 +1351,20 @@ test("classified report failure stops automatic retries and preserves the reason
         { id: "https://primary.test", depth: 0, transport: "socket.io" },
         { id: "https://render.test", depth: 2, transport: "socket.io" },
     ];
-    const ownership = { owner: servers[0].id, epoch: 1, revision: 3,
-        instance: "old", lifecycle: "ACTIVE", roomId: "room" };
+    const ownership = {
+        owner: servers[0].id,
+        epoch: 1,
+        revision: 3,
+        instance: "old",
+        lifecycle: "ACTIVE",
+        roomId: "room",
+    };
     let reports = 0;
-    const problem = { code: "VOTER_STATE_LOST", retryable: false,
-        message: "以前の投票状態を復旧してください。" };
+    const problem = {
+        code: "VOTER_STATE_LOST",
+        retryable: false,
+        message: "以前の投票状態を復旧してください。",
+    };
     globalThis.fetch = (async (url: string) => {
         if (String(url).endsWith("/report")) {
             reports++;
@@ -1047,23 +1377,49 @@ test("classified report failure stops automatic retries and preserves the reason
         const socket = {
             connected: true,
             on(event: string, listener: (data?: any) => void) {
-                listeners.set(event, [...(listeners.get(event) ?? []), listener]);
+                listeners.set(event, [
+                    ...(listeners.get(event) ?? []),
+                    listener,
+                ]);
                 return socket;
             },
             emit(event: string) {
-                if (event === "auth:response") setTimeout(() =>
-                    listeners.get("error")?.forEach((listener) => listener({ message: "owner offline" })), 0);
+                if (event === "auth:response")
+                    setTimeout(
+                        () =>
+                            listeners
+                                .get("error")
+                                ?.forEach((listener) =>
+                                    listener({ message: "owner offline" }),
+                                ),
+                        0,
+                    );
             },
-            disconnect() { socket.connected = false; },
+            disconnect() {
+                socket.connected = false;
+            },
         };
-        setTimeout(() => listeners.get("auth:request")?.forEach((listener) => listener()), 0);
+        setTimeout(
+            () =>
+                listeners
+                    .get("auth:request")
+                    ?.forEach((listener) => listener()),
+            0,
+        );
         return socket;
     };
-    const socket = new RoutedSocket([servers[0].id], open,
-        async () => "room-token", () => true, async () => "session");
-    socket.on("auth:request", () => socket.emit("auth:response", { sessionToken: "session" }));
+    const socket = new RoutedSocket(
+        [servers[0].id],
+        open,
+        async () => "room-token",
+        () => true,
+        async () => "session",
+    );
+    socket.on("auth:request", () =>
+        socket.emit("auth:response", { sessionToken: "session" }),
+    );
     let failed: unknown;
-    socket.on("cluster:recovery-failed", (value) => failed = value);
+    socket.on("cluster:recovery-failed", (value) => (failed = value));
     try {
         for (let i = 0; i < 100 && !failed; i++)
             await new Promise((resolve) => setTimeout(resolve, 10));
@@ -1079,44 +1435,88 @@ test("classified report failure stops automatic retries and preserves the reason
 
 test("a certified deleted room does not bind a new page to the retired checkpoint", async () => {
     const originalFetch = globalThis.fetch;
-    const primary = "https://primary.test", fallback = "https://render.test";
-    const servers = [{ id: primary, depth: 0, transport: "socket.io" },
-        { id: fallback, depth: 1, transport: "socket.io" }];
-    globalThis.fetch = (async () => Response.json({ servers, ownership: {
-        owner: fallback, roomId: "room", instance: "retired-instance", epoch: 5,
-        revision: 12, lifecycle: "DELETED",
-    } })) as typeof fetch;
+    const primary = "https://primary.test",
+        fallback = "https://render.test";
+    const servers = [
+        { id: primary, depth: 0, transport: "socket.io" },
+        { id: fallback, depth: 1, transport: "socket.io" },
+    ];
+    globalThis.fetch = (async () =>
+        Response.json({
+            servers,
+            ownership: {
+                owner: fallback,
+                roomId: "room",
+                instance: "retired-instance",
+                epoch: 5,
+                revision: 12,
+                lifecycle: "DELETED",
+            },
+        })) as typeof fetch;
     const errors: unknown[] = [];
     let fresh = false;
-    const socket = new RoutedSocket([fallback], () => {
-        const handlers = new Map<string, ((data?: any) => void)[]>();
-        const dispatch = (event: string, data?: any) => handlers.get(event)?.forEach(fn => fn(data));
-        const transport = {
-            connected: true,
-            on(event: string, fn: (data?: any) => void) { handlers.set(event, [...(handlers.get(event) ?? []), fn]); return this; },
-            emit(event: string, data?: any) {
-                if (event === "auth:response") {
-                    if (data.expectedInstance) dispatch("error", { code: "CHECKPOINT_UNAVAILABLE", retryable: false,
-                        message: "以前の対戦のチェックポイントを取得できません。" });
-                    else {
-                        dispatch("auth:session", {id:"new-page"});
-                        dispatch("room:broadcast", {id:"room",roomInstanceId:"fresh-instance",epoch:6,revision:1,users:[],bombs:[]});
+    const socket = new RoutedSocket(
+        [fallback],
+        () => {
+            const handlers = new Map<string, ((data?: any) => void)[]>();
+            const dispatch = (event: string, data?: any) =>
+                handlers.get(event)?.forEach((fn) => fn(data));
+            const transport = {
+                connected: true,
+                on(event: string, fn: (data?: any) => void) {
+                    handlers.set(event, [...(handlers.get(event) ?? []), fn]);
+                    return this;
+                },
+                emit(event: string, data?: any) {
+                    if (event === "auth:response") {
+                        if (data.expectedInstance)
+                            dispatch("error", {
+                                code: "CHECKPOINT_UNAVAILABLE",
+                                retryable: false,
+                                message:
+                                    "以前の対戦のチェックポイントを取得できません。",
+                            });
+                        else {
+                            dispatch("auth:session", { id: "new-page" });
+                            dispatch("room:broadcast", {
+                                id: "room",
+                                roomInstanceId: "fresh-instance",
+                                epoch: 6,
+                                revision: 1,
+                                users: [],
+                                bombs: [],
+                            });
+                        }
                     }
-                }
-                return this;
-            },
-            disconnect() { this.connected = false; },
-        };
-        setTimeout(() => dispatch("auth:request"), 0);
-        return transport;
-    }, async () => "token", () => true, async () => "page-token");
-    socket.on("auth:request", () => socket.emit("auth:response", {jwtToken:"token",sessionToken:"page-token"}));
-    socket.on("error", error => errors.push(error));
-    socket.on("room:broadcast", () => fresh = true);
+                    return this;
+                },
+                disconnect() {
+                    this.connected = false;
+                },
+            };
+            setTimeout(() => dispatch("auth:request"), 0);
+            return transport;
+        },
+        async () => "token",
+        () => true,
+        async () => "page-token",
+    );
+    socket.on("auth:request", () =>
+        socket.emit("auth:response", {
+            jwtToken: "token",
+            sessionToken: "page-token",
+        }),
+    );
+    socket.on("error", (error) => errors.push(error));
+    socket.on("room:broadcast", () => (fresh = true));
     try {
         const until = Date.now() + 3000;
-        while (!fresh && !errors.length && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 10));
+        while (!fresh && !errors.length && Date.now() < until)
+            await new Promise((resolve) => setTimeout(resolve, 10));
         assert.deepEqual(errors, []);
         assert.equal(fresh, true);
-    } finally { socket.disconnect(); globalThis.fetch = originalFetch; }
+    } finally {
+        socket.disconnect();
+        globalThis.fetch = originalFetch;
+    }
 });

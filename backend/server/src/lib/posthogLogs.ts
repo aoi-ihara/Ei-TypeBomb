@@ -13,8 +13,8 @@ type OtlpAttribute = {
     };
 };
 
-const apiKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-const host = (process.env.POSTHOG_HOST ?? "https://us.i.posthog.com").replace(
+const apiKey = process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
+const host = (process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL ?? "https://us.i.posthog.com").replace(
     /\/$/,
     "",
 );

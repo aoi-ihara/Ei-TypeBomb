@@ -22,7 +22,7 @@ export function applyRoomSearch<T extends SearchableRoom>(
     return rankedIds.flatMap((id) => byId.get(id) ?? []);
 }
 
-/** MCP mirrors the web's explicit AI search and local keyword-only views. */
+/** Apply a caller-supplied public ranking, with local keyword fallback. */
 export async function searchRoomsForView<T extends SearchableRoom>(
     view: View,
     rooms: T[],
@@ -30,13 +30,17 @@ export async function searchRoomsForView<T extends SearchableRoom>(
     searchPublic: (query: string) => Promise<readonly string[] | null>,
 ): Promise<T[]> {
     if (!query.trim()) return rooms;
-    const ids = usesSemanticRoomSearch(view) ? await searchPublic(query.trim()) : null;
+    const ids = usesSemanticRoomSearch(view)
+        ? await searchPublic(query.trim())
+        : null;
     return applyRoomSearch(rooms, query.trim(), ids);
 }
 
 export function parseRankedRoomIds(result: unknown): string[] | null {
-    if (typeof result !== "object" || result === null || !("ids" in result)) return null;
-    return Array.isArray(result.ids) && result.ids.every((id: unknown) => typeof id === "string")
+    if (typeof result !== "object" || result === null || !("ids" in result))
+        return null;
+    return Array.isArray(result.ids) &&
+        result.ids.every((id: unknown) => typeof id === "string")
         ? result.ids
         : null;
 }

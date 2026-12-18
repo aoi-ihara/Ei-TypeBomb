@@ -30,7 +30,7 @@ type ShellProps = {
 export default function Shell({
     title,
     children,
-    className = "flex flex-col gap-4 items-center px-4",
+    className = "button-group-col items-center px-4",
     size = "medium",
     loading,
     animateAppear = false,
@@ -99,7 +99,8 @@ export default function Shell({
             <div
                 ref={morphRef}
                 data-room-detail={
-                    typeof morphTarget === "string" && morphTargetKind === "room"
+                    typeof morphTarget === "string" &&
+                    morphTargetKind === "room"
                         ? ""
                         : undefined
                 }

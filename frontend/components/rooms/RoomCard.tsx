@@ -2,7 +2,7 @@
 
 import { getRoomPath } from "@/lib/room/urls";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import type { Room } from "@/type";
@@ -11,74 +11,50 @@ import Button from "@/components/ui/Button";
 import posthog from "posthog-js";
 import Link from "next/link";
 import { useNavigation } from "@/components/layout/Navigation";
-import { scheduleRoomPrefetch } from "@/lib/room/prefetch-queue";
+import RoomMasteryBar from "./RoomMasteryBar";
+import type { RoomMastery } from "@/lib/playground/room-mastery";
 
 export default function RoomCard({
     room,
     isSaved = false,
     isOwner,
     onToggleSaved,
-    eagerPrefetch = false,
     onRoomNavigate,
+    mastery,
+    className,
 }: {
     room: Room;
     isSaved?: boolean;
     isOwner: boolean;
     onToggleSaved?: () => void;
-    eagerPrefetch?: boolean;
     onRoomNavigate?: () => void;
+    mastery?: RoomMastery;
+    className?: string;
 }) {
     const router = useRouter();
     const navigate = useNavigation();
     const lastPrefetchRef = useRef<{ link: string; at: number } | null>(null);
-    const articleRef = useRef<HTMLElement>(null);
     const surfaceRef = useRef<HTMLDivElement>(null);
     const titleId = useId();
     const [copied, setCopied] = useState(false);
     const roomPath = getRoomPath(room);
     const editPath = getRoomPath(room, "edit");
 
-    const prefetchOnIntent = useCallback(() => {
-        if (room.visibility !== "public" || eagerPrefetch) return;
+    const prefetchOnIntent = (target: EventTarget) => {
+        if (
+            room.visibility !== "public" ||
+            !(target instanceof Element) ||
+            target.closest("a")?.getAttribute("href") !== roomPath
+        )
+            return;
         // ETB currently keeps dynamic Router Cache entries for 30 seconds.
         // Limit duplicate prefetches but allow a new one after expiry.
         const last = lastPrefetchRef.current;
         if (last?.link === roomPath && Date.now() - last.at < 25_000) return;
 
         lastPrefetchRef.current = { link: roomPath, at: Date.now() };
-        router.prefetch(roomPath);
-    }, [room.visibility, eagerPrefetch, roomPath, router]);
-
-    // Preload rooms as they approach the viewport, paced across cards.
-    // Unlike eagerly prefetching every Link, this scales to long room lists.
-    useEffect(() => {
-        const article = articleRef.current;
-        if (
-            !article ||
-            room.visibility !== "public" ||
-            eagerPrefetch ||
-            typeof IntersectionObserver === "undefined"
-        )
-            return;
-
-        let cancelPrefetch: (() => void) | undefined;
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (!entry.isIntersecting) return;
-                observer.disconnect();
-                cancelPrefetch = scheduleRoomPrefetch(
-                    roomPath,
-                    prefetchOnIntent,
-                );
-            },
-            { rootMargin: "240px" },
-        );
-        observer.observe(article);
-        return () => {
-            observer.disconnect();
-            cancelPrefetch?.();
-        };
-    }, [room.visibility, eagerPrefetch, roomPath, prefetchOnIntent]);
+        router.prefetch(roomPath, { kind: "full" });
+    };
 
     const copyRoomLink = async () => {
         try {
@@ -94,11 +70,18 @@ export default function RoomCard({
 
     return (
         <article
-            ref={articleRef}
             data-room-list-card={room.id}
-            className="room-card relative h-full w-full rounded-lg"
+            className={`room-card relative h-full w-full rounded-lg ${className}`}
+            onPointerOver={(event) => {
+                if (event.pointerType !== "touch")
+                    prefetchOnIntent(event.target);
+            }}
+            onFocus={(event) => {
+                if (event.target.matches(":focus-visible")) {
+                    prefetchOnIntent(event.target);
+                }
+            }}
             onClickCapture={(event) => {
-                // Remember only normal navigation, not independent copy/save actions.
                 if (
                     event.button !== 0 ||
                     event.metaKey ||
@@ -128,9 +111,7 @@ export default function RoomCard({
                         source ? { transition: "morph", source } : undefined,
                     );
                 }}
-                prefetch={room.visibility === "public" && eagerPrefetch}
-                onMouseEnter={prefetchOnIntent}
-                onFocus={prefetchOnIntent}
+                prefetch={false}
                 href={roomPath}
             />
             <div
@@ -138,6 +119,11 @@ export default function RoomCard({
                 data-navigation-morph-target={room.id}
                 className="room-card-surface pointer-events-none relative z-10 flex h-full flex-col rounded-lg bg-(--color-background-secondary) shadow-[8px_8px_0px_0px_var(--color-border)] transition-transform duration-(--duration-etb) ease-etb"
             >
+                {mastery && (
+                    <div className="absolute inset-0 rounded-lg overflow-hidden pointer-events-none">
+                        <RoomMasteryBar className="h-1" mastery={mastery} />
+                    </div>
+                )}
                 <div className="flex h-full flex-col items-start gap-4">
                     <div className="flex min-w-0 px-4 pt-4 items-center gap-2">
                         <Icon
@@ -188,20 +174,20 @@ export default function RoomCard({
                                 <span className="font-bold font-mono">
                                     {room.itemCount ?? room.items?.length ?? 0}
                                 </span>
-                                <span className="text-sm">個の単語</span>
+                                <span className="text-sm">個の問題</span>
                             </span>
                         </div>
                     </div>
                 </div>
 
-                <div className="mt-auto flex flex-wrap items-center justify-end *:pointer-events-auto">
+                <div className="mt-auto button-group items-center justify-end *:pointer-events-auto">
                     <Button
                         href={roomPath}
                         navigation="push"
                         navigationTransition="morph"
                         navigationMorphSource={surfaceRef}
-                        prefetch={room.visibility === "public" && eagerPrefetch}
-                        aria-label="ルームを開く"
+                        prefetch={false}
+                        aria-label="セットを開く"
                         iconName="play"
                         variant="text"
                         padding="middle"
@@ -212,7 +198,7 @@ export default function RoomCard({
                             navigation="push"
                             navigationScope="root"
                             prefetch={false}
-                            aria-label="ルームを編集"
+                            aria-label="セットを編集"
                             iconName="pen"
                             variant="text"
                             padding="middle"
@@ -220,7 +206,7 @@ export default function RoomCard({
                     )}
                     <Button
                         onClick={copyRoomLink}
-                        aria-label="ルームのリンクをコピー"
+                        aria-label="セットのリンクをコピー"
                         iconName={copied ? "check" : "link"}
                         variant="text"
                         padding="middle"

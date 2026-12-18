@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import {
     useDeferredValue,
     useEffect,
@@ -26,7 +27,11 @@ import {
     type FeedCurrentUser,
 } from "@/components/rooms/RoomListViewerProvider";
 import type { RoomListSelection } from "@/lib/room/list-return";
-import { applyRoomSearch, parseRankedRoomIds, usesSemanticRoomSearch } from "@/lib/room/list-search";
+import {
+    applyRoomSearch,
+    parseRankedRoomIds,
+    usesSemanticRoomSearch,
+} from "@/lib/room/list-search";
 import ProfileHeader from "@/components/profile/ProfileHeader";
 import { getProfileMorphKey } from "@/lib/room/urls";
 
@@ -79,6 +84,14 @@ function RoomListContent({
     returnSelection,
 }: Props & { returnSelection?: RoomListSelection }) {
     const router = useRouter();
+    const pathname = usePathname();
+    const listVisit = useRef<symbol | null>(null);
+    useLayoutEffect(() => {
+        listVisit.current = Symbol();
+        return () => {
+            listVisit.current = null;
+        };
+    }, [pathname]);
     const [creating, setCreating] = useState(false);
     const [createError, setCreateError] = useState("");
     const view = initialView;
@@ -87,8 +100,12 @@ function RoomListContent({
         () => returnSelection?.keyword ?? "",
     );
     const semanticSearch = usesSemanticRoomSearch(view);
-    const [rankedIds, setRankedIds] = useState<string[] | null>(null);
-    const [fallbackQuery, setFallbackQuery] = useState("");
+    const [rankedIds, setRankedIds] = useState<string[] | null>(
+        () => returnSelection?.rankedIds ?? null,
+    );
+    const [fallbackQuery, setFallbackQuery] = useState(
+        () => returnSelection?.fallbackQuery ?? "",
+    );
     const [searching, setSearching] = useState(false);
     const activeSearch = useRef<AbortController | null>(null);
     useEffect(() => () => activeSearch.current?.abort(), []);
@@ -105,6 +122,7 @@ function RoomListContent({
         const controller = new AbortController();
         activeSearch.current = controller;
         setSearching(true);
+        let reportFailure = true;
         try {
             const response = await fetch("/api/room-search", {
                 method: "POST",
@@ -116,8 +134,10 @@ function RoomListContent({
             const result = await response.json();
             if (controller.signal.aborted) return;
             if (!response.ok) {
+                // Expected client failures and server-reported diagnostics are not duplicate incidents.
+                reportFailure = response.status >= 500 && !result?.code;
                 throw new Error(
-                    result?.error || "ルームのAI検索に失敗しました。",
+                    result?.error || "セットのAI検索に失敗しました。",
                     {
                         cause: {
                             status: response.status,
@@ -136,17 +156,15 @@ function RoomListContent({
             } else {
                 const ids = parseRankedRoomIds(result);
                 if (ids === null) {
-                    throw new Error("ルームのAI検索の応答形式が不正です。");
+                    throw new Error("セットのAI検索の応答形式が不正です。");
                 }
                 setFallbackQuery("");
                 setRankedIds(ids);
             }
         } catch (error) {
             if (!controller.signal.aborted) {
-                console.warn(
-                    "[room-search] AI検索に失敗したため、キーワード検索に切り替えました。",
-                    error,
-                );
+                if (reportFailure)
+                    reportClientIncident("room.semantic_search_request", error, true, { outcome: "degraded", fallback: "keyword_search" });
                 setRankedIds(null);
                 setFallbackQuery(query);
             }
@@ -154,9 +172,8 @@ function RoomListContent({
             if (!controller.signal.aborted) setSearching(false);
         }
     };
-    // Keep typing responsive even when many rooms match the search.
     const deferredKeyword = useDeferredValue(keyword);
-    const { snapshot, ensureLoaded, reconcile, toggleSaved } =
+    const { snapshot, authEpoch, ensureLoaded, reconcile, toggleSaved } =
         useRoomListViewer();
 
     useEffect(() => {
@@ -178,11 +195,39 @@ function RoomListContent({
         initialSavedRoomIds,
     ]);
 
-    const useServerViewer = !deferViewer && snapshot.status === "idle";
+    // Server props are safe for the initial hydration only. After a local or
+    // external auth change they may belong to the previous account.
+    const useServerViewer =
+        !deferViewer && authEpoch === 0 && snapshot.status === "idle";
     const currentUser = useServerViewer
         ? initialCurrentUser
         : snapshot.currentUser;
     const currentUserId = currentUser?.id ?? null;
+    const refreshedSavedViewer = useRef<string | null>(null);
+    useEffect(() => {
+        // The viewer endpoint verifies identity and IDs, not saved set summaries.
+        // Refresh the server props only after the replacement account is verified;
+        // the identity guard below continues to hide the previous account meanwhile.
+        if (
+            view !== "saved" ||
+            authEpoch === 0 ||
+            snapshot.status !== "ready" ||
+            !currentUserId ||
+            currentUserId === initialCurrentUser?.id
+        )
+            return;
+        const key = `${authEpoch}:${currentUserId}`;
+        if (refreshedSavedViewer.current === key) return;
+        refreshedSavedViewer.current = key;
+        router.refresh();
+    }, [
+        view,
+        authEpoch,
+        snapshot.status,
+        currentUserId,
+        initialCurrentUser?.id,
+        router,
+    ]);
     const isOwnProfile = Boolean(
         profile?.ownerId && profile.ownerId === currentUserId,
     );
@@ -219,8 +264,8 @@ function RoomListContent({
     const savedRoomIds = useServerViewer
         ? (initialSavedRoomIds ?? EMPTY_SAVED_ROOM_IDS)
         : snapshot.savedRoomIds;
-    const viewerLoading = deferViewer && snapshot.status === "idle";
-    const viewerError = deferViewer && snapshot.status === "error";
+    const viewerLoading = snapshot.status === "idle" && !useServerViewer;
+    const viewerError = snapshot.status === "error";
 
     const roomsInView = useMemo(() => {
         if (profile) {
@@ -280,10 +325,25 @@ function RoomListContent({
         if (listReady) navigation?.listReady();
     }, [listReady, navigation]);
 
+    const searchSelectionRef = useRef({
+        keyword: deferredKeyword,
+        rankedIds,
+        fallbackQuery,
+    });
+    useLayoutEffect(() => {
+        searchSelectionRef.current = {
+            keyword: deferredKeyword,
+            rankedIds,
+            fallbackQuery,
+        };
+    }, [deferredKeyword, rankedIds, fallbackQuery]);
+
     const onRoomNavigate = (room: Room) => {
         navigation?.rememberSelection({
             roomId: room.id,
             keyword: deferredKeyword,
+            rankedIds,
+            fallbackQuery,
             scrollTop: window.scrollY,
         });
     };
@@ -303,7 +363,7 @@ function RoomListContent({
                 saved: result.saved,
             });
         } catch (error) {
-            console.error("Failed to update saved room", error);
+            reportClientIncident("room.save_request", error);
         }
     };
 
@@ -315,23 +375,33 @@ function RoomListContent({
             return;
         }
 
+        const visit = listVisit.current;
+        const sourcePath = window.location.pathname;
+        const isCurrentVisit = () =>
+            visit !== null &&
+            listVisit.current === visit &&
+            window.location.pathname === sourcePath;
         setCreating(true);
         setCreateError("");
         try {
             const editor = await createNewRoom();
+            // Creation may finish after the user has left this list. Keep the
+            // created set, but do not redirect or overwrite another list visit.
+            if (!isCurrentVisit()) return;
             if (!editor)
                 throw new Error("Room creation returned no editor URL");
             startNavigationProgress();
             navigation?.rememberSelection({
-                keyword: deferredKeyword,
+                ...searchSelectionRef.current,
                 scrollTop: window.scrollY,
             });
             if (!navigation?.navigate(editor, "push")) router.push(editor);
         } catch (error) {
+            if (!isCurrentVisit()) return;
             posthog.capture("room_creation_failed");
-            console.error("Failed to create room:", error);
+            reportClientIncident("room.create_request", error);
             setCreateError(
-                "ルームを作成できませんでした。もう一度お試しください。",
+                "セットを作成できませんでした。もう一度お試しください。",
             );
             setCreating(false);
         }
@@ -359,7 +429,7 @@ function RoomListContent({
                 >
                     <Input
                         value={keyword}
-                        label="ルームを検索"
+                        label="セットを検索"
                         autoComplete="off"
                         onChange={(event) => {
                             setKeyword(event.target.value);
@@ -378,6 +448,7 @@ function RoomListContent({
                             variant="primary"
                             loading={searching}
                             iconName="search"
+                            aria-label="セットを検索"
                             className="shrink-0"
                             padding="large"
                         />
@@ -390,6 +461,7 @@ function RoomListContent({
                         disabled={viewerLoading || viewerError}
                         padding="large"
                         iconName="plus"
+                        aria-label="セットを新規作成"
                         className="w-fit shrink-0"
                     >
                         {!semanticSearch && "新規作成"}
@@ -424,8 +496,8 @@ function RoomListContent({
                 ) : (
                     <div className="italic opacity-50" data-cursor="text">
                         {profile && !isOwnProfile && !deferredKeyword.trim()
-                            ? "公開ルームはありません。"
-                            : "ルームが見つかりません。"}
+                            ? "公開セットはありません。"
+                            : "セットが見つかりません。"}
                     </div>
                 )}
             </div>

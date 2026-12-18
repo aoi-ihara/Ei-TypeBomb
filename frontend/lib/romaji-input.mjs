@@ -8,7 +8,8 @@ const entries = Object.entries(ROMAJI);
 /** @param {string} char */
 export const isHiragana = (char) => /^[ぁ-ゖ]$/u.test(char);
 /** Japanese display cells include the long-vowel mark, even though it is typed with -. */
-export const isJapaneseTypingCharacter = (char) => isHiragana(char) || char === "ー";
+export const isJapaneseTypingCharacter = (char) =>
+    isHiragana(char) || char === "ー";
 /** @param {string} answer */
 export const hasHiragana = (answer) => Array.from(answer).some(isHiragana);
 
@@ -202,8 +203,11 @@ export function decodeKanaProgress(answer, wire) {
     // parser, preserving an unfinished or invalid suffix as received.
     let progress = { committed, composing: "" };
     for (const key of composing) {
-        const next = advanceKanaInput(answer, progress,
-            normalizeKanaKey(key, answer[progress.committed.length]));
+        const next = advanceKanaInput(
+            answer,
+            progress,
+            normalizeKanaKey(key, answer[progress.committed.length]),
+        );
         if (!next.accepted) return { committed, composing };
         progress = { committed: next.committed, composing: next.composing };
     }
@@ -445,7 +449,8 @@ export function shouldClearForTimedHint(
     let progress = { committed: answer.slice(0, cursor), composing: "" };
     for (const key of composing) {
         const next = advanceKanaInput(answer, progress, key);
-        if (!next.accepted || next.committed !== progress.committed) return true;
+        if (!next.accepted || next.committed !== progress.committed)
+            return true;
         progress = { committed: next.committed, composing: next.composing };
     }
     return progress.composing !== composing;

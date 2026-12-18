@@ -16,7 +16,8 @@ import type {
  */
 class MemoryPeerStorage implements PeerStorage {
     private readonly records = new Map<string, VoteRecord>();
-    private membersList: import("../../../shared/distributed/identity").Member[] = [];
+    private membersList: import("../../../shared/distributed/identity").Member[] =
+        [];
 
     async load(room: string) {
         return this.records.get(room);
@@ -26,7 +27,9 @@ class MemoryPeerStorage implements PeerStorage {
         this.records.set(room, structuredClone(value));
     }
 
-    async registry(members: import("../../../shared/distributed/identity").Member[]) {
+    async registry(
+        members: import("../../../shared/distributed/identity").Member[],
+    ) {
         this.membersList = structuredClone(members);
     }
 

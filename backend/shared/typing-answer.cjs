@@ -172,10 +172,19 @@ function isAllowedTypingAnswer(value) {
 /** @param {{ answer: string, readings?: unknown }} item */
 function getTypingAnswer(item) {
     const first = Array.isArray(item.readings) ? item.readings[0] : undefined;
-    if (typeof first === "string" && /^[ぁ-ゖー]+$/u.test(first) && isAllowedTypingAnswer(first)) {
+    if (
+        typeof first === "string" &&
+        /^[ぁ-ゖー]+$/u.test(first) &&
+        isAllowedTypingAnswer(first)
+    ) {
         return first;
     }
     return isAllowedTypingAnswer(item.answer) ? item.answer : null;
 }
 
-module.exports = { ROMAJI, allowedAnswerChar, isAllowedTypingAnswer, getTypingAnswer };
+module.exports = {
+    ROMAJI,
+    allowedAnswerChar,
+    isAllowedTypingAnswer,
+    getTypingAnswer,
+};

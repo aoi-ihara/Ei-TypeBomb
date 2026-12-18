@@ -10,7 +10,7 @@ set -euo pipefail
 remote="--remote=$SUPABASE_PROJECT_ID"
 baseline=$(supabase db query "$remote" --read-only --output-format json \
     "select exists (select from supabase_migrations.schema_migrations where version = '20261206131309') as registered")
-if ! jq -e '.rows[0].registered == true' <<< "$baseline" > /dev/null; then
+if ! jq -e '(if type == "array" then . else .rows end)[0].registered == true' <<< "$baseline" > /dev/null; then
     echo "Baseline 20261206131309 must be registered after schema and history reconciliation." >&2
     exit 1
 fi

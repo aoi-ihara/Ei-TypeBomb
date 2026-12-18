@@ -91,6 +91,17 @@ objects as (
            to_jsonb(array(select a::text from unnest(d.defaclacl) a order by a::text))
     from pg_default_acl d join app_schemas n on n.oid = d.defaclnamespace
     union all
+    select format('default ACL %s <global> %s', d.defaclrole::regrole, d.defaclobjtype),
+           to_jsonb(array(select a::text from unnest(d.defaclacl) a order by a::text))
+    from pg_default_acl d
+    where d.defaclnamespace = 0 and d.defaclrole in (
+        select nspowner from app_schemas
+        union select relowner from app_relations
+        union select proowner from app_functions
+        union select oid from custom_roles
+        union select oid from pg_roles where rolname = 'postgres'
+    )
+    union all
     select 'extension ' || extname, to_jsonb(extnamespace::regnamespace::text)
     from pg_extension where extname not in ('plpgsql', 'plpgsql_check')
     union all

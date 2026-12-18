@@ -56,11 +56,13 @@ export const selectRoomsForView = ({
     if (view === "saved") {
         if (!currentUserId) return [];
         const ids = new Set(savedRoomIds);
-        return savedRooms.filter((room) =>
-            ids.has(room.id) &&
-            (room.visibility === "public" ||
-                room.visibility === "unlisted" ||
-                (room.visibility === "private" && room.userId === currentUserId)),
+        return savedRooms.filter(
+            (room) =>
+                ids.has(room.id) &&
+                (room.visibility === "public" ||
+                    room.visibility === "unlisted" ||
+                    (room.visibility === "private" &&
+                        room.userId === currentUserId)),
         );
     }
 
@@ -77,5 +79,7 @@ export const selectRoomsForView = ({
         });
     }
 
-    return [...roomsById.values()].filter((room) => room.visibility === "public");
+    return [...roomsById.values()].filter(
+        (room) => room.visibility === "public",
+    );
 };

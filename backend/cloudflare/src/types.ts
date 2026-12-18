@@ -1,21 +1,19 @@
 import type { RoomDO } from "./RoomDO";
 import type { ClusterDO, ReplicaDO } from "./ClusterDO";
 export interface Env {
-    NEXT_PUBLIC_POSTHOG_KEY?: string;
-    NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN?: string;
-    POSTHOG_HOST?: string;
-    NEXT_PUBLIC_POSTHOG_HOST?: string;
+    NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE?: string;
+    NEXT_PUBLIC_ETB_API_POSTHOG_URL?: string;
     ETB_DEPLOYMENT_ENVIRONMENT?: string;
     CLUSTER: DurableObjectNamespace<ClusterDO>;
     REPLICAS: DurableObjectNamespace<ReplicaDO>;
     CLUSTER_DRAINING?: string;
     ROOMS: DurableObjectNamespace<RoomDO>;
-    ETB_CLUSTER_CONFIG?: string;
+    ETB_GAME_CONFIG?: string;
     ETB_ONLINE_LEARNING_DIAGNOSTICS?: string;
-    JWT_KEY_ID: string;
-    JWT_PUBLIC_KEY: string;
-    NEXT_PUBLIC_SUPABASE_URL: string;
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: string;
+    JWT_KEY_ID?: string;
+    ETB_GAME_JWT_PUBLIC: string;
+    NEXT_PUBLIC_ETB_API_SUPABASE_URL: string;
+    NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: string;
     // Optional comma-separated list of browser origins allowed to connect.
     ALLOWED_ORIGINS?: string;
     SERVER_PUBLIC_URL?: string;

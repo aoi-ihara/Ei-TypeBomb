@@ -6,7 +6,11 @@ const path = require("node:path");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture({ concurrentRename = false, deletedAlias = "old-link", visibility = "public" } = {}) {
+function fixture({
+    concurrentRename = false,
+    deletedAlias = "old-link",
+    visibility = "public",
+} = {}) {
     const events = [];
     let deleteFilters = {};
     let deleteAttempted = false;
@@ -16,15 +20,30 @@ function fixture({ concurrentRename = false, deletedAlias = "old-link", visibili
             let action = "read";
             const filters = {};
             const query = {
-                select() { return query; },
-                eq(column, value) { filters[column] = value; return query; },
-                delete() { action = "delete"; return query; },
+                select() {
+                    return query;
+                },
+                eq(column, value) {
+                    filters[column] = value;
+                    return query;
+                },
+                delete() {
+                    action = "delete";
+                    return query;
+                },
                 async maybeSingle() {
                     if (action === "read") {
                         assert.equal(filters.id, "room-a");
                         assert.equal(filters.user_id, "owner");
-                        return { data: { id: "room-a", link: "old-link", visibility,
-                            edit_version: 7 }, error: null };
+                        return {
+                            data: {
+                                id: "room-a",
+                                link: "old-link",
+                                visibility,
+                                edit_version: 7,
+                            },
+                            error: null,
+                        };
                     }
                     deleteAttempted = true;
                     deleteFilters = { ...filters };
@@ -34,8 +53,10 @@ function fixture({ concurrentRename = false, deletedAlias = "old-link", visibili
                     // another tab changes the slug after the initial lookup.
                     const revision = concurrentRename ? 8 : 7;
                     return {
-                        data: filters.edit_version === revision
-                            ? { id: "room-a", link: deletedAlias } : null,
+                        data:
+                            filters.edit_version === revision
+                                ? { id: "room-a", link: deletedAlias }
+                                : null,
                         error: null,
                     };
                 },
@@ -46,15 +67,26 @@ function fixture({ concurrentRename = false, deletedAlias = "old-link", visibili
     const exported = {};
     const compiled = ts.transpileModule(
         readFileSync(path.join(__dirname, "../lib/room/delete.ts"), "utf8"),
-        { compilerOptions: { target: ts.ScriptTarget.ES2022,
-            module: ts.ModuleKind.CommonJS, esModuleInterop: true } },
+        {
+            compilerOptions: {
+                target: ts.ScriptTarget.ES2022,
+                module: ts.ModuleKind.CommonJS,
+                esModuleInterop: true,
+            },
+        },
     ).outputText;
     vm.runInNewContext(compiled, {
-        exports: exported, console,
+        exports: exported,
+        console,
         require(id) {
             const dependencies = {
-                "./revalidate": { revalidateRoomContent: () => events.push("revalidate") },
-                "./get": { invalidatePublicRooms: async () => events.push("list") },
+                "@/lib/server-console": { serverError() {} },
+                "./revalidate": {
+                    revalidateRoomContent: () => events.push("revalidate"),
+                },
+                "./get": {
+                    invalidatePublicRooms: async () => events.push("list"),
+                },
                 "./room-data-cache": {
                     blockRoomDataCache: async (...ids) => {
                         events.push("block:" + ids.join(","));
@@ -68,19 +100,33 @@ function fixture({ concurrentRename = false, deletedAlias = "old-link", visibili
                 "@/lib/auth/sign-in-url": { getSignInUrl: () => "/sign-in" },
                 "../db/server": { createAdminClient: async () => db },
                 "../auth/session": { getUser: async () => "owner" },
-                "next/navigation": { redirect: () => { throw Error("redirect"); } },
-                "@/lib/posthog-server": { getPostHogClient: () => ({
-                    capture: () => events.push("capture"),
-                    shutdown: async () => events.push("shutdown"),
-                }) },
+                "next/navigation": {
+                    redirect: () => {
+                        throw Error("redirect");
+                    },
+                },
+                "@/lib/posthog-server": {
+                    getPostHogClient: () => ({
+                        capture: () => events.push("capture"),
+                        shutdown: async () => events.push("shutdown"),
+                    }),
+                },
             };
-            if (!(id in dependencies)) throw Error("Unexpected dependency: " + id);
+            if (!(id in dependencies))
+                throw Error("Unexpected dependency: " + id);
             return dependencies[id];
         },
     });
-    return { remove: () => exported.deleteRoom("room-a"), events,
-        get deleteFilters() { return deleteFilters; },
-        get deleteAttempted() { return deleteAttempted; } };
+    return {
+        remove: () => exported.deleteRoom("room-a"),
+        events,
+        get deleteFilters() {
+            return deleteFilters;
+        },
+        get deleteAttempted() {
+            return deleteAttempted;
+        },
+    };
 }
 
 test("delete is conditional on the revision used to fence the original alias", async () => {
@@ -107,6 +153,9 @@ test("successful deletion releases the original link and invalidates a changed r
 test("a private room deletion still invalidates the room ID and slug", async () => {
     const f = fixture({ visibility: "private" });
     assert.equal(await f.remove(), null);
-    assert.equal(f.events.some((event) => event.startsWith("block:")), false);
+    assert.equal(
+        f.events.some((event) => event.startsWith("block:")),
+        false,
+    );
     assert.ok(f.events.includes("invalidate:room-a,old-link"));
 });

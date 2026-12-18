@@ -28,7 +28,7 @@ export const TYPING_ERROR_DECAY = 0.2;
 export const CHOICE_SPEED_IGNORE_AFTER_MS = 30_000;
 const CHOICE_SPEED_NEUTRAL_MS = 8_000;
 const CHOICE_SPEED_FAST_MS = 2_000;
-const CHOICE_SPEED_FAST_BONUS = 0.30;
+const CHOICE_SPEED_FAST_BONUS = 0.3;
 const CHOICE_SPEED_SLOW_PENALTY = 0.18;
 const CHOICE_SPEED_EMA_ALPHA = 0.35;
 // A manual "I don't know" reveal is slightly stronger evidence of difficulty
@@ -37,33 +37,45 @@ export const CHOICE_UNKNOWN_FAILURE_WEIGHT = 1.3;
 // Negative is a strong, quick first-try recognition (less priority); positive
 // is slower but still correct (slightly more priority). Neither speed alone
 // nor a single error determines whether a short-term retry is due.
-export const getRecognitionSpeedAdjustment = (averageResponseMs?: number): number => {
+export const getRecognitionSpeedAdjustment = (
+    averageResponseMs?: number,
+): number => {
     if (
         typeof averageResponseMs !== "number" ||
         !Number.isFinite(averageResponseMs) ||
         averageResponseMs < 0 ||
         averageResponseMs >= CHOICE_SPEED_IGNORE_AFTER_MS
-    ) return 0;
+    )
+        return 0;
     if (averageResponseMs === CHOICE_SPEED_NEUTRAL_MS) return 0;
     if (averageResponseMs < CHOICE_SPEED_NEUTRAL_MS)
-        return -CHOICE_SPEED_FAST_BONUS *
+        return (
+            -CHOICE_SPEED_FAST_BONUS *
             clamp(
                 (CHOICE_SPEED_NEUTRAL_MS - averageResponseMs) /
                     (CHOICE_SPEED_NEUTRAL_MS - CHOICE_SPEED_FAST_MS),
                 0,
                 1,
-            );
-    return CHOICE_SPEED_SLOW_PENALTY *
+            )
+        );
+    return (
+        CHOICE_SPEED_SLOW_PENALTY *
         clamp(
             (averageResponseMs - CHOICE_SPEED_NEUTRAL_MS) /
                 (CHOICE_SPEED_IGNORE_AFTER_MS - CHOICE_SPEED_NEUTRAL_MS),
             0,
             1,
-        );
+        )
+    );
 };
 
 export type SchedulerReason =
-    "cycle" | "retry" | "long_term_due" | "suspension_due" | "spaced_review" | "early_practice";
+    | "cycle"
+    | "retry"
+    | "long_term_due"
+    | "suspension_due"
+    | "spaced_review"
+    | "early_practice";
 export type RecallProgress = {
     attemptCount: number;
     incorrectInputCount?: number;
@@ -113,7 +125,10 @@ export type AttemptEvaluation = {
     quality?: number;
 };
 /** Recognition evidence is shared by the UI, retry policy and simulator. */
-export function evaluateRecognition(hadMistake: boolean, exposureGapMs?: number | null): AttemptEvaluation {
+export function evaluateRecognition(
+    hadMistake: boolean,
+    exposureGapMs?: number | null,
+): AttemptEvaluation {
     return {
         memoryEvidence: hadMistake ? "insufficient_evidence" : "recall",
         retryNeed: hadMistake ? "short" : "none",
@@ -191,23 +206,40 @@ export type TurnPlan = {
 /** Continuous recall evidence; typing length is intentionally not a penalty. */
 export function getRecallQuality(observation: RecallObservation): number {
     if (!observation.success || observation.answerWasFullyRevealed) return 0;
-    const cue = clamp(Math.max(
-        observation.initialCueRatio ?? 0,
-        observation.finalCueRatio ??
-            observation.revealedHintChars / Math.max(1, observation.answerLength),
-    ), 0, 1);
+    const cue = clamp(
+        Math.max(
+            observation.initialCueRatio ?? 0,
+            observation.finalCueRatio ??
+                observation.revealedHintChars /
+                    Math.max(1, observation.answerLength),
+        ),
+        0,
+        1,
+    );
     if (cue >= 1) return 0;
-    const errors = Math.max(0, observation.incorrectInputCount ??
-        Math.max(0, observation.attemptCount - 1));
+    const errors = Math.max(
+        0,
+        observation.incorrectInputCount ??
+            Math.max(0, observation.attemptCount - 1),
+    );
     const latency = observation.recallLatencyMs;
     // First key latency is a length-independent proxy, not proof of full recall.
-    const speed = latency === null ? 0.75 :
-        0.65 + 0.35 * Math.exp(-Math.max(0, latency) / 6_000);
-    const typingQuality = TYPING_ERROR_QUALITY_FLOOR +
-        (1 - TYPING_ERROR_QUALITY_FLOOR) * Math.exp(-TYPING_ERROR_DECAY * errors);
-    return clamp(speed * typingQuality *
-        Math.pow(1 - cue, 1.5) *
-        Math.exp(-0.12 * (observation.additionalHintCount ?? 0)), 0, 1);
+    const speed =
+        latency === null
+            ? 0.75
+            : 0.65 + 0.35 * Math.exp(-Math.max(0, latency) / 6_000);
+    const typingQuality =
+        TYPING_ERROR_QUALITY_FLOOR +
+        (1 - TYPING_ERROR_QUALITY_FLOOR) *
+            Math.exp(-TYPING_ERROR_DECAY * errors);
+    return clamp(
+        speed *
+            typingQuality *
+            Math.pow(1 - cue, 1.5) *
+            Math.exp(-0.12 * (observation.additionalHintCount ?? 0)),
+        0,
+        1,
+    );
 }
 
 export const evaluateRecall = (
@@ -230,7 +262,7 @@ export const evaluateRecall = (
             retryNeed: "short",
             reason: !observation.success ? "failed_recall" : "heavy_hint",
             independent,
-        quality,
+            quality,
         };
     if (cue >= HEAVY_CUE_RATIO)
         return {
@@ -238,7 +270,7 @@ export const evaluateRecall = (
             retryNeed: "short",
             reason: "heavy_hint",
             independent,
-        quality,
+            quality,
         };
     if (cue > 0 || (observation.additionalHintCount ?? 0) > 0)
         return {
@@ -246,7 +278,7 @@ export const evaluateRecall = (
             retryNeed: "confirm",
             reason: "uncertain_recall",
             independent,
-        quality,
+            quality,
         };
     const errors =
         observation.incorrectInputCount ??
@@ -272,7 +304,7 @@ export const evaluateRecall = (
             retryNeed: "none",
             reason: null,
             independent,
-        quality,
+            quality,
         };
 
     // Unaided correctness resolves short-term practice even after typing
@@ -331,8 +363,9 @@ export const parseAnswerModeStats = (
             candidate.stability > 0
                 ? { stability: candidate.stability }
                 : {}),
-            ...(candidate.lastReviewedAt === null || (typeof candidate.lastReviewedAt === "string" &&
-            Number.isFinite(Date.parse(candidate.lastReviewedAt)))
+            ...(candidate.lastReviewedAt === null ||
+            (typeof candidate.lastReviewedAt === "string" &&
+                Number.isFinite(Date.parse(candidate.lastReviewedAt)))
                 ? { lastReviewedAt: candidate.lastReviewedAt }
                 : {}),
         };
@@ -395,7 +428,8 @@ export function getExposureGap(
     mode: AnswerModeResult,
     presentedAt: number,
 ): number | null {
-    const previous = memory?.lastPresentedAt ??
+    const previous =
+        memory?.lastPresentedAt ??
         (mode === "selection"
             ? memory?.answerModeStats?.recognition.lastAttemptAt
             : memory?.lastReviewedAt);
@@ -471,14 +505,22 @@ const EARLY_PRACTICE_GAIN_DAYS_PER_DAY = 0.25;
 function earlyPracticeStability(stability: number, gapMs: number | null) {
     if (gapMs === null || !Number.isFinite(gapMs) || gapMs < RECENT_EXPOSURE_MS)
         return stability;
-    return stability + Math.max(0, gapMs) / DAY_MS * EARLY_PRACTICE_GAIN_DAYS_PER_DAY;
+    return (
+        stability +
+        (Math.max(0, gapMs) / DAY_MS) * EARLY_PRACTICE_GAIN_DAYS_PER_DAY
+    );
 }
 
 function spacedStability(stability: number, gapMs: number, quality = 1) {
     const days = gapMs / DAY_MS;
     if (!Number.isFinite(days)) return stability;
-    const gain = stability * (1 - Math.exp(-days / stability)) * RETENTION_GAIN_FACTOR * quality;
-    const demonstrated = 1.25 * days / -Math.log(MASTERY_RETRIEVABILITY_THRESHOLD) * quality;
+    const gain =
+        stability *
+        (1 - Math.exp(-days / stability)) *
+        RETENTION_GAIN_FACTOR *
+        quality;
+    const demonstrated =
+        ((1.25 * days) / -Math.log(MASTERY_RETRIEVABILITY_THRESHOLD)) * quality;
     return Math.min(stability * 3, Math.max(stability + gain, demonstrated));
 }
 
@@ -564,7 +606,8 @@ const updateAnswerModeStats = (
             // Sub-due successful recognition is useful practice, but does not
             // reset the clean spaced-review anchor.
             nextTrack.stability = earlyPracticeStability(
-                previousStability, exposureGapMs,
+                previousStability,
+                exposureGapMs,
             );
         } else {
             nextTrack.stability = previousStability;
@@ -604,7 +647,9 @@ const updateAnswerModeStats = (
 
 // Preserve the order of two answers recorded within the same millisecond.
 const nextMemoryTimestamp = (memory: ItemMemoryState, now: Date): string =>
-    new Date(Math.max(now.getTime(), (Date.parse(memory.updatedAt ?? "") || 0) + 1)).toISOString();
+    new Date(
+        Math.max(now.getTime(), (Date.parse(memory.updatedAt ?? "") || 0) + 1),
+    ).toISOString();
 
 export const recordAnswerModeResult = ({
     memory,
@@ -733,23 +778,47 @@ export const getMasteryProgress = (
         const memory = memoryByItem[itemId];
         const effectiveMode = modeByItem?.[itemId] ?? mode;
         const recognition = effectiveMode === "selection";
-        const predict = recognition ? getRecognitionRetrievability : getRetrievability;
-        const stability = recognition ? memory?.answerModeStats?.recognition.stability : memory?.stability;
-        const valid = stability === undefined || (Number.isFinite(stability) && stability >= 0);
-        const probabilities = [0, MASTERY_THREE_HOUR_HORIZON_MS, MASTERY_FORECAST_HORIZON_MS]
-            .map(offset => {
-                const value = valid ? predict(memory, now + offset) : 0;
-                return Number.isFinite(value) ? value : 0;
-            });
-        const aboveThreshold = probabilities.map(value => value >= threshold);
-        observe?.({ itemId, mode: effectiveMode, probabilities, aboveThreshold, included: true,
-            reason: !memory ? "missing_memory" : !valid ? "invalid_memory" : "prediction" });
+        const predict = recognition
+            ? getRecognitionRetrievability
+            : getRetrievability;
+        const stability = recognition
+            ? memory?.answerModeStats?.recognition.stability
+            : memory?.stability;
+        const valid =
+            stability === undefined ||
+            (Number.isFinite(stability) && stability >= 0);
+        const probabilities = [
+            0,
+            MASTERY_THREE_HOUR_HORIZON_MS,
+            MASTERY_FORECAST_HORIZON_MS,
+        ].map((offset) => {
+            const value = valid ? predict(memory, now + offset) : 0;
+            return Number.isFinite(value) ? value : 0;
+        });
+        const aboveThreshold = probabilities.map((value) => value >= threshold);
+        observe?.({
+            itemId,
+            mode: effectiveMode,
+            probabilities,
+            aboveThreshold,
+            included: true,
+            reason: !memory
+                ? "missing_memory"
+                : !valid
+                  ? "invalid_memory"
+                  : "prediction",
+        });
         if (!aboveThreshold[0]) continue;
         masteredNow++;
         if (aboveThreshold[1]) masteredAfter3Hours++;
         if (aboveThreshold[2]) masteredAfter24Hours++;
     }
-    return { total: uniqueItemIds.size, masteredNow, masteredAfter3Hours, masteredAfter24Hours };
+    return {
+        total: uniqueItemIds.size,
+        masteredNow,
+        masteredAfter3Hours,
+        masteredAfter24Hours,
+    };
 };
 
 export const applyRecallObservation = ({
@@ -814,7 +883,11 @@ export const applyRecallObservation = ({
         const weak = evaluation.memoryEvidence === "weak_recall";
         if (unaidedInputSuccess && spacedEvidence) {
             stability = current.lastReviewedAt
-                ? spacedStability(stability, gapMs ?? 0, evaluation.quality ?? 1)
+                ? spacedStability(
+                      stability,
+                      gapMs ?? 0,
+                      evaluation.quality ?? 1,
+                  )
                 : Math.max(stability, INITIAL_CLEAR_RECALL_STABILITY);
             lastReviewedAt = iso;
         } else if (unaidedInputSuccess && current.lastReviewedAt) {

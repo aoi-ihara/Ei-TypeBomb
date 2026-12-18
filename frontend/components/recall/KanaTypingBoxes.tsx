@@ -21,10 +21,7 @@ type Props = {
     onSelect?: (index: number) => void;
 };
 
-/**
- * Reuses the English h-16 / w-8 / font-mono key styling, while idle kana are
- * w-10 in the app font. The stable outer wrapper animates width changes.
- */
+/** The stable outer wrapper animates width changes. */
 export default function KanaTypingBoxes({
     answer,
     surface,
@@ -120,9 +117,19 @@ export default function KanaTypingBoxes({
                                             }
                                             onClick={() => onSelect?.(index)}
                                             tabIndex={-1}
-
+                                            aria-disabled={
+                                                readonly || undefined
+                                            }
                                             className={`relative h-16 w-8 shrink-0 cursor-text rounded-sm p-1 font-serif text-3xl font-bold transition-colors duration-150 ease-etb ${isActive && slot === composing.length ? "bg-(--color-border)" : ""}`}
-                                            aria-label={`ローマ字 ${slot + 1}`}
+                                            aria-label={[
+                                                `${index + 1}文字目のローマ字、${slot + 1}キー目`,
+                                                composing[slot] || "未入力",
+                                                !composing[slot] &&
+                                                    layout.hintRoman[slot] &&
+                                                    `ヒント ${layout.hintRoman[slot]}`,
+                                            ]
+                                                .filter(Boolean)
+                                                .join("、")}
                                         >
                                             {layout.hintRoman[slot] &&
                                                 !composing[slot] && (
@@ -146,7 +153,21 @@ export default function KanaTypingBoxes({
                                 onClick={() => onSelect?.(index)}
                                 className={`relative h-16 cursor-text rounded-sm p-1 font-bold transition-colors duration-150 ease-etb ${char === " " ? "w-4 text-2xl" : isJapaneseTypingCharacter(char) ? "w-10 text-3xl" : "w-8 font-serif text-3xl"} ${isActive ? "bg-(--color-border)" : ""}`}
                                 style={surfaceText ? { width } : undefined}
-                                aria-label={`文字 ${index + 1}`}
+                                aria-disabled={readonly || undefined}
+                                aria-label={[
+                                    `${index + 1}文字目`,
+                                    char === " "
+                                        ? "空白"
+                                        : surfaceText ||
+                                          values[index] ||
+                                          "未入力",
+                                    surfaceText === undefined &&
+                                        char !== " " &&
+                                        index < hintLength &&
+                                        `ヒント ${char}`,
+                                ]
+                                    .filter(Boolean)
+                                    .join("、")}
                             >
                                 {surfaceText === undefined &&
                                     index < hintLength && (

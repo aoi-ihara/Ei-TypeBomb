@@ -1,3 +1,4 @@
+import { reportClientIncident } from "../analytics/client-incidents";
 import {
     applyRecallObservation,
     evaluateRecall,
@@ -136,7 +137,8 @@ export const loadOnlineGuestMemory = (
                 );
             }),
         ) as Record<string, ItemMemoryState>;
-    } catch {
+    } catch (error) {
+        reportClientIncident("learning.storage_read", error, true, { outcome: "degraded", fallback: "empty_memory" });
         return {};
     }
 };
@@ -161,7 +163,8 @@ export const saveOnlineGuestMemory = (session: OnlineMemorySession) => {
         }
         localStorage.setItem(guestKey(session.roomId), JSON.stringify(next));
         session.memory = next;
-    } catch {
+    } catch (error) {
+        reportClientIncident("learning.storage_write", error, true, { outcome: "failed" });
         // Private browsing/storage limits must not prevent online play.
     }
 };
@@ -181,17 +184,20 @@ export const createOnlineMemorySession = (
     userId,
     memory,
     scheduler:
-        loadSchedulerState(
-            "online",
-            userId ?? guestUserId,
-            roomId,
-            itemIds,
-        ) ?? createScheduler(itemIds),
+        loadSchedulerState("online", userId ?? guestUserId, roomId, itemIds) ??
+        createScheduler(itemIds),
     enqueue,
 });
 
 export const nextOnlineRecommendation = (session: OnlineMemorySession) => {
-    const selected = chooseNextUserItem(session.scheduler, session.memory, Math.random, Date.now(), "input", session.modes);
+    const selected = chooseNextUserItem(
+        session.scheduler,
+        session.memory,
+        Math.random,
+        Date.now(),
+        "input",
+        session.modes,
+    );
     saveSchedulerState(
         "online",
         session.userId ?? guestUserId,
@@ -265,11 +271,20 @@ export const recordOnlineAnswerModeResult = (
     if (mode === "selection" && (session.choiceCount ?? 4) < 2) {
         reconcileOnlineSchedulerItem(session.scheduler, itemId);
         session.scheduler.current = null;
-        saveSchedulerState("online", session.userId ?? guestUserId, session.roomId, session.scheduler);
+        saveSchedulerState(
+            "online",
+            session.userId ?? guestUserId,
+            session.roomId,
+            session.scheduler,
+        );
         return session.memory[itemId] ?? null;
     }
     const now = Date.now();
-    const exposureGapMs = getExposureGap(session.memory[itemId], mode, presentedAt);
+    const exposureGapMs = getExposureGap(
+        session.memory[itemId],
+        mode,
+        presentedAt,
+    );
     const updated = recordAnswerModeResult({
         memory: session.memory[itemId],
         userId: session.userId ?? guestUserId,
@@ -284,7 +299,13 @@ export const recordOnlineAnswerModeResult = (
     });
     if (mode === "selection" && success) {
         reconcileOnlineSchedulerItem(session.scheduler, itemId);
-        recordRecognitionAnswer(session.scheduler, itemId, hadMistake, now, exposureGapMs);
+        recordRecognitionAnswer(
+            session.scheduler,
+            itemId,
+            hadMistake,
+            now,
+            exposureGapMs,
+        );
     }
     session.memory = { ...session.memory, [itemId]: updated };
     if (session.userId) session.enqueue?.(updated);
@@ -336,7 +357,11 @@ export const recordOnlineRecall = (
         answerWasFullyRevealed:
             observation.answerWasFullyRevealed ??
             observation.revealedHintChars >= observation.answerLength,
-        elapsedSincePresentationMs: getExposureGap(previous, "input", presentedAt),
+        elapsedSincePresentationMs: getExposureGap(
+            previous,
+            "input",
+            presentedAt,
+        ),
         expectedTypingMs: observation.answerLength * 220,
         schedulerReason: scheduler.current?.reason ?? "cycle",
     };

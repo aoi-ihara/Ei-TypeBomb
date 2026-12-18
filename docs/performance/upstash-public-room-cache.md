@@ -10,7 +10,7 @@ Supabase database and bypass both Redis caches even when credentials are configu
 
 Set server-only environment variables in Vercel:
 
-- UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN (GET, SET).
+- ETB_API_UPSTASH_URL and ETB_API_UPSTASH_SECRET (GET, SET).
 - PUBLIC_ROOM_CACHE_TTL_SECONDS: optional, default **3600** (60–86400).
 - ROOM_DATA_CACHE_TTL_SECONDS: optional, default **86400** (60–86400).
 - UPSTASH_CACHE_NAMESPACE: optional for deployments sharing one database.

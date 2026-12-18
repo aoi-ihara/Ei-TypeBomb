@@ -2,6 +2,7 @@
 
 Use snake_case, resource_action. Do not use UI text as a game lifecycle signal.
 All game events require mode, format, visibility and room_id. Online format is always typing; offline input/selection/card map to typing/choice/card.
+
 - game_started: a participating player begins a game, once per online game ID or offline practice visit.
 - game_finished: online only, authoritative game end.
 - game_won / game_lost: online only, exactly one outcome following game_finished.
@@ -12,8 +13,8 @@ All game events require mode, format, visibility and room_id. Online format is a
 - items_imported: after successful parsing and addition, not on button press. Other editor events use item/items rather than word/words.
 - server_connected: use server (primary/secondary/fallback); connection_recovery_started, connection_recovery_failed, connection_snapshot_recovered; server_health_checked.
 - signed_in, signed_out: successful auth operations.
-- room_authenticated and automatic $pageview/$pageleave are disabled. Existing historical events are retained.
+- room_authenticated and automatic $pageleave are disabled. Automatic $pageview uses history_change to track initial page loads and client-side navigation. New pageviews use `page_route` for page filters. Static pages use paths such as `/account`, and dynamic pages use templates such as `/@:username/:link/online`. URLs, queries, referrers, and titles are excluded. Existing historical events are retained.
 
 ## PostHog migration
 
-After deployment, update the play-count insight to count game_started. For historical comparison, combine the legacy playground_game_started and new game_started with an explicit deployment cutoff (historical game_started only counted host clicks and may contain server events). Do not sum finished or outcome events with starts. Update other saved insights that reference renamed events. Pageview-dependent insights need a different metric; do not reinterpret a game count as visits. Do not delete historical events. Existing DB recommendation analytics are separate.
+After deployment, update the play-count insight to count game_started. For historical comparison, combine the legacy playground_game_started and new game_started with an explicit deployment cutoff (historical game_started only counted host clicks and may contain server events). Do not sum finished or outcome events with starts. Update other saved insights that reference renamed events. Update page-specific $pageview insights to filter on `page_route` for new events. The December 2026 capture gap represents missing data. Do not reinterpret a game count as visits. Do not delete historical events. Existing DB recommendation analytics are separate.

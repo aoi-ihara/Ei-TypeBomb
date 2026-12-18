@@ -30,12 +30,12 @@ const clientOrigin = "https://client.example";
 const userId = "11111111-1111-4111-8111-111111111111";
 const { privateKey } = await generateKeyPair("ES256", { extractable: true });
 Object.assign(process.env, {
-    ETB_BASE_URL: issuer,
+    ETB_PUBLIC_URL: issuer,
     ETB_MCP_OAUTH_ENABLED: "true",
     ETB_MCP_DATABASE_URL: databaseUrl,
-    ETB_MCP_STORAGE_KEY: randomBytes(32).toString("base64url"),
-    ETB_MCP_COOKIE_KEYS: randomBytes(48).toString("base64url"),
-    ETB_MCP_SIGNING_JWKS: JSON.stringify({
+    ETB_MCP_STORAGE_ENCRYPTION_KEY: randomBytes(32).toString("base64url"),
+    ETB_MCP_COOKIE_SIGNING_KEYS: randomBytes(48).toString("base64url"),
+    ETB_MCP_JWT_SIGNING_JWKS: JSON.stringify({
         keys: [
             {
                 ...(await exportJWK(privateKey)),
@@ -50,7 +50,7 @@ const db = new Pool({ connectionString: databaseUrl });
 const migration = (
     await readFile(
         new URL(
-            "../../../supabase/migrations/20261108120000_mcp_oauth_storage.sql",
+            "../../../supabase/migrations_legacy/20261108120000_mcp_oauth_storage.sql",
             import.meta.url,
         ),
         "utf8",

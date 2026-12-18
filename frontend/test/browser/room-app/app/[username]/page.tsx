@@ -5,7 +5,11 @@ import RoomBrowser from "@/components/layout/RoomBrowser";
 import RoomList from "@/components/rooms/RoomList";
 import { rooms, viewer } from "../../room-list";
 
-export default async function Page({ params }: { params: Promise<{ username: string }> }) {
+export default async function Page({
+    params,
+}: {
+    params: Promise<{ username: string }>;
+}) {
     const route = readUserRoute(await params, "page");
     if (route.kind === "room")
         return Detail({ params: Promise.resolve({ link: route.link }) });
@@ -23,7 +27,9 @@ export default async function Page({ params }: { params: Promise<{ username: str
                     displayName: "Fixture Owner",
                     bio: "Fixture profile",
                     ownerId: viewer.id,
-                    rooms: rooms.filter(room => room.ownerUsername === route.username),
+                    rooms: rooms.filter(
+                        (room) => room.ownerUsername === route.username,
+                    ),
                 }}
             />
         </RoomBrowser>

@@ -5,7 +5,11 @@ import { motion, useSpring, useTransform } from "framer-motion";
 import { useUserSettings } from "@/components/settings/UserSettingsProvider";
 import { isCustomCursorActive } from "@/lib/user-settings";
 import { useFeatureFlagEnabled } from "posthog-js/react";
-import { getSlideCursorTarget, isSlideCursorActive, SLIDE_CURSOR_CHANGE } from "@/components/layout/slide-cursor";
+import {
+    getSlideCursorTarget,
+    isSlideCursorActive,
+    SLIDE_CURSOR_CHANGE,
+} from "@/components/layout/slide-cursor";
 
 function getMorphCursorTarget(x: number, y: number) {
     const roots = document.querySelectorAll<HTMLElement>(
@@ -112,9 +116,13 @@ export default function Cursor() {
             mouse.current.x = x;
             mouse.current.y = y;
 
-            const destination = getMorphCursorTarget(x, y) ?? getSlideCursorTarget(x, y);
-            let hit: Element | null = destination?.element ??
-                (isSlideCursorActive() ? null : document.elementFromPoint(x, y));
+            const destination =
+                getMorphCursorTarget(x, y) ?? getSlideCursorTarget(x, y);
+            let hit: Element | null =
+                destination?.element ??
+                (isSlideCursorActive()
+                    ? null
+                    : document.elementFromPoint(x, y));
 
             if (hit && rootRef.current?.contains(hit)) {
                 hit = null;
@@ -268,7 +276,8 @@ export default function Cursor() {
         };
 
         const refresh = () => {
-            if (isPointerActiveRef.current) handleMouseMove(mouse.current.x, mouse.current.y);
+            if (isPointerActiveRef.current)
+                handleMouseMove(mouse.current.x, mouse.current.y);
         };
 
         const onMouseUp = (e: PointerEvent) => {
@@ -324,14 +333,16 @@ export default function Cursor() {
             if (shapeChanged) {
                 // Keep cursor shape changes in sync with the selected background.
                 window.clearTimeout(timeoutId);
-                if (isPointerActiveRef.current) handleMouseMove(mouse.current.x, mouse.current.y);
+                if (isPointerActiveRef.current)
+                    handleMouseMove(mouse.current.x, mouse.current.y);
                 return;
             }
 
             // Keep structural DOM updates debounced to avoid unnecessary refreshes.
             window.clearTimeout(timeoutId);
             timeoutId = window.setTimeout(() => {
-                if (isPointerActiveRef.current) handleMouseMove(mouse.current.x, mouse.current.y);
+                if (isPointerActiveRef.current)
+                    handleMouseMove(mouse.current.x, mouse.current.y);
             }, 100);
         });
 
@@ -377,4 +388,3 @@ export default function Cursor() {
         </motion.div>
     );
 }
-

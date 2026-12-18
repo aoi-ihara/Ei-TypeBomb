@@ -51,7 +51,9 @@ import {
     PlayingCardsFan,
     BookmarkOff,
     Lightbulb,
+    Square,
     SquareArrowOutUpRight,
+    SquareCheck,
     Clock,
     ClipboardPen,
     BookOpen,
@@ -61,6 +63,10 @@ import {
     ChevronUp,
     Volume2,
     Palette,
+    Menu,
+    ScrollText,
+    FileCode,
+    Workflow,
 } from "lucide-react";
 
 const icons: Record<string, LucideIcon> = {
@@ -115,7 +121,9 @@ const icons: Record<string, LucideIcon> = {
     playingCardsFan: PlayingCardsFan,
     bookmarkOff: BookmarkOff,
     lightbulb: Lightbulb,
+    square: Square,
     squareArrowOutUpRight: SquareArrowOutUpRight,
+    squareCheck: SquareCheck,
     clock: Clock,
     clipboardPen: ClipboardPen,
     bookOpen: BookOpen,
@@ -125,6 +133,10 @@ const icons: Record<string, LucideIcon> = {
     chevronUp: ChevronUp,
     volume2: Volume2,
     palette: Palette,
+    menu: Menu,
+    scrollText: ScrollText,
+    fileCode: FileCode,
+    workflow: Workflow,
 };
 
 export type IconName = keyof typeof icons;

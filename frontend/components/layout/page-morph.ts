@@ -13,6 +13,7 @@ import {
     createPageOverlay,
     inertCopy,
     mountPageOverlay,
+    removePageOverlay,
     place,
     rectOf,
     screenRect,
@@ -21,7 +22,11 @@ import {
 export type PageMorph = {
     key?: string;
     hold: (viewport: HTMLElement) => void;
-    play: (viewport: HTMLElement, destination: HTMLElement, onFinish: () => void) => void;
+    play: (
+        viewport: HTMLElement,
+        destination: HTMLElement,
+        onFinish: () => void,
+    ) => void;
     dispose: () => void;
 };
 
@@ -109,7 +114,7 @@ export function capturePageMorph(
         clock?.cancel();
         stopMotion?.();
         restore?.();
-        overlay.remove();
+        removePageOverlay(overlay);
         untrack?.();
     };
 
@@ -119,7 +124,11 @@ export function capturePageMorph(
         restoreSourceScroll();
     };
 
-    const play = (viewport: HTMLElement, destination: HTMLElement, onFinish: () => void) => {
+    const play = (
+        viewport: HTMLElement,
+        destination: HTMLElement,
+        onFinish: () => void,
+    ) => {
         if (disposed) {
             onFinish();
             return;

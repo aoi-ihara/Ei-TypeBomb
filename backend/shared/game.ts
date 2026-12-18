@@ -368,19 +368,27 @@ export function applyGameEvent(
                 (!context.rules.allowCountdownPass && next.wordAt !== undefined)
             )
                 return ignored();
-            const item = bomb.wordIndex === undefined
-                ? undefined
-                : room.items[bomb.wordIndex];
+            const item =
+                bomb.wordIndex === undefined
+                    ? undefined
+                    : room.items[bomb.wordIndex];
             const submission = event.submission;
             if (submission) {
                 if (
                     !item ||
                     next.wordAt !== undefined ||
-                    context.now >= bomb.at ||
+                    // Intermediate timer ticks do not end the current turn.
+                    // Reject an overdue answer only when the bomb is due to explode.
+                    (bomb.status === 4 && context.now >= bomb.at) ||
                     submission.gameId !== room.gameId ||
                     submission.bombId !== bomb.id ||
                     submission.turn !== bomb.turn ||
-                    submission.format !== getOnlineStudyFormat(item, room.items, room.disabledFormats)
+                    submission.format !==
+                        getOnlineStudyFormat(
+                            item,
+                            room.items,
+                            room.disabledFormats,
+                        )
                 )
                     return ignored();
                 if (
@@ -389,8 +397,16 @@ export function applyGameEvent(
                 )
                     return ignored();
                 if (submission.format === "multiple_choice") {
-                    const options = onlineChoiceOptions(item, room.items, submission.gameId, bomb.id, bomb.turn, room.distractorConfig);
-                    if (options[submission.option] !== item.answer) return ignored();
+                    const options = onlineChoiceOptions(
+                        item,
+                        room.items,
+                        submission.gameId,
+                        bomb.id,
+                        bomb.turn,
+                        room.distractorConfig,
+                    );
+                    if (options[submission.option] !== item.answer)
+                        return ignored();
                 }
             } else if (room.disabledFormats?.length) {
                 // Older clients have an answerless pass event. Restricted
@@ -419,7 +435,8 @@ export function applyGameEvent(
             const item = room.items[bomb.wordIndex];
             if (
                 !item ||
-                getOnlineStudyFormat(item, room.items, room.disabledFormats) !== "typing"
+                getOnlineStudyFormat(item, room.items, room.disabledFormats) !==
+                    "typing"
             )
                 return ignored();
             const answerLength = getTypingAnswer(item)?.length ?? 0;
@@ -455,11 +472,16 @@ export function applyGameEvent(
         case "currentInput": {
             const bomb = activeBomb(event.playerId);
             if (!bomb) return ignored();
-            const item = bomb.wordIndex === undefined
-                ? undefined
-                : room.items[bomb.wordIndex];
+            const item =
+                bomb.wordIndex === undefined
+                    ? undefined
+                    : room.items[bomb.wordIndex];
             const canType = item
-                ? getOnlineStudyFormat(item, room.items, room.disabledFormats) === "typing"
+                ? getOnlineStudyFormat(
+                      item,
+                      room.items,
+                      room.disabledFormats,
+                  ) === "typing"
                 : !room.disabledFormats?.includes("typing");
             if (!canType) return ignored();
             const raw = event.input;
@@ -527,7 +549,10 @@ export function applyGameEvent(
                         if (other.holder === bomb.holder) {
                             other.holder = nextLivingHolder(other.holder);
                             other.turn++;
-                            other.wordIndex = itemForHolder(other.holder, other.wordIndex);
+                            other.wordIndex = itemForHolder(
+                                other.holder,
+                                other.wordIndex,
+                            );
                             other.hintLength = 0;
                         }
                     }
@@ -540,14 +565,9 @@ export function applyGameEvent(
             if (!due) return ignored();
             if (!room.bombs?.length) {
                 const losers = room.losers ?? [];
-                const last = losers[losers.length - 1];
                 broadcast({
                     event: "game:end",
-                    data: {
-                        holderUserId: last?.id ?? "",
-                        holderDisplayName: last?.displayName,
-                        losers,
-                    },
+                    data: { losers },
                 });
                 activity("game_finished");
                 reset();

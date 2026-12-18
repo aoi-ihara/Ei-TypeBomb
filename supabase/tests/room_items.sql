@@ -45,6 +45,10 @@ begin
         and public.room_item_data(r) = edited) then
         raise exception 'Failed edit changed data or legacy JSON was written';
     end if;
+    if (select public.room_mastery_item_ids(r) from public.rooms r where id = room_id1)
+        is distinct from array['other', 'legacy'] then
+        raise exception 'Mastery item IDs lost original IDs or position order';
+    end if;
     saved := public.write_room(room_id1, owner_id, 1, jsonb_build_object('items',edited));
     if (saved->>'edit_version')::integer <> 1 then raise exception 'No-op changed version'; end if;
     saved := public.write_room(room_id1, owner_id, 1, jsonb_build_object('items',jsonb_build_array(edited->1)));
@@ -82,9 +86,56 @@ delete from public.rooms where id = '7b3108cb-250d-49ec-b83c-52098730d790';
 do $$
 begin
     if exists (select 1 from public.items where room_id = '7b3108cb-250d-49ec-b83c-52098730d790')
-       or has_table_privilege('anon', 'public.items', 'SELECT') then
+       or has_table_privilege('anon', 'public.items', 'SELECT')
+       or has_function_privilege('anon', 'public.room_mastery_item_ids(public.rooms)', 'EXECUTE')
+       or has_function_privilege('authenticated', 'public.room_mastery_item_ids(public.rooms)', 'EXECUTE')
+       or not has_function_privilege('service_role', 'public.room_mastery_item_ids(public.rooms)', 'EXECUTE') then
         raise exception 'Cascade or anonymous permissions incorrect';
     end if;
 end;
 $$;
+
+-- A worker must not persist scores computed against an obsolete taxonomy.
+do $tag_test$
+declare
+    target_id uuid := 'e5768198-91db-4827-a802-7450fc3465f3';
+    master_before jsonb;
+    master_after jsonb;
+    version_text text;
+    state_before jsonb;
+begin
+    update public.rooms set visibility = 'public' where id = target_id;
+    select edit_version::text into version_text from public.rooms where id = target_id;
+    select jsonb_agg(jsonb_build_object(
+        'category', category, 'tags', tags, 'question_template', question_template
+    ) order by category) into master_before from public.tags;
+    update public.tags set question_template = question_template || ' (fixture)'
+    where category = (select min(category) from public.tags);
+    select jsonb_agg(jsonb_build_object(
+        'category', category, 'tags', tags, 'question_template', question_template
+    ) order by category) into master_after from public.tags;
+
+    if public.save_room_tag_analysis_checked(target_id, version_text, '{}'::jsonb, master_before) then
+        raise exception 'Stale taxonomy accepted';
+    end if;
+    if not public.save_room_tag_analysis_checked(target_id, version_text, '{}'::jsonb, master_after) then
+        raise exception 'Current taxonomy rejected';
+    end if;
+    if has_function_privilege('anon', 'public.save_room_tag_analysis_checked(uuid,text,jsonb,jsonb)', 'EXECUTE')
+       or has_function_privilege('authenticated', 'public.save_room_tag_analysis_checked(uuid,text,jsonb,jsonb)', 'EXECUTE') then
+        raise exception 'Unexpected taxonomy save grant';
+    end if;
+
+    select to_jsonb(s) into state_before from etb_room_tag_jobs.dispatch_state s where singleton;
+    begin
+        perform etb_room_tag_jobs.dispatch('http://example.invalid', true);
+        raise exception 'Plain HTTP endpoint accepted';
+    exception when invalid_parameter_value then null;
+    end;
+    if state_before is distinct from (select to_jsonb(s) from etb_room_tag_jobs.dispatch_state s where singleton) then
+        raise exception 'Invalid endpoint changed dispatch state';
+    end if;
+end;
+$tag_test$;
+
 rollback;

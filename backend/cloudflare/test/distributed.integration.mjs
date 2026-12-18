@@ -16,7 +16,10 @@ import { build } from "esbuild";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { Identity } from "../../shared/distributed/identity.ts";
 import { parseETBClusterConfig } from "../../shared/clusterConfig.ts";
-import { getOnlineStudyFormat, onlineChoiceOptions } from "../../shared/study-formats.ts";
+import {
+    getOnlineStudyFormat,
+    onlineChoiceOptions,
+} from "../../shared/study-formats.ts";
 import { topologyStateDirectory } from "../../server/src/lib/peerStorage.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -70,9 +73,12 @@ for (const scenario of [
             );
             const urls = ports.map((port) => `http://127.0.0.1:${port}`);
             const roomId = randomUUID();
-            const disabledFormats = scenario === "browser-close-worker"
-                ? ["typing", "multiple_choice"]
-                : scenario === "browser-close-render" ? ["typing"] : [];
+            const disabledFormats =
+                scenario === "browser-close-worker"
+                    ? ["typing", "multiple_choice"]
+                    : scenario === "browser-close-render"
+                      ? ["typing"]
+                      : [];
             const row = {
                 id: roomId,
                 disabled_formats: disabledFormats,
@@ -88,8 +94,13 @@ for (const scenario of [
                 ],
             };
             if (scenario === "browser-close-render")
-                row.items.push({ ...row.items[0], id: "q2", answer: "distractor" });
+                row.items.push({
+                    ...row.items[0],
+                    id: "q2",
+                    answer: "distractor",
+                });
             let databaseReads = 0;
+            let roomAccessRevoked = false;
             const unexpected = [];
             let browserBundle;
             const broker = createServer((req, res) => {
@@ -106,11 +117,21 @@ for (const scenario of [
                     return;
                 }
                 if (req.url.startsWith("/rest/v1/playable_rooms")) {
-                    const { searchParams } = new URL(req.url, "http://localhost");
+                    const { searchParams } = new URL(
+                        req.url,
+                        "http://localhost",
+                    );
                     if (searchParams.get("select") !== "id") databaseReads++;
-                    const requested = searchParams.get("id")?.slice(3) ?? row.id;
+                    const requested =
+                        searchParams.get("id")?.slice(3) ?? row.id;
                     res.setHeader("Content-Type", "application/json");
-                    res.end(JSON.stringify([{ ...row, id: requested }]));
+                    res.end(
+                        JSON.stringify(
+                            roomAccessRevoked
+                                ? []
+                                : [{ ...row, id: requested }],
+                        ),
+                    );
                 } else {
                     unexpected.push(req.url);
                     res.writeHead(500).end(
@@ -133,10 +154,10 @@ for (const scenario of [
             const kid = "integration-test";
             const common = {
                 JWT_KEY_ID: kid,
-                JWT_PUBLIC_KEY: JSON.stringify(await exportJWK(publicKey)),
-                NEXT_PUBLIC_SUPABASE_URL: api,
-                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-only",
-                ETB_CLUSTER_CONFIG: JSON.stringify({
+                ETB_GAME_JWT_PUBLIC: JSON.stringify(await exportJWK(publicKey)),
+                NEXT_PUBLIC_ETB_API_SUPABASE_URL: api,
+                NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "test-only",
+                ETB_GAME_CONFIG: JSON.stringify({
                     version: 1,
                     servers: urls.map((url, i) =>
                         i === 1 ? url + "/ws" : url,
@@ -148,7 +169,7 @@ for (const scenario of [
                     topologyStateDirectory(
                         resolve(temp, `node-${i}`),
                         await Identity.generate(
-                            parseETBClusterConfig(common.ETB_CLUSTER_CONFIG),
+                            parseETBClusterConfig(common.ETB_GAME_CONFIG),
                             urls[i],
                         ),
                     ),
@@ -196,7 +217,7 @@ for (const scenario of [
                                 i === fallbackIndex ? urls[i] : undefined,
                             CLUSTER_STATE_DIR: resolve(temp, `node-${i}`),
                             PORT: String(ports[i]),
-                            NEXT_PUBLIC_POSTHOG_KEY: "",
+                            NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE: "",
                             DOTENV_CONFIG_PATH: resolve(temp, "no-env"),
                         },
                         stdio: ["ignore", "pipe", "pipe"],
@@ -611,25 +632,59 @@ for (const scenario of [
                     const { id: bombId, turn, at } = bomb;
                     const item = room.items[bomb.wordIndex];
                     const gameId = room.gameId;
-                    const format = getOnlineStudyFormat(item, room.items, room.disabledFormats);
-                    const expected = workerOwner ? "flashcard" : disabledFormats.length ? "multiple_choice" : "typing";
+                    const format = getOnlineStudyFormat(
+                        item,
+                        room.items,
+                        room.disabledFormats,
+                    );
+                    const expected = workerOwner
+                        ? "flashcard"
+                        : disabledFormats.length
+                          ? "multiple_choice"
+                          : "typing";
                     assert.equal(format, expected);
                     const holder = room.users[bomb.holder].id;
                     const submission = {
-                        gameId, bombId, turn, format,
+                        gameId,
+                        bombId,
+                        turn,
+                        format,
                         ...(format === "typing" ? { value: item.answer } : {}),
                         ...(format === "multiple_choice"
-                            ? { option: onlineChoiceOptions(item, room.items, gameId, bombId, turn).indexOf(item.answer) }
+                            ? {
+                                  option: onlineChoiceOptions(
+                                      item,
+                                      room.items,
+                                      gameId,
+                                      bombId,
+                                      turn,
+                                  ).indexOf(item.answer),
+                              }
                             : {}),
                     };
                     const answering = pages[sessionIds.indexOf(holder)];
-                    assert.ok(answering, "the holder must be a connected browser");
-                    await answering.evaluate((data) => window.gameSocket.emit("word:success", data), submission);
-                    await Promise.all(pages.map((page) => page.waitForFunction(
-                        ({ bombId, turn, at }) => window.room.bombs.some(
-                            (bomb) => bomb.id === bombId && bomb.turn === turn + 1 && bomb.at === at,
-                        ), { bombId, turn, at },
-                    )));
+                    assert.ok(
+                        answering,
+                        "the holder must be a connected browser",
+                    );
+                    await answering.evaluate(
+                        (data) => window.gameSocket.emit("word:success", data),
+                        submission,
+                    );
+                    await Promise.all(
+                        pages.map((page) =>
+                            page.waitForFunction(
+                                ({ bombId, turn, at }) =>
+                                    window.room.bombs.some(
+                                        (bomb) =>
+                                            bomb.id === bombId &&
+                                            bomb.turn === turn + 1 &&
+                                            bomb.at === at,
+                                    ),
+                                { bombId, turn, at },
+                            ),
+                        ),
+                    );
                 };
                 // Complete the same game on the replacement authority.
                 await passTurn(pages, players);
@@ -709,17 +764,25 @@ for (const scenario of [
                             "Closing page sent authenticated exit beacon",
                         );
                 });
-                await pages[0].close({ runBeforeUnload: true });
-                await pages[1].waitForFunction(
-                    (id) => !window.room.users.some((user) => user.id === id),
-                    players[0],
-                    { timeout: 3000 },
+                roomAccessRevoked = true;
+                try {
+                    await pages[0].close({ runBeforeUnload: true });
+                    await pages[1].waitForFunction(
+                        (id) =>
+                            !window.room.users.some((user) => user.id === id),
+                        players[0],
+                        { timeout: 3000 },
+                    );
+                    assert.equal(
+                        await pages[1].evaluate(() => window.room.isStart),
+                        false,
+                    );
+                } finally {
+                    roomAccessRevoked = false;
+                }
+                console.log(
+                    `Browser ${scenario}: tab closed and seat removed after access revocation`,
                 );
-                assert.equal(
-                    await pages[1].evaluate(() => window.room.isStart),
-                    false,
-                );
-                console.log(`Browser ${scenario}: tab closed and seat removed`);
                 // Reopen with a NEW page identity: old seats cannot be hidden by reconnecting.
                 const replacementId = randomUUID();
                 const replacementToken = await new SignJWT({

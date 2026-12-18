@@ -5,9 +5,10 @@ import AccountSignOut from "@/components/account/settings/AccountSignOut";
 import requireAccountUser from "./require-account-user";
 
 const items: SidebarItem[] = [
-    { label: "設定", iconName: "settings", href: "/account/settings" },
-    { label: "アプリ", iconName: "layoutGrid", href: "/account/apps" },
+    { label: "環境設定", iconName: "settings", href: "/account/settings" },
+    { label: "連携", iconName: "layoutGrid", href: "/account/integrations" },
     { label: "セキュリティ", iconName: "shield", href: "/account/security" },
+    { label: "情報", iconName: "info", href: "/account/info" },
 ];
 
 export default async function Layout({ children }: { children: ReactNode }) {

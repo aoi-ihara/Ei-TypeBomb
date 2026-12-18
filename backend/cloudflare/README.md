@@ -39,14 +39,14 @@ npx wrangler login
 Set the following as Wrangler secrets:
 
 ```sh
-npx wrangler secret put JWT_KEY_ID
-npx wrangler secret put JWT_PUBLIC_KEY
-npx wrangler secret put NEXT_PUBLIC_SUPABASE_URL
-npx wrangler secret put NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+npx wrangler secret put ETB_GAME_JWT_PUBLIC
+npx wrangler secret put NEXT_PUBLIC_ETB_API_SUPABASE_URL
+npx wrangler secret put NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE
 ```
 
-Use the same ES256 verification public JWK (JSON) and key ID as the Node
-backend. Set `ALLOWED_ORIGINS` as an optional comma-separated allowlist of
+Use the same ES256 verification public JWK (JSON, including kid) as the Node
+backend. For legacy JWKs without kid, also set JWT_KEY_ID. If both are present,
+they must match. Set `ALLOWED_ORIGINS` as an optional comma-separated allowlist of
 trusted browser origins, e.g. `https://ei-typebomb.com`. If set, other
 browser origins are rejected at the upgrade boundary.
 
@@ -115,11 +115,11 @@ persisted and scheduled using Durable Object alarms. In distributed mode,
 the shared runtime migrates games from Node using the local checkpoints and best-effort voting replicas;
 replicas never advance a game before acquiring its fenced ownership.
 
-For deployment, use the same `ETB_CLUSTER_CONFIG` JSON on Worker, Node servers and Vercel. The `/ws` endpoint marks the Worker transport. A sole Worker entry is selected automatically; set `SERVER_PUBLIC_URL` if multiple Worker entries exist. Server-specific signing keys and `CLUSTER_SERVER_TOKEN` authentication are removed; public declarations do not authenticate peers. Retain ClusterDO voting state. Player JWT authentication remains required. See [distributed setup](../DISTRIBUTED.md).
+For deployment, use the same `ETB_GAME_CONFIG` JSON on Worker, Node servers and Vercel. The `/ws` endpoint marks the Worker transport. A sole Worker entry is selected automatically; set `SERVER_PUBLIC_URL` if multiple Worker entries exist. Server-specific signing keys and `CLUSTER_SERVER_TOKEN` authentication are removed; public declarations do not authenticate peers. Retain ClusterDO voting state. Player JWT authentication remains required. See [distributed setup](../DISTRIBUTED.md).
 
 ## Config-scoped Durable Objects
 
-The CURRENT `ETB_CLUSTER_CONFIG` defines the namespace for the distributed
+The CURRENT `ETB_GAME_CONFIG` defines the namespace for the distributed
 `CLUSTER`, `REPLICAS` and `ROOMS` Durable Object IDs. Changing the server
 list/order creates fresh IDs instead of reading the former stored declaration,
 boot or votes. A repeated deploy of the same list retains those records.

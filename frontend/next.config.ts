@@ -48,7 +48,8 @@ const nextConfig: NextConfig = {
             afterFiles: [
                 {
                     source: "/ingest/static/:path*",
-                    destination: "https://us-assets.i.posthog.com/static/:path*",
+                    destination:
+                        "https://us-assets.i.posthog.com/static/:path*",
                 },
                 {
                     source: "/ingest/array/:path*",
@@ -62,30 +63,10 @@ const nextConfig: NextConfig = {
         };
     },
     async redirects() {
-        // These legacy query links were previously handled by the dynamic
-        // home page. Handle them before resolving the shared ISR page.
         return [
             {
                 source: internalProfileRoute,
                 destination: "/@:username/:path*",
-                permanent: false,
-            },
-            {
-                source: "/",
-                has: [{ type: "query", key: "filter", value: "mine" }],
-                destination: "/mine",
-                permanent: false,
-            },
-            {
-                source: "/",
-                has: [{ type: "query", key: "owner", value: "me" }],
-                destination: "/mine",
-                permanent: false,
-            },
-            {
-                source: "/",
-                has: [{ type: "query", key: "filter", value: "saved" }],
-                destination: "/saved",
                 permanent: false,
             },
         ];

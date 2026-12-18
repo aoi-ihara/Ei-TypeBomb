@@ -1,4 +1,7 @@
-import { readUserRoomRoute, type UserRoomRouteProps } from "@/lib/room/user-route";
+import {
+    readUserRoomRoute,
+    type UserRoomRouteProps,
+} from "@/lib/room/user-route";
 import Edit from "../../../../../RoomEditor";
 
 export default async function Page({ params }: UserRoomRouteProps) {

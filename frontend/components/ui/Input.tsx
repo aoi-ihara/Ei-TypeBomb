@@ -17,6 +17,7 @@ type BaseProps = {
     disableLabelAnimation?: boolean;
     max?: number;
     min?: number;
+    maxLength?: number;
 };
 
 type TextInputProps = BaseProps & {
@@ -49,6 +50,7 @@ export default function Input(props: InputProps) {
         disableLabelAnimation,
         max,
         min,
+        maxLength,
     } = props;
 
     const [isFocused, setIsFocused] = useState(false);
@@ -69,7 +71,7 @@ export default function Input(props: InputProps) {
                     name={name}
                     value={value}
                     onChange={props.onChange}
-                    maxLength={max}
+                    maxLength={maxLength ?? max}
                     minLength={min}
                     disabled={disabled}
                     data-cursor={disabled ? "button" : "text"}
@@ -77,7 +79,7 @@ export default function Input(props: InputProps) {
                     autoComplete={autoComplete}
                     onFocus={() => setIsFocused(true)}
                     onBlur={() => setIsFocused(false)}
-                    className={`w-full appearance-none rounded-lg px-5 py-4 outline-none shadow-[inset_0_0_0_1px_var(--color-border)] transition-shadow duration-(--duration-etb) ease-etb focus:shadow-[inset_0_0_0_2px_var(--color-foreground)] ${font === "mono" ? "font-mono" : font === "serif" ? "font-serif" : ""} ${inputClassName}`}
+                    className={`w-full appearance-none rounded-lg px-5 resize-none field-sizing-content py-4 outline-none shadow-[inset_0_0_0_1px_var(--color-border)] transition-shadow duration-(--duration-etb) ease-etb focus:shadow-[inset_0_0_0_2px_var(--color-foreground)] ${font === "mono" ? "font-mono" : font === "serif" ? "font-serif" : ""} ${inputClassName}`}
                 />
             ) : (
                 <input
@@ -88,6 +90,7 @@ export default function Input(props: InputProps) {
                     onChange={props.onChange}
                     max={max}
                     min={min}
+                    maxLength={maxLength}
                     disabled={disabled}
                     data-cursor={disabled ? "button" : "text"}
                     data-cursor-shape="2"

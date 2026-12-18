@@ -130,7 +130,9 @@ for (const [runtime, rules] of [
 
         // Even a valid personalized recommendation must not immediately
         // repeat a word when an alternative is available.
-        const selections: Parameters<NonNullable<GameContext["onItemSelected"]>>[0][] = [];
+        const selections: Parameters<
+            NonNullable<GameContext["onItemSelected"]>
+        >[0][] = [];
         const preferred = apply(
             first,
             { type: "word:success", playerId: "a" },
@@ -152,8 +154,14 @@ for (const [runtime, rules] of [
         assert.equal(afterGap.room.wordIndex, 0);
 
         // Single-word rooms must continue to work.
-        const oneWord = { ...first, room: { ...first.room, items: first.room.items.slice(0, 1) } };
-        const only = apply(oneWord, { type: "word:success", playerId: "a" }).state;
+        const oneWord = {
+            ...first,
+            room: { ...first.room, items: first.room.items.slice(0, 1) },
+        };
+        const only = apply(oneWord, {
+            type: "word:success",
+            playerId: "a",
+        }).state;
         assert.equal(only.room.wordIndex, 0);
     });
     test(`${runtime}: bounds repeat suppression across players and restarts`, () => {
@@ -166,21 +174,32 @@ for (const [runtime, rules] of [
         }));
         let state = apply(seeded, start).state;
         assert.deepEqual(state.recentItemIndices, []);
-        state = apply(state, { type: "deadline" }, {
-            now: state.wordAt!,
-            chooseItemIndex: () => 0,
-        }).state;
+        state = apply(
+            state,
+            { type: "deadline" },
+            {
+                now: state.wordAt!,
+                chooseItemIndex: () => 0,
+            },
+        ).state;
         assert.equal(state.room.wordIndex, 0);
         for (const expected of [1, 2, 3, 0]) {
             const previous = state;
             const playerId = state.room.users[state.room.bombHolder].id;
-            state = apply(state, { type: "word:success", playerId }, {
-                chooseItemIndex: () => 0,
-                random: () => 0,
-            }).state;
+            state = apply(
+                state,
+                { type: "word:success", playerId },
+                {
+                    chooseItemIndex: () => 0,
+                    random: () => 0,
+                },
+            ).state;
             assert.equal(state.room.wordIndex, expected);
             assert.ok((state.recentItemIndices?.length ?? 0) <= 3);
-            assert.notEqual(state.recentItemIndices, previous.recentItemIndices);
+            assert.notEqual(
+                state.recentItemIndices,
+                previous.recentItemIndices,
+            );
         }
         assert.deepEqual(state.recentItemIndices, [2, 3, 0]);
         assert.deepEqual(structuredClone(state).recentItemIndices, [2, 3, 0]);
@@ -196,44 +215,69 @@ for (const [runtime, rules] of [
         state.room.maxPlayers = 5;
         state.room.bombCount = 2;
         state.room.items = Array.from({ length: 10 }, (_, i) => ({
-            id: String(i), type: "typed_recall" as const,
-            prompt: String(i), answer: String(i),
+            id: String(i),
+            type: "typed_recall" as const,
+            prompt: String(i),
+            answer: String(i),
         }));
         for (const id of ["a", "b", "c", "d", "e"]) {
             state = apply(state, { type: "room:join", player: { id } }).state;
         }
         state = apply(state, start).state;
-        state = apply(state, { type: "deadline" }, {
-            now: state.wordAt!,
-            chooseItemIndex: () => 0,
-            random: () => 0,
-        }).state;
-        assert.deepEqual(state.room.bombs?.map((bomb) => bomb.wordIndex), [0, 1]);
+        state = apply(
+            state,
+            { type: "deadline" },
+            {
+                now: state.wordAt!,
+                chooseItemIndex: () => 0,
+                random: () => 0,
+            },
+        ).state;
+        assert.deepEqual(
+            state.room.bombs?.map((bomb) => bomb.wordIndex),
+            [0, 1],
+        );
         assert.deepEqual(state.recentItemIndices, [0, 1]);
     });
     test(`${runtime}: assigns personalized words to the actual holder`, () => {
         const state = active();
         const recommendations: Record<string, number> = { a: 1, b: 2 };
-        const chooseItemIndex: GameContext["chooseItemIndex"] =
-            (playerId) => recommendations[playerId];
+        const chooseItemIndex: GameContext["chooseItemIndex"] = (playerId) =>
+            recommendations[playerId];
         // A passes to B, and B receives B's recommendation, not A's.
-        const passed = apply(state, { type: "word:success", playerId: "a" }, { chooseItemIndex }).state;
+        const passed = apply(
+            state,
+            { type: "word:success", playerId: "a" },
+            { chooseItemIndex },
+        ).state;
         assert.equal(passed.room.bombs?.[0]?.wordIndex, 2);
-        const returned = apply(passed, { type: "word:success", playerId: "b" }, { chooseItemIndex }).state;
+        const returned = apply(
+            passed,
+            { type: "word:success", playerId: "b" },
+            { chooseItemIndex },
+        ).state;
         assert.equal(returned.room.bombs?.[0]?.wordIndex, 1);
         // A malicious or stale suggestion can never escape the room item range.
-        const invalid = apply(passed, { type: "word:success", playerId: "b" }, {
-            chooseItemIndex: () => 1000,
-            random: () => 0,
-        }).state;
+        const invalid = apply(
+            passed,
+            { type: "word:success", playerId: "b" },
+            {
+                chooseItemIndex: () => 1000,
+                random: () => 0,
+            },
+        ).state;
         assert.equal(invalid.room.bombs?.[0]?.wordIndex, 0);
     });
     test(`${runtime}: initial questions use the starting holder's recommendation`, () => {
         const game = apply(joined(), start).state;
-        const started = apply(game, { type: "deadline" }, {
-            now: game.wordAt!,
-            chooseItemIndex: (playerId) => playerId === "a" ? 2 : 1,
-        }).state;
+        const started = apply(
+            game,
+            { type: "deadline" },
+            {
+                now: game.wordAt!,
+                chooseItemIndex: (playerId) => (playerId === "a" ? 2 : 1),
+            },
+        ).state;
         assert.equal(started.room.bombs?.[0]?.wordIndex, 2);
     });
     test(`${runtime}: non-holder successes and input are ignored`, () => {
@@ -259,7 +303,12 @@ for (const [runtime, rules] of [
                     type: "broadcast",
                     packet: {
                         event: "typing:input",
-                        data: { input: "x".repeat(40), playerId: "a", focusPlayerId: "a", hintLength: 0 },
+                        data: {
+                            input: "x".repeat(40),
+                            playerId: "a",
+                            focusPlayerId: "a",
+                            hintLength: 0,
+                        },
                     },
                 },
             ],
@@ -349,7 +398,11 @@ for (const [runtime, rules] of [
                 (effect) =>
                     effect.type === "broadcast" &&
                     effect.packet.event === "game:end" &&
-                    effect.packet.data.holderUserId === "a",
+                    effect.packet.data.losers.some(
+                        (loser) => loser.id === "a",
+                    ) &&
+                    !("holderUserId" in effect.packet.data) &&
+                    !("holderDisplayName" in effect.packet.data),
             ),
         );
     });
@@ -377,9 +430,15 @@ test("revision increments only when persistent game state changes", () => {
     let state = fresh();
     assert.equal(state.revision, 0);
     const join = (id: string) =>
-        applyGameEvent(state, { type: "room:join", player: { id } }, {
-            now: 0, random: () => 0, rules: NODE_GAME_RULES,
-        });
+        applyGameEvent(
+            state,
+            { type: "room:join", player: { id } },
+            {
+                now: 0,
+                random: () => 0,
+                rules: NODE_GAME_RULES,
+            },
+        );
     state = join("a").state;
     assert.equal(state.revision, 1);
     state = join("a").state;
@@ -387,39 +446,92 @@ test("revision increments only when persistent game state changes", () => {
     state = join("b").state;
     assert.equal(state.revision, 2);
     const started = applyGameEvent(state, start, {
-        now: 0, random: () => 0, rules: NODE_GAME_RULES,
+        now: 0,
+        random: () => 0,
+        rules: NODE_GAME_RULES,
     }).state;
     assert.equal(started.revision, 3);
-    assert.equal(applyGameEvent(fresh(), start, {
-        now: 0, random: () => 0, rules: NODE_GAME_RULES,
-    }).state.revision, 0);
-    const early = applyGameEvent(started, { type: "deadline" }, {
-        now: 1, random: () => 0, rules: NODE_GAME_RULES,
-    }).state;
+    assert.equal(
+        applyGameEvent(fresh(), start, {
+            now: 0,
+            random: () => 0,
+            rules: NODE_GAME_RULES,
+        }).state.revision,
+        0,
+    );
+    const early = applyGameEvent(
+        started,
+        { type: "deadline" },
+        {
+            now: 1,
+            random: () => 0,
+            rules: NODE_GAME_RULES,
+        },
+    ).state;
     assert.equal(early.revision, 3);
-    const currentInput = applyGameEvent(started, {
-        type: "currentInput", playerId: started.room.users[started.room.bombHolder].id, input: "a",
-    }, { now: 1, random: () => 0, rules: NODE_GAME_RULES });
+    const currentInput = applyGameEvent(
+        started,
+        {
+            type: "currentInput",
+            playerId: started.room.users[started.room.bombHolder].id,
+            input: "a",
+        },
+        { now: 1, random: () => 0, rules: NODE_GAME_RULES },
+    );
     assert.equal(currentInput.state.revision, 3);
-    const active = applyGameEvent(started, { type: "deadline" }, {
-        now: started.wordAt!, random: () => 0, rules: NODE_GAME_RULES,
-    }).state;
+    const active = applyGameEvent(
+        started,
+        { type: "deadline" },
+        {
+            now: started.wordAt!,
+            random: () => 0,
+            rules: NODE_GAME_RULES,
+        },
+    ).state;
     assert.equal(active.revision, 4);
     const holderId = active.room.users[active.room.bombHolder].id;
-    assert.equal(applyGameEvent(active, {
-        type: "word:success", playerId: "not-holder",
-    }, { now: 4000, random: () => 0, rules: NODE_GAME_RULES }).state.revision, 4);
-    const passed = applyGameEvent(active, {
-        type: "word:success", playerId: holderId,
-    }, { now: 4000, random: () => 0, rules: NODE_GAME_RULES }).state;
+    assert.equal(
+        applyGameEvent(
+            active,
+            {
+                type: "word:success",
+                playerId: "not-holder",
+            },
+            { now: 4000, random: () => 0, rules: NODE_GAME_RULES },
+        ).state.revision,
+        4,
+    );
+    const passed = applyGameEvent(
+        active,
+        {
+            type: "word:success",
+            playerId: holderId,
+        },
+        { now: 4000, random: () => 0, rules: NODE_GAME_RULES },
+    ).state;
     assert.equal(passed.revision, 5);
-    const left = applyGameEvent(passed, {
-        type: "room:leave", playerId: "a", reason: "room_leave",
-    }, { now: 4000, random: () => 0, rules: NODE_GAME_RULES }).state;
+    const left = applyGameEvent(
+        passed,
+        {
+            type: "room:leave",
+            playerId: "a",
+            reason: "room_leave",
+        },
+        { now: 4000, random: () => 0, rules: NODE_GAME_RULES },
+    ).state;
     assert.equal(left.revision, 6);
-    assert.equal(applyGameEvent(left, {
-        type: "room:leave", playerId: "missing", reason: "room_leave",
-    }, { now: 4000, random: () => 0, rules: NODE_GAME_RULES }).state.revision, 6);
+    assert.equal(
+        applyGameEvent(
+            left,
+            {
+                type: "room:leave",
+                playerId: "missing",
+                reason: "room_leave",
+            },
+            { now: 4000, random: () => 0, rules: NODE_GAME_RULES },
+        ).state.revision,
+        6,
+    );
 });
 test("preserves existing runtime differences explicitly", () => {
     const state = fresh();
@@ -476,7 +588,7 @@ test("validates names, auth payloads, health IDs, and typing data", () => {
     });
     assert.throws(() => requireRoomItems({ items: [] }));
 });
-test("wire snapshot preserves legacy words and hides passwords and internal deadlines", () => {
+test("wire snapshot uses items and bombs and hides legacy fields, passwords and internal deadlines", () => {
     const state = fresh();
     state.room.password = "secret";
     state.wordAt = 3000;
@@ -485,8 +597,13 @@ test("wire snapshot preserves legacy words and hides passwords and internal dead
     assert.equal(roomSnapshot(state.room, 7).revision, 7);
     assert.equal("password" in wire, false);
     assert.equal("wordAt" in wire, false);
-    assert.deepEqual(
-        wire.words,
-        state.room.items.map((item) => ({ jp: item.prompt, en: item.answer })),
-    );
+    assert.deepEqual(wire.items, state.room.items);
+    assert.deepEqual(wire.bombs, []);
+    for (const key of ["words", "bombHolder", "bombStatus", "wordIndex"]) {
+        assert.equal(key in wire, false);
+    }
+    state.room.bombs = [
+        { id: "0", holder: 1, status: 2, wordIndex: 0, at: 3000, turn: 1 },
+    ];
+    assert.deepEqual(roomSnapshot(state.room).bombs, state.room.bombs);
 });

@@ -1,4 +1,6 @@
 "use server";
+import { isUnexpectedAuthFailure } from "@/lib/auth/incident-policy";
+import { serverError } from "@/lib/server-console";
 import { createClient } from "@/lib/db/server";
 import {
     clearPasswordRecovery,
@@ -15,6 +17,7 @@ export async function submitAccountForm(
     email: string,
     password: string,
     captchaToken: string,
+    acceptedTerms = false,
 ): Promise<string | null> {
     if (
         ![
@@ -41,10 +44,15 @@ export async function submitAccountForm(
     if ((publicOperation || mode === "password-link") && !captchaToken)
         return "ロボットではないことを確認してください。";
 
+    if (mode === "sign-up" && acceptedTerms !== true)
+        return "利用規約への同意が必要です。";
+
     const client = await createClient();
     let targetEmail = needsEmail ? email.trim() : "";
     if (!publicOperation) {
         const { data, error } = await client.auth.getUser();
+        if (error && isUnexpectedAuthFailure(error))
+            serverError("Account identity lookup failed", error, "AUTH", "account.identity");
         if (error || !data.user) return "サインインし直してください。";
         if (mode === "password-link") {
             if (!data.user.email || !data.user.email_confirmed_at)
@@ -112,11 +120,18 @@ export async function submitAccountForm(
             if (code === "weak_password")
                 return "より強力なパスワードを入力してください。";
         }
+        if (isUnexpectedAuthFailure(result.error))
+            serverError("Account operation failed", result.error, "AUTH", `account.${mode}`);
         return "操作に失敗しました。入力内容や認証、有効期限を確認して再度お試しください。";
     }
     if (mode === "sign-in" && "user" in result.data) {
         const user = result.data.user;
-        if (user && typeof user === "object" && "id" in user && typeof user.id === "string") {
+        if (
+            user &&
+            typeof user === "object" &&
+            "id" in user &&
+            typeof user.id === "string"
+        ) {
             const userId = user.id;
             after(() => captureAccountEvent("signed_in", userId));
         }
