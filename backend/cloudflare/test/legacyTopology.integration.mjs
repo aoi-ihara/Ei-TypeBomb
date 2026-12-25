@@ -63,7 +63,7 @@ test(
                               ROOMS: { className: "GameRoom", useSQLite: true },
                           },
                     bindings: {
-                        ETB_CLUSTER_CONFIG: JSON.stringify({
+                        ETB_GAME_CONFIG: JSON.stringify({
                             version: 1,
                             servers,
                         }),

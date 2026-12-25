@@ -1,4 +1,5 @@
 "use server";
+import { serverError } from "@/lib/server-console";
 import {
     isDisabledFormats,
     orderedDisabledFormats,
@@ -214,7 +215,6 @@ export const updateRoomFromId = async (
     }
 
     if (updateError) {
-        console.error(updateError);
         if (updateError.code === "23505") {
             return {
                 status: "error",
@@ -228,6 +228,7 @@ export const updateRoomFromId = async (
                 message: "公開設定とパスワードの組み合わせが正しくありません。",
             };
         }
+        serverError("Failed to update room", updateError, "DB", "room.update");
         return {
             status: "error",
             message: "セットを保存できませんでした。もう一度お試しください。",
@@ -241,6 +242,8 @@ export const updateRoomFromId = async (
             .eq("user_id", userId)
             .maybeSingle();
 
+        if (lookupError)
+            serverError("Failed to check room update conflict", lookupError, "DB", "room.update_lookup");
         if (!lookupError && existing) return { status: "conflict" };
         return {
             status: "error",

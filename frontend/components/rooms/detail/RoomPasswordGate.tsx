@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Input from "@/components/ui/Input";
@@ -40,7 +41,7 @@ export default function RoomPasswordGate({ roomId }: { roomId: string }) {
 
             router.refresh();
         } catch (reason) {
-            console.error("Failed to authorize room:", reason);
+            reportClientIncident("room.authorize_request", reason);
             setError("セットの認証に失敗しました。もう一度お試しください。");
             setLoading(false);
         }

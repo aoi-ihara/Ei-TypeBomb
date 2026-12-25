@@ -57,8 +57,8 @@ const prefix = () => {
     // Room content must retain its database-aware fallback namespace.
     const namespace =
         process.env.UPSTASH_CACHE_NAMESPACE ??
-        (process.env.NEXT_PUBLIC_SUPABASE_URL
-            ? "db:" + process.env.NEXT_PUBLIC_SUPABASE_URL
+        (process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL
+            ? "db:" + process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL
             : getDeploymentCacheNamespace());
     return "etb:room-data:v1:" + encodeURIComponent(namespace) + ":";
 };
@@ -73,7 +73,7 @@ const dataKey = (identifier: string, generation: string) =>
 function warn(error: unknown) {
     if (Date.now() - lastWarningAt < 60_000) return;
     lastWarningAt = Date.now();
-    serverError("Upstash room-data cache unavailable; using Supabase", error);
+    serverError("Upstash room-data cache unavailable; using Supabase", error, "SERVER", "cache.room_data");
 }
 
 const optionalString = (value: unknown): value is string | null =>

@@ -1,5 +1,6 @@
 "use server";
 
+import { serverError } from "@/lib/server-console";
 import { createAdminClient } from "../db/server";
 import type { Room } from "@/type";
 import isUUID from "validator/es/lib/isUUID";
@@ -27,6 +28,7 @@ import {
 import {
     AuthDiagnosticError,
     jwtDiagnostic,
+    isOperationalAuthDiagnostic,
     jwtConfigDiagnostic,
     reportAuthDiagnostic,
     type AuthPhase,
@@ -63,9 +65,12 @@ async function readRoomToken(diagnose = false) {
             throw new AuthDiagnosticError("room_token", "JWT_INVALID_CLAIMS");
         return { token, payload, roomId: payload.id };
     } catch (error) {
+        const failure = jwtDiagnostic(error, "room_token");
+        if (isOperationalAuthDiagnostic(failure))
+            serverError("Room verification failed", { code: failure.diagnosticCode }, "AUTH", "room.verify_token");
         if (diagnose)
             reportAuthDiagnostic(
-                jwtDiagnostic(error, "room_token"),
+                failure,
                 "web",
                 "credentials",
             );
@@ -76,7 +81,7 @@ async function readRoomToken(diagnose = false) {
 async function getRoomVerificationKey() {
     try {
         const { jwk, kid } = readPublicJwtConfig(
-            process.env.JWT_PUBLIC_KEY,
+            process.env.ETB_GAME_JWT_PUBLIC,
             process.env.JWT_KEY_ID,
         );
         return { publicKey: await importJWK(jwk, "ES256"), kid };
@@ -155,7 +160,7 @@ export const prepareRoomJoin = async (link: string) => {
         .maybeSingle();
 
     if (error) {
-        console.error(error);
+        serverError("Room authorization lookup failed", error, "DB", "room.authorize_lookup");
         return {
             error: "セット情報を取得できませんでした。しばらくしてから再度お試しください。",
         };
@@ -238,6 +243,8 @@ export const signInToRoom = async (
             );
 
             if (error || typeof data !== "string" || !data) {
+                if (error && error.code !== "42501")
+                    serverError("Room password lookup failed", error, "DB", "room.password_lookup");
                 return "セットのパスワードを確認できませんでした。";
             }
             if (!(await argon2.verify(data, room.password)))
@@ -331,6 +338,7 @@ export const getClientSessionToken = async (): Promise<string> => {
 };
 
 function reportIssueFailure(phase: AuthPhase, code: AuthCode) {
+    serverError("Room credentials could not be issued", { code }, "AUTH", "room.issue_token");
     const diagnostic = reportAuthDiagnostic(
         new AuthDiagnosticError(phase, code),
         "web",
@@ -344,10 +352,10 @@ function reportIssueFailure(phase: AuthPhase, code: AuthCode) {
 async function getSigningKey(phase: AuthPhase) {
     try {
         const { jwk: publicJwk, kid } = readPublicJwtConfig(
-            process.env.JWT_PUBLIC_KEY,
+            process.env.ETB_GAME_JWT_PUBLIC,
             process.env.JWT_KEY_ID,
         );
-        const raw = process.env.JWT_PRIVATE_KEY;
+        const raw = process.env.ETB_GAME_JWT_PRIVATE;
         if (!raw?.trim())
             throw new JwtConfigError("JWT_CONFIG_PRIVATE_KEY_MISSING");
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import {
     createContext,
     useContext,
@@ -110,8 +111,9 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
                     if (generation.current !== current) return;
                     setSettings(next);
                     setReady(true);
-                } catch {
+                } catch (error) {
                     if (generation.current !== current) return;
+                    reportClientIncident("settings.read", error, true, { outcome: "failed" });
                     setError(
                         "設定を読み込めませんでした。ページを再読み込みしてください。",
                     );
@@ -193,8 +195,9 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
                         ? "background_music"
                         : key;
             posthog.capture("settings_changed", { setting: eventName, value });
-        } catch {
+        } catch (error) {
             if (generation.current !== current) return;
+            reportClientIncident("settings.write", error, true, { outcome: "failed" });
             setSettings((old) => ({ ...old, [key]: previous }));
             setError("設定を保存できませんでした。もう一度お試しください。");
         } finally {

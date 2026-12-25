@@ -1,4 +1,5 @@
 "use server";
+import { serverError } from "@/lib/server-console";
 import { revalidateRoomLists } from "./revalidate";
 
 import { createAdminClient } from "@/lib/db/server";
@@ -36,7 +37,7 @@ export const toggleSavedRoom = async (
         return { saved: false, error: "このセットは保存できません。" };
     }
     if (error || typeof data !== "boolean") {
-        console.error("Failed to toggle saved room:", error);
+        serverError("Failed to toggle saved room", error, "DB", "room.save");
         return {
             saved: false,
             error: "セットの保存状態を更新できませんでした。",

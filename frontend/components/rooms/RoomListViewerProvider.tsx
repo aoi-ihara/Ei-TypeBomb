@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import {
     createContext,
     useCallback,
@@ -184,7 +185,7 @@ export function RoomListViewerProvider({ children }: { children: ReactNode }) {
                         generation !== generationRef.current
                     )
                         return;
-                    console.error("Failed to load room viewer state", error);
+                    reportClientIncident("room.viewer_request", error);
                     // Preserve an already verified/ready viewer during a recheck,
                     // but never strand an invalidated viewer in an idle state.
                     if (

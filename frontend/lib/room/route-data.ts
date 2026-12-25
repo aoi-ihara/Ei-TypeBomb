@@ -16,7 +16,7 @@ export const getRoomRouteFromLink = cache(async (link: string) => {
         .maybeSingle();
 
     if (error) {
-        serverError("failed to resolve room route from link", error, "DB");
+        serverError("failed to resolve room route from link", error, "DB", "room.route_by_link");
         return null;
     }
     if (data) {
@@ -39,7 +39,7 @@ export const getRoomRouteFromLink = cache(async (link: string) => {
         .maybeSingle();
 
     if (legacyError) {
-        serverError("failed to resolve legacy room URL", legacyError, "DB");
+        serverError("failed to resolve legacy room URL", legacyError, "DB", "room.route_by_id");
         return null;
     }
     if (!legacyRoom) return null;

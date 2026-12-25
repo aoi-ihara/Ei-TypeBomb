@@ -1,3 +1,4 @@
+import { reportWorkerIncident } from "./incidents";
 import {
     DISTRACTOR_PAGE_SIZE,
     DISTRACTOR_TAG_COLUMNS,
@@ -18,23 +19,24 @@ export async function loadRoom(
     id: string,
     jwtToken: string,
     env: Env,
+    waitUntil?: (task: Promise<unknown>) => void,
 ): Promise<Room | null> {
     if (
-        !env.NEXT_PUBLIC_SUPABASE_URL ||
-        !env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        !env.NEXT_PUBLIC_ETB_API_SUPABASE_URL ||
+        !env.NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE
     ) {
         throw new Error("Supabase environment variables are missing");
     }
     const url = new URL(
         "/rest/v1/playable_rooms",
-        env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/$/, "") + "/",
+        env.NEXT_PUBLIC_ETB_API_SUPABASE_URL.replace(/\/$/, "") + "/",
     );
     url.searchParams.set("id", "eq." + id);
     url.searchParams.set("select", ROOM_SELECT_COLUMNS.replace(/\s/g, ""));
     url.searchParams.set("limit", "1");
     const response = await fetch(url, {
         headers: {
-            apikey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+            apikey: env.NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE,
             Authorization: `Bearer ${jwtToken}`,
             Accept: "application/json",
         },
@@ -64,7 +66,7 @@ export async function loadRoom(
                   );
                   const tagsResponse = await fetch(tagsUrl, {
                       headers: {
-                          apikey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+                          apikey: env.NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE,
                           Authorization: `Bearer ${jwtToken}`,
                           Accept: "application/json",
                       },
@@ -75,6 +77,11 @@ export async function loadRoom(
                   return (await tagsResponse.json()) as DistractorTagRow[];
               },
               env,
+              (error) => {
+                  const report = reportWorkerIncident(env, "distractor_tags", error, { outcome: "degraded", fallback: "random_choices" });
+                  if (waitUntil) waitUntil(report);
+                  else void report;
+              },
           );
     return { ...room, distractorConfig };
 }

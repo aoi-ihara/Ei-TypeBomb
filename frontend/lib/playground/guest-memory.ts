@@ -1,3 +1,4 @@
+import { reportClientIncident } from "../analytics/client-incidents";
 import { isValidAnswerModeStats, type ItemMemoryState } from "./memory";
 
 export const GUEST_MEMORY_USER_ID = "playground-guest";
@@ -41,7 +42,8 @@ export const loadGuestMemory = (
                 );
             }),
         ) as Record<string, ItemMemoryState>;
-    } catch {
+    } catch (error) {
+        reportClientIncident("learning.storage_read", error, true, { outcome: "degraded", fallback: "empty_memory" });
         return {};
     }
 };
@@ -80,7 +82,9 @@ export const saveGuestMemory = (
     );
     try {
         localStorage.setItem(guestMemoryKey(roomId), JSON.stringify(merged));
-    } catch {}
+    } catch (error) {
+        reportClientIncident("learning.storage_write", error, true, { outcome: "degraded", fallback: "volatile_memory" });
+    }
     return merged;
 };
 
@@ -92,7 +96,8 @@ const readGuestMemoryKeys = (roomId: string): Record<string, unknown> => {
         return value && typeof value === "object" && !Array.isArray(value)
             ? (value as Record<string, unknown>)
             : {};
-    } catch {
+    } catch (error) {
+        reportClientIncident("learning.storage_read", error, true, { outcome: "degraded", fallback: "empty_memory" });
         return {};
     }
 };

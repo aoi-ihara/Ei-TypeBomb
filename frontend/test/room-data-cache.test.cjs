@@ -56,8 +56,8 @@ function fixture(env = {}) {
     const runtime = {
         process: {
             env: {
-                UPSTASH_REDIS_REST_URL: "https://cache.example",
-                UPSTASH_REDIS_REST_TOKEN: "secret",
+                ETB_API_UPSTASH_URL: "https://cache.example",
+                ETB_API_UPSTASH_SECRET: "secret",
                 NODE_ENV: "test",
                 ...env,
             },
@@ -267,8 +267,8 @@ test("cache is optional, falls back on errors, and supports TTL override", async
     await f.cache.invalidateRoomDataCache("slug-a");
     assert.ok(f.errors.length > 0);
     const disabled = fixture({
-        UPSTASH_REDIS_REST_URL: "",
-        UPSTASH_REDIS_REST_TOKEN: "",
+        ETB_API_UPSTASH_URL: "",
+        ETB_API_UPSTASH_SECRET: "",
     });
     assert.equal(
         (await disabled.cache.readRoomDataCache("slug-a")).status,

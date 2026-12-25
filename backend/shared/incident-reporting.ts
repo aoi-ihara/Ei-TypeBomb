@@ -1,8 +1,16 @@
 // Deliberately independent of Node/Next and the browser SDK. Only fixed
 // operational labels and vetted release metadata cross the telemetry boundary.
+import { JWT_CONFIG_CODES } from "./jwtKeys";
+
 export type IncidentService =
     "web" | "mcp-oauth" | "mcp-auth" | "node-server" | "worker";
-export type Incident = {
+export type IncidentOutcome = "degraded" | "failed" | "fatal";
+export type IncidentImpact = {
+    outcome?: IncidentOutcome;
+    fallback?: "volatile_memory" | "empty_memory" | "legacy_memory" | "random_choices" | "keyword_search" | "retry" | "default_settings";
+    retryable?: boolean;
+};
+export type Incident = IncidentImpact & {
     service: IncidentService;
     stage: string;
     code: string;
@@ -21,7 +29,16 @@ export type IncidentConfig = {
     region?: string;
 };
 
-const safeCodes = new Set([
+const safeCodes = new Set<string>([
+    ...JWT_CONFIG_CODES,
+    "JWT_CONFIG_INVALID",
+    "JWT_ISSUE_FAILED",
+    "ROOM_ACCESS_CONFIG_INVALID",
+    "ROOM_ACCESS_HTTP_ERROR",
+    "ROOM_ACCESS_UNAVAILABLE",
+    "CHECKPOINT_UNAVAILABLE",
+    "VOTER_STATE_LOST",
+    "VOTER_NOT_IN_COHORT",
     "SELF_SIGNED_CERT_IN_CHAIN",
     "DEPTH_ZERO_SELF_SIGNED_CERT",
     "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
@@ -32,6 +49,8 @@ const safeCodes = new Set([
     "28000",
     "42501",
     "42P01",
+    "42703",
+    "PGRST204",
     "3F000",
     "53300",
     "57P01",
@@ -65,8 +84,44 @@ const safeCodes = new Set([
     "UND_ERR_HEADERS_TIMEOUT",
     "UND_ERR_BODY_TIMEOUT",
     "UND_ERR_SOCKET",
+    // PostgreSQL SQLSTATEs and PostgREST errors.
+    "08000",
+    "08003",
+    "08006",
+    "22001",
+    "22003",
+    "22023",
+    "22P02",
+    "25006",
+    "42702",
+    "42804",
+    "42883",
+    "53100",
+    "53200",
+    "55P03",
+    "P0001",
+    "XX000",
+    "PGRST000",
+    "PGRST001",
+    "PGRST002",
+    "PGRST003",
+    "PGRST100",
+    "PGRST102",
+    "PGRST103",
+    "PGRST106",
+    "PGRST116",
+    "PGRST200",
+    "PGRST201",
+    "PGRST202",
+    "PGRST203",
+    "PGRST205",
+    "PGRST301",
+    "PGRST302",
+    "PGRST303",
 ]);
 const safeNames = new Set([
+    "QuotaExceededError",
+    "SecurityError",
     "TypeError",
     "RangeError",
     "ReferenceError",
@@ -189,6 +244,9 @@ export function buildIncidentEvent(config: IncidentConfig, incident: Incident) {
             source,
             ...(operation ? { operation } : {}),
             environment,
+            ...(incident.outcome === "degraded" || incident.outcome === "failed" || incident.outcome === "fatal" ? { outcome: incident.outcome } : {}),
+            ...(["volatile_memory", "empty_memory", "legacy_memory", "random_choices", "keyword_search", "retry", "default_settings"].includes(incident.fallback ?? "") ? { fallback: incident.fallback } : {}),
+            ...(typeof incident.retryable === "boolean" ? { retryable: incident.retryable } : {}),
             ...(config.commit && /^[a-f0-9]{40}$/i.test(config.commit)
                 ? { git_commit: config.commit }
                 : {}),

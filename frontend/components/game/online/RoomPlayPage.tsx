@@ -15,8 +15,8 @@ export default async function OnlinePlayPage(request: RoomRequest) {
     const profile = userId ? await getRoomOwnerProfile(userId) : null;
     if (userId && !profile) redirect(PROFILE_SETUP_PATH);
 
-    const clusterServers = process.env.ETB_CLUSTER_CONFIG
-        ? parseETBClusterConfig(process.env.ETB_CLUSTER_CONFIG).map(
+    const clusterServers = process.env.ETB_GAME_CONFIG
+        ? parseETBClusterConfig(process.env.ETB_GAME_CONFIG).map(
               (server) => server.endpoint,
           )
         : [];

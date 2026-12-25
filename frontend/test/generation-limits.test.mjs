@@ -16,6 +16,7 @@ function loadAction() {
         exports,
         console: { time() {}, timeEnd() {}, error() {} },
         require(id) {
+            if (id === "@/lib/server-console") return { serverError() {} };
             if (id === "./generation-limits.mjs") return limits;
             if (id === "./generateWords") {
                 return {

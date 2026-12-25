@@ -54,9 +54,9 @@ its matching Vercel, Node and Worker deployments. The room JWT is forwarded
 unchanged to that project's PostgREST API, so Supabase must trust the signing
 key and its kid. A valid local signature alone is not sufficient.
 
-- Vercel: JWT_PRIVATE_KEY is the private JWK JSON (including d and kid).
-  JWT_PUBLIC_KEY is the corresponding public JWK JSON (without d).
-- Node (Primary/Render) and Worker: JWT_PUBLIC_KEY only; never distribute d.
+- Vercel: ETB_GAME_JWT_PRIVATE is the private JWK JSON (including d and kid).
+  ETB_GAME_JWT_PUBLIC is the corresponding public JWK JSON (without d).
+- Node (Primary/Render) and Worker: ETB_GAME_JWT_PUBLIC only; never distribute d.
 - JWT_KEY_ID is optional when the public JWK contains kid; if both are set they
   must match. Legacy JWKs without kid still require JWT_KEY_ID.
 - Existing PEM private keys remain supported during migration. No PEM conversion

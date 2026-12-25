@@ -80,6 +80,7 @@ function fixture({
         console,
         require(id) {
             const dependencies = {
+                "@/lib/server-console": { serverError() {} },
                 "./revalidate": {
                     revalidateRoomContent: () => events.push("revalidate"),
                 },

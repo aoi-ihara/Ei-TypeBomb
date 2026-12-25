@@ -1,4 +1,5 @@
 import {
+    type IncidentImpact,
     incidentCode,
     incidentHttpStatus,
     incidentSource,
@@ -50,6 +51,7 @@ export const serverError = (
     error?: unknown,
     context: Context = "SERVER",
     operation?: string,
+    impact?: IncidentImpact,
 ) => {
     const errorLabel = isInteractive
         ? `${ansi.red}[ERROR]${ansi.reset}`
@@ -66,6 +68,7 @@ export const serverError = (
             source: incidentSource(new Error().stack),
             operation,
             status: incidentHttpStatus(error),
+            ...impact,
         });
 
     if (error instanceof Error) {

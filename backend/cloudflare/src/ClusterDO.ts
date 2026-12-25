@@ -33,7 +33,7 @@ export class ClusterDO extends DurableObject<Env> {
             if (!config) throw new Error("Cluster disabled");
             const boot =
                 (await ctx.storage.get<string>("boot")) ?? crypto.randomUUID();
-            const servers = parseETBClusterConfig(env.ETB_CLUSTER_CONFIG!);
+            const servers = parseETBClusterConfig(env.ETB_GAME_CONFIG!);
             const declaration = await Identity.generate(servers, config.id);
             const identity = await Identity.create(declaration, boot);
             assertClusterIdentity(env, identity);

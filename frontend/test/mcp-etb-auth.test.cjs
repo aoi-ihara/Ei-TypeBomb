@@ -63,8 +63,8 @@ test("MCP identity is verified from ETB's Supabase session cookies", async () =>
             throw new Error(id);
         },
         {
-            NEXT_PUBLIC_SUPABASE_URL: "https://supabase.example",
-            NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon",
+            NEXT_PUBLIC_ETB_API_SUPABASE_URL: "https://supabase.example",
+            NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "anon",
         },
     );
     const req = { cookies: { "sb-project-auth-token": "session" } };

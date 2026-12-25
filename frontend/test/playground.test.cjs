@@ -1700,6 +1700,7 @@ test("memory action isolates invalid rows and maps existing room item IDs", asyn
         performance,
         require: (id) =>
             ({
+                "@/lib/server-console": { serverError: () => {} },
                 "@/lib/db/server": {
                     createClient: async () => ({
                         from: () => ({

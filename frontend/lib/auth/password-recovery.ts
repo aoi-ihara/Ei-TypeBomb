@@ -9,7 +9,7 @@ const RECOVERY_DURATION = 15 * 60;
 type Auth = Awaited<ReturnType<typeof createClient>>["auth"];
 
 function proof(sessionId: string, expires: number) {
-    return createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY!)
+    return createHmac("sha256", process.env.ETB_API_SUPABASE_SECRET!)
         .update(JSON.stringify([RECOVERY_COOKIE, sessionId, expires]))
         .digest("base64url");
 }

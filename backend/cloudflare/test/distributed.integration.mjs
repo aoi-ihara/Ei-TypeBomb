@@ -154,10 +154,10 @@ for (const scenario of [
             const kid = "integration-test";
             const common = {
                 JWT_KEY_ID: kid,
-                JWT_PUBLIC_KEY: JSON.stringify(await exportJWK(publicKey)),
-                NEXT_PUBLIC_SUPABASE_URL: api,
-                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-only",
-                ETB_CLUSTER_CONFIG: JSON.stringify({
+                ETB_GAME_JWT_PUBLIC: JSON.stringify(await exportJWK(publicKey)),
+                NEXT_PUBLIC_ETB_API_SUPABASE_URL: api,
+                NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "test-only",
+                ETB_GAME_CONFIG: JSON.stringify({
                     version: 1,
                     servers: urls.map((url, i) =>
                         i === 1 ? url + "/ws" : url,
@@ -169,7 +169,7 @@ for (const scenario of [
                     topologyStateDirectory(
                         resolve(temp, `node-${i}`),
                         await Identity.generate(
-                            parseETBClusterConfig(common.ETB_CLUSTER_CONFIG),
+                            parseETBClusterConfig(common.ETB_GAME_CONFIG),
                             urls[i],
                         ),
                     ),
@@ -217,7 +217,7 @@ for (const scenario of [
                                 i === fallbackIndex ? urls[i] : undefined,
                             CLUSTER_STATE_DIR: resolve(temp, `node-${i}`),
                             PORT: String(ports[i]),
-                            NEXT_PUBLIC_POSTHOG_KEY: "",
+                            NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE: "",
                             DOTENV_CONFIG_PATH: resolve(temp, "no-env"),
                         },
                         stdio: ["ignore", "pipe", "pipe"],

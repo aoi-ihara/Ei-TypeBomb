@@ -26,7 +26,7 @@ export async function readRoomAccessResult(
             .rpc("read_room_access", { p_room_id: roomId })
             .maybeSingle<RoomAccess>();
         if (error) {
-            serverError("failed to read room access", error, "DB");
+            serverError("failed to read room access", error, "DB", "room.access");
             return {
                 access: null,
                 failure:
@@ -44,7 +44,8 @@ export async function readRoomAccessResult(
             };
         }
         return { access: data, failure: null };
-    } catch {
+    } catch (error) {
+        serverError("Room access lookup failed", error, "DB", "room.access_lookup");
         return {
             access: null,
             failure: new AuthDiagnosticError(

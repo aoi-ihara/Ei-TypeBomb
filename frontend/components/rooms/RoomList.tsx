@@ -1,5 +1,6 @@
 "use client";
 
+import { reportClientIncident } from "@/lib/analytics/client-incidents";
 import {
     useDeferredValue,
     useEffect,
@@ -121,6 +122,7 @@ function RoomListContent({
         const controller = new AbortController();
         activeSearch.current = controller;
         setSearching(true);
+        let reportFailure = true;
         try {
             const response = await fetch("/api/room-search", {
                 method: "POST",
@@ -132,6 +134,8 @@ function RoomListContent({
             const result = await response.json();
             if (controller.signal.aborted) return;
             if (!response.ok) {
+                // Expected client failures and server-reported diagnostics are not duplicate incidents.
+                reportFailure = response.status >= 500 && !result?.code;
                 throw new Error(
                     result?.error || "セットのAI検索に失敗しました。",
                     {
@@ -159,10 +163,8 @@ function RoomListContent({
             }
         } catch (error) {
             if (!controller.signal.aborted) {
-                console.warn(
-                    "[room-search] AI検索に失敗したため、キーワード検索に切り替えました。",
-                    error,
-                );
+                if (reportFailure)
+                    reportClientIncident("room.semantic_search_request", error, true, { outcome: "degraded", fallback: "keyword_search" });
                 setRankedIds(null);
                 setFallbackQuery(query);
             }
@@ -361,7 +363,7 @@ function RoomListContent({
                 saved: result.saved,
             });
         } catch (error) {
-            console.error("Failed to update saved room", error);
+            reportClientIncident("room.save_request", error);
         }
     };
 
@@ -397,7 +399,7 @@ function RoomListContent({
         } catch (error) {
             if (!isCurrentVisit()) return;
             posthog.capture("room_creation_failed");
-            console.error("Failed to create room:", error);
+            reportClientIncident("room.create_request", error);
             setCreateError(
                 "セットを作成できませんでした。もう一度お試しください。",
             );

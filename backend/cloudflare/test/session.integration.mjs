@@ -89,12 +89,12 @@ for (const transport of ["node", "worker", "worker-cluster"])
             const { privateKey, publicKey } = await generateKeyPair("ES256");
             const bindings = {
                 JWT_KEY_ID: "session-test",
-                JWT_PUBLIC_KEY: JSON.stringify(await exportJWK(publicKey)),
-                NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${broker.address().port}`,
-                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-only",
+                ETB_GAME_JWT_PUBLIC: JSON.stringify(await exportJWK(publicKey)),
+                NEXT_PUBLIC_ETB_API_SUPABASE_URL: `http://127.0.0.1:${broker.address().port}`,
+                NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE: "fixture-only",
                 ...(transport === "worker-cluster" && {
                     SERVER_PUBLIC_URL: "https://worker.test",
-                    ETB_CLUSTER_CONFIG: JSON.stringify({
+                    ETB_GAME_CONFIG: JSON.stringify({
                         version: 1,
                         servers: ["https://worker.test/ws"],
                     }),
@@ -145,11 +145,11 @@ for (const transport of ["node", "worker", "worker-cluster"])
                             ...process.env,
                             ...bindings,
                             PORT: String(port),
-                            ETB_CLUSTER_CONFIG: undefined,
+                            ETB_GAME_CONFIG: undefined,
                             PRIMARY_SERVER_URL: undefined,
                             PARENT_SERVER_URL: undefined,
                             SERVER_PUBLIC_URL: undefined,
-                            NEXT_PUBLIC_POSTHOG_KEY: "",
+                            NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE: "",
                             DOTENV_CONFIG_PATH: resolve(temp, "no-env"),
                         },
                     },

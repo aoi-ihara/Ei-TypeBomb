@@ -1,331 +1,278 @@
-# Ei-TypeBomb
+# Ei-TypeBomb（ETB）
 
-Ei-TypeBomb is a real-time multiplayer typing game built with Next.js, Node.js, and Socket.IO.
+Ei-TypeBomb（ETB）は、教材の準備から知識の定着までを支援する学習プラットフォームです。学習者はタイピング・選択・カードの3形式で、個人学習またはオンライン対戦を行えます。システムは回答に応じて記憶状態を推定し、出題内容や復習間隔を調整します。問題と答えの組で教材を構成するため、英単語に限らず、教科や言語を問わず利用できます。
 
-Players join a shared room and pass a virtual bomb by correctly typing the displayed English word. The game is designed around a simple real-time game loop, with the server managing the game state and clients rendering the current state.
+| 項目          | リンク                                        |
+| ------------- | --------------------------------------------- |
+| 公開版        | https://ei-typebomb.com                       |
+| ソースコード  | https://github.com/aoi-ihara/Ei-TypeBomb      |
+| MCP連携ガイド | https://ei-typebomb.com/docs/guides/mcp       |
+| 利用規約      | https://ei-typebomb.com/docs/law/terms-of-use |
 
-## Features
+## 開発の目的
 
-- Real-time multiplayer gameplay
-- Room-based game sessions
-- Custom word sets
-- JSON import / export for word sets
-- Password-protected rooms
-- Spectator mode
-- JWT-based room authentication
-- Responsive UI
-- Background music and sound effects
-- Primary / backup server failover
-- Server-side game state management
-- Persistent server logging
+「学習したいという意欲を、そのまま学習につなげる」ことを目指しています。
 
-## Architecture
+中高生が学習するとき、学習そのもの以外の負担が発生します。
 
-Ei-TypeBomb consists of a Next.js client and a Node.js server communicating through Socket.IO.
+- **教材準備** — 教材を探す、問題と答えを入力する。負担が大きいと、テスト前であっても教材を作らないことがあります。
+- **学習開始** — 登録、設定、友人との時間調整。学び始めるまでに手間がかかります。
+- **復習管理** — 一律の順番出題では、苦手な問題が十分に反復されず、得意な問題も繰り返すことになります。
 
-```text
-┌─────────────────────┐
-│       Next.js       │
-│ React / TypeScript  │
-└──────────┬──────────┘
-           │
-       Socket.IO
-           │
-           ▼
-┌─────────────────────┐
-│       Node.js       │
-│ Express / Socket.IO │
-├─────────────────────┤
-│ Room Management     │
-│ Game State          │
-│ Turn Management     │
-│ Bomb Timer          │
-│ Authentication      │
-└──────────┬──────────┘
-           │
-           ▼
-      Room Data
+ETBは、学習者が決めること（何を、どの形式で学ぶか）と、システムが担うこと（記憶状態の推定、出題順、復習時期）を分けます。教材準備はAI・MCP・インポートで減らし、学習開始は登録なしでも可能にし、復習は回答に応じて自動で調整します。
+
+## 主な機能
+
+### 教材の準備・共有
+
+| 機能                      | 内容                                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| セットの作成・編集        | 問題と答え、説明、最大人数、爆弾数、制限時間、公開範囲、パスワード、学習形式を設定できます。   |
+| インポート / エクスポート | JSONまたはCSVから問題を取り込み、JSONで書き出せます。                                          |
+| AIによる問題生成          | Gemini APIを使い、指定したテーマから問題と答えの候補を生成できます。                           |
+| 自然言語検索              | Jev AIで公開セットと検索意図を分類し、タグの関連度とキーワードの一致度から検索順位を決めます。 |
+| MCP連携                   | 対応する外部AIから、セットの一覧取得・検索・作成・編集・学習状況の取得を行えます。             |
+| 公開範囲                  | 公開・限定公開・非公開を選択できます。非公開セットにはパスワードを設定できます。               |
+| 共有・保存                | リンクとQRコードで共有でき、気になるセットを保存できます。関連するセットも提示されます。       |
+
+公開セットには、教材の分類と紛らわしい誤答候補の選定に使うタグを付けます。この自動タグ付けは公開セットのみを対象とし、限定公開・非公開セットには行いません。
+
+### 学習
+
+| 機能             | 内容                                                                                                           |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| 学習形式         | タイピング（英字・日本語のかな入力）、選択、カードの3形式に対応しています。                                    |
+| 個人学習         | 時間制限や対戦相手を気にせず、自分のペースで学習できます。                                                     |
+| 記憶状態の推定   | 想起（タイピング）と再認（選択）を別々に扱い、正誤・回答時間・ヒントの利用・復習間隔から記憶状態を推定します。 |
+| 出題の調整       | 短期の再学習、長期の復習、未学習問題の出題を調整します。回答のたびに次の問題を選び直します。                   |
+| 学習状況の可視化 | 問題ごとの記憶状態を一本のバーで表示し、現在・3時間後・24時間後に想起できる見込みを色の濃淡で示します。        |
+| アクセシビリティ | 音声読み上げ、キーボード操作、スクリーンリーダーに対応しています。                                             |
+| アカウント       | 未登録でも学習を開始でき、記憶状態はブラウザに保存されます。登録すると学習状態をSupabaseに同期できます。       |
+
+記憶状態の推定と出題の選択は、即時性が必要な処理のため主に端末上で行います。表示される保持率は推定値であり、実際の記憶力を保証するものではありません。
+
+### オンライン対戦
+
+| 機能       | 内容                                                                                            |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| 対戦       | 2〜16人で同じセットに参加し、正しく答えて爆弾を次の人へ渡します。爆弾は1〜4個まで設定できます。 |
+| 終了条件   | 爆弾が爆発すると、その時点の保持者が脱落します。すべての爆弾が爆発すると対戦が終了します。      |
+| 学習形式   | セットで有効になっている形式（タイピング・選択・カード）で回答します。                          |
+| 観戦       | 対戦に参加せず、観戦できます。                                                                  |
+| 再接続     | 対戦中の通信断には復帰猶予を設け、同じセッションで対戦に戻れます。                              |
+| 交流の範囲 | 自由なチャットは設けず、対戦中の交流を学習に必要なものに限定しています。                        |
+
+### 運用・信頼性
+
+- ゲームサーバーが対戦の権威状態を保持し、クライアントは受け取った状態を表示します。
+- 非同期タイマーはゲームIDを検証してから状態を変更します。古いゲームのタイマーが新しいゲームに影響しません。
+- クライアントから届くイベントは、状態変更の要求として検証します。正誤判定やターン進行をクライアントに任せません。
+- ルーム参加にはJWTを使い、ゲームサーバーでは公開鍵による署名・期限の検証とSupabaseのRLSを通過した場合のみ参加を許可します。署名用の秘密鍵やSupabaseの特権キーはゲームサーバーに置きません。
+- Mac miniを主サーバーとし、Cloudflare WorkersとRenderにも通信サーバーを配置しています。接続先を切り替えながら、進行中の対戦の復旧を試みます。
+- 接続ごとのレート制限、構造化ログ、PostHogによる利用状況の計測を行います。
+
+## システム構成
+
+```mermaid
+flowchart LR
+    Browser["ブラウザ"] --> Web["Next.js<br>UI・個人学習・API・MCP"]
+    Browser <-->|WebSocket| Game["リアルタイムサーバー<br>Mac mini / Cloudflare Workers / Render"]
+    External["外部AIエージェント"] <-->|MCP / OAuth| Web
+    Web <--> DB["Supabase<br>Auth / PostgreSQL / RLS"]
+    Web --> Jev["Jev AI<br>タグ・検索意図の分類"]
+    Web --> Gemini["Gemini API<br>問題生成"]
+    Game --> Core["backend/shared<br>ゲーム状態・プロトコル"]
+    Game <--> DB
 ```
 
-The client does not independently determine the outcome of a game. The server maintains the authoritative game state and broadcasts state changes to connected clients.
+個人学習では、回答ごとの変化に即座に対応するため、記憶状態の推定と出題処理を主に端末上で行います。オンライン対戦ではゲームサーバーが対戦状態を保持し、接続の切り替えや復旧を管理します。Webアプリ、リアルタイム通信、データベースを役割ごとに分離しているため、学習機能と対戦機能を独立して運用できます。
 
-## Game State
-
-Each active game maintains its state on the server.
-
-Important state includes:
-
-- `gameId` — identifies the current game instance
-- `isStart` — whether the game is running
-- `bombHolder` — index of the player currently holding the bomb
-- `wordIndex` — current word
-- `bombStatus` — current bomb state
-- `bombAt` / `wordAt` — absolute deadlines for bomb phases and the initial word
-- `users` — players currently participating in the game
-
-A unique `gameId` is generated when a game starts.
-
-Asynchronous timers check the current `gameId` before modifying the room. This prevents timers belonging to an older game from affecting a newer game.
-
-## Room Management
-
-Ei-TypeBomb distinguishes between Socket.IO room membership and game-room membership.
-
-A socket can remain connected to the Socket.IO room while its player is removed from the current game.
-
-This allows the application to handle game lifecycle and network connections separately.
-
-Room creation also uses a pending-load map to prevent multiple simultaneous requests from creating duplicate room instances.
-
-```text
-Request
-   │
-   ▼
-Room exists? ── Yes ──> Use existing room
-   │
-   No
-   │
-   ▼
-Pending load exists? ── Yes ──> Reuse Promise
-   │
-   No
-   │
-   ▼
-Load room data
-   │
-   ▼
-Create in-memory room
-```
-
-## Game Flow
-
-A typical game follows this sequence:
-
-```text
-Create / load room
-        │
-        ▼
-   Join players
-        │
-        ▼
-    Start game
-        │
-        ▼
- Select initial player
-        │
-        ▼
- Display word
-        │
-        ▼
- Player types word
-        │
-        ▼
-    Word correct
-        │
-        ▼
- Pass bomb to next player
-        │
-        ├───────────────┐
-        │               │
-        ▼               ▼
- Continue game      Bomb explodes
-                        │
-                        ▼
-                   End game
-```
-
-The bomb duration is randomized for each cycle, preventing players from relying on a fixed timer.
-
-## Client-side Connection Handling
-
-The client supports a primary server and a backup server.
-
-Both connections can be initialized while the client waits for the primary server to become ready. If the primary server does not become available within the configured timeout, the backup server is selected.
-
-```text
-Primary Server
-      │
-      ├── Ready ────────> Use Primary
-      │
-      └── Timeout
-             │
-             ▼
-       Backup Server
-```
-
-The active socket is tracked on the client so that events from a socket that was not selected cannot update the application state.
-
-## Authentication
-
-Room access uses a JWT-based authentication flow.
-
-```text
-Client
-  │
-  │ auth:response
-  │ JWT + display name
-  ▼
-Server
-  │
-  │ verify token
-  ▼
-Room identification
-  │
-  ▼
-Socket.IO room
-```
-
-The server verifies the token before associating a socket with a game room.
-
-## Word Sets
-
-Word sets are represented as JSON data containing Japanese and English word pairs.
-
-Example:
-
-```json
-[
-    {
-        "jp": "りんご",
-        "en": "apple"
-    },
-    {
-        "jp": "猫",
-        "en": "cat"
-    }
-]
-```
-
-Room owners can import and export word sets, allowing custom vocabulary to be used in games.
-
-## Reliability
-
-The server includes several mechanisms intended to keep asynchronous game state consistent:
-
-- Unique game IDs for game generations
-- Explicit timer cleanup
-- Validation of the current game before timer callbacks modify state
-- Protection against duplicate room creation
-- Separation of Socket.IO and game-room membership
-- Primary / backup server selection
-- Validation of client-supplied game events on the server
-
-The server treats client events as requests rather than trusted state changes. For example, a `word:success` event is accepted only when the sender is the player currently holding the bomb.
-
-## Logging
-
-Server-side events are logged with structured information such as:
-
-- Event category
-- Room ID
-- Game ID
-- Socket ID
-- User ID
-- Display name
-- Player transitions
-- Game lifecycle events
-- Errors
-
-This makes it possible to trace game and server events when debugging production issues.
-
-## Technology Stack
-
-### Client
-
-- Next.js
-- React
-- TypeScript
-- Tailwind CSS
-
-### Server
-
-- Node.js
-- Express
-- Socket.IO
-- TypeScript
-
-### Authentication / Data
-
-- Supabase
-- JWT
-
-### Analytics
-
-- PostHog
-
-### Deployment
-
-- Vercel
-- Mac mini
-- Cloudflare Tunnel
-- Render
-
-## Project Structure
+### リポジトリ構成
 
 ```text
 Ei-TypeBomb/
-├── frontend/
-│   ├── app/
-│   │   ├── (room-navigation)/
-│   │   │   ├── (browse)/
-│   │   │   ├── ~profiles/[username]/[link]/  # Room details, play and editing
-│   │   │   └── (legacy-room)/[link]/
-│   │   └── (auth)/
-│   ├── components/
-│   ├── lib/
-│   └── type/
+├── frontend/              # Next.js App Router
+│   ├── app/               # ページ、API、MCP、OAuth
+│   ├── components/        # UI、学習、対戦、セット編集
+│   ├── lib/               # 学習、ルーム、AI、MCP、認証
+│   ├── docs/              # 開発者向けドキュメント
+│   └── public/docs/       # 利用者向けガイド
 │
 ├── backend/
-│   ├── server/        # Node.js / Socket.IO / PostgreSQL
-│   ├── cloudflare/    # Workers / Native WebSocket / Durable Objects
-│   └── shared/        # Runtime-independent game core and protocol
+│   ├── server/            # Node.js / Express / Socket.IO
+│   ├── shared/            # 実行環境に依存しないゲームコアとプロトコル
+│   └── cloudflare/        # Workers / Native WebSocket / Durable Objects
 │
-└── docs/
-    └── screenshots/
+├── supabase/              # マイグレーション、エッジ関数
+├── docs/                  # 設計資料、スクリーンショット
+└── assets/                # BGM、効果音など
 ```
 
-Backend build, test, and deployment instructions: [backend/README.md](backend/README.md).
+### 技術スタック
 
-## Local frontend development
+| 領域             | 技術                                                                            |
+| ---------------- | ------------------------------------------------------------------------------- |
+| フロントエンド   | Next.js、React、TypeScript、Tailwind CSS                                        |
+| リアルタイム通信 | Node.js、Express、Socket.IO、Cloudflare Workers、Durable Objects                |
+| 認証・データ     | Supabase（Auth、PostgreSQL、RLS）、JWT、Upstash Redis（公開セットのキャッシュ） |
+| AI               | Gemini API、Jev AI、MCP（OAuth 2.1 / OIDC provider）                            |
+| 分析             | PostHog                                                                         |
+| ホスティング     | Vercel、Mac mini、Cloudflare Tunnel、Render                                     |
 
-The Next.js application has its own dependency manifest in `frontend/`. Install its
-runtime packages and TypeScript declarations after cloning or pulling changes:
+## 起動方法
+
+### 公開版
+
+[https://ei-typebomb.com](https://ei-typebomb.com) にアクセスしてください。インストールは不要です。公開セットを選ぶかセットを作成し、表示名を入力して個人学習またはオンライン対戦を開始できます。
+
+### ローカル開発
+
+Node.js 24.x（バックエンドは22.13以上）とnpm、Supabaseプロジェクトを用意します。フロントエンドとバックエンドで依存関係が分かれているため、それぞれインストールします。
 
 ```sh
 npm ci --prefix frontend
-npm exec --prefix frontend -- tsc --noEmit -p frontend/tsconfig.json
+npm ci --prefix backend/server
 ```
 
-If your editor reports `Cannot find module 'oidc-provider'` alongside implicit
-`any` errors in the OAuth provider, verify that `frontend/node_modules/oidc-provider`
-and `frontend/node_modules/@types/oidc-provider` exist. Both dependencies are
-already declared in `frontend/package.json`; missing installations prevent
-TypeScript from inferring callback parameter types. Reopen the project or restart
-the editor's TypeScript language server after installation if the diagnostics remain.
+環境変数は `frontend/.env.local` と `backend/server/.env` に設定します。主な項目は次のとおりです。
 
-## How to Play
+| 対象     | 変数                                                                 | 用途                                |
+| -------- | -------------------------------------------------------------------- | ----------------------------------- |
+| frontend | `NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY`          | Supabaseの接続とログイン            |
+| frontend | `NEXT_PUBLIC_PRIMARY_SERVER_URL`、`NEXT_PUBLIC_JOIN_LINK`            | 対戦サーバーのURLと共有リンクの生成 |
+| backend  | `NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`   | セット情報の取得                    |
+| backend  | `JWT_PUBLIC_KEY`（ルームJWT検証用の公開鍵JWK）、`PORT`（既定値3001） | 参加認証と待ち受けポート            |
+| AI / MCP | `ETB_BASE_URL`、`JEV_API_KEY`、`GEMINI_API_KEY`、MCP用の各種キー     | 検索、問題生成、外部AI連携          |
 
-1. Open the game.
-2. Choose a display name.
-3. Join a room.
-4. Wait for other players.
-5. Type the English translation of the displayed Japanese word.
-6. Correctly typing the word passes the bomb to the next player.
-7. Keep passing the bomb before it explodes.
-8. The player holding the bomb when it explodes loses.
+ルームJWTの鍵設定と分散構成の環境変数は [backend/README.md](backend/README.md) を参照してください。MCPとOAuthの設定は [frontend/docs/mcp.md](frontend/docs/mcp.md) にまとめています。
 
-> **Playing on a PC is strongly recommended.**
+フロントエンドを起動します。
+
+```sh
+npm run dev --prefix frontend
+```
+
+`http://localhost:3000` で表示できます。オンライン対戦をローカルで試す場合は、別のターミナルでゲームサーバーを起動します。
+
+```sh
+npm run dev --prefix backend/server
+```
+
+ゲームサーバーは既定で `http://localhost:3001` を使用します。フロントエンドの `NEXT_PUBLIC_PRIMARY_SERVER_URL` を同じURLに合わせてください。
+
+### テストとビルド
+
+```sh
+# フロントエンド
+npm run lint --prefix frontend
+npm exec --prefix frontend -- tsc --noEmit -p frontend/tsconfig.json
+npm run test:build --prefix frontend
+npm run build --prefix frontend
+
+# バックエンド
+npm test --prefix backend/server
+npm run typecheck --prefix backend/server
+npm run build --prefix backend/server
+```
+
+分散構成やCloudflare Workerを含む変更では、追加の結合テストとWorkerのdry-runが必要です。[backend/README.md](backend/README.md) と [backend/DISTRIBUTED.md](backend/DISTRIBUTED.md) を確認してください。
+
+### デプロイ
+
+WebアプリはVercel、リアルタイム通信はMac mini・Cloudflare Workers・Renderで運用します。同じ `ETB_CLUSTER_CONFIG` をVercelと各ゲームサーバーに設定し、サーバーの優先順位と接続方式を揃えます。手順と注意事項は [backend/README.md](backend/README.md)、所有権・復旧の設計は [docs/architecture/server-lifecycle.md](docs/architecture/server-lifecycle.md) を参照してください。
+
+## 使い方
+
+### 個人学習
+
+1. 公開セットを検索するか、セットを作成・インポートします。
+2. セットのページで「オフライン」を選び、学習形式を選択します。
+3. 問題に回答します。タイピングでは英字入力のほか、日本語のかな入力にも対応しています。
+4. 正誤・回答時間・ヒントの利用などから記憶状態が更新され、次の問題や復習時期が調整されます。
+5. 学習状況のバーで、現在・3時間後・24時間後の定着予測を確認できます。
+
+### オンライン対戦
+
+1. セットを選び、「オンライン」を選びます。
+2. 表示名を入力して参加します。登録済みの場合は表示名の入力を省略できます。
+3. 出題された問題に正しく答えると、爆弾を次の人へ渡せます。
+4. 爆弾が爆発するまで受け渡しを続けます。すべての爆弾が爆発すると対戦が終了します。
+5. 参加しない場合は観戦できます。主催者がパスワードを設定している場合は、参加時にパスワードが必要です。
+
+> **PCでのプレイを推奨します。**
 >
-> When playing on an Android device, please turn off your keyboard's word prediction feature before starting the game. Leaving word prediction enabled may cause unexpected input behavior.
+> Android端末でプレイする場合は、開始前にキーボードの予測変換をオフにしてください。予測変換が有効なままだと、意図しない入力が発生することがあります。
 
-## Screenshots
+### AI・MCPから教材を準備する
 
-![Home screen](./docs/screenshots/0.png)
+MCP対応の外部AIにETBを接続すると、会話からセットの検索・作成・編集や学習状況の確認を行えます。MCPの利用にはETBアカウントが必要です。接続方法と利用できる操作は [MCP連携ガイド](https://ei-typebomb.com/docs/guides/mcp) を参照してください。
 
-![Editor screen](./docs/screenshots/1.png)
+## オンライン対戦の状態管理
 
-![Game screen](./docs/screenshots/2.png)
+各対戦の状態はゲームサーバーが保持します。主な状態は次のとおりです。
 
-## License
+- `gameId` — 対戦インスタンスを識別するID
+- `isStart` — 対戦が進行中かどうか
+- `bombs` — 爆弾ごとの保持者、状態、期限、ターン
+- `wordAt` — 現在の問題の期限
+- `users` — 対戦に参加しているプレイヤー
+- `losers` — 爆発した爆弾の保持者
 
-This project is licensed under the MIT License.
+対戦開始時に新しい `gameId` を生成します。非同期タイマーは変更前に現在の `gameId` を確認するため、古い対戦のタイマーが新しい対戦へ影響しません。
+
+### ルーム管理
+
+Socket.IOのルーム接続と、対戦への参加状態は分けて管理します。ソケットが接続されたままでも、プレイヤーが対戦から外れることがあります。これにより、対戦の進行とネットワーク接続の管理を独立して扱えます。
+
+セットの読み込みでは、同時リクエストによって同じルームが重複して作られないよう、読み込み中のPromiseを共有します。
+
+### 認証
+
+ルームへの参加にはJWTを使います。クライアントは認証応答でJWTと表示名を送り、サーバーはトークンを検証してからソケットをルームに関連付けます。ゲームサーバーは公開鍵で署名と期限を検証し、SupabaseのRLSを通過したデータだけを扱います。秘密鍵や特権キーはゲームサーバーに置きません。
+
+### 接続の切り替え
+
+クライアントは主サーバーと予備サーバーへ接続を試みます。主サーバーが制限時間内に利用可能にならない場合は、予備サーバーを選択します。選択されなかったソケットからのイベントでアプリケーション状態が更新されないよう、有効な接続を追跡します。
+
+### 信頼性
+
+- 対戦世代を識別する一意のゲームID
+- タイマーの明示的な後始末
+- タイマー実行前の現在ゲームの検証
+- ルームの重複作成の防止
+- Socket.IO接続と対戦参加状態の分離
+- 主サーバー・予備サーバーの選択と分散サーバー間の状態同期
+- クライアントから送られたイベントのサーバー側検証
+- 接続ごとのレート制限
+
+サーバーはクライアントのイベントを、信頼済みの状態変更ではなく要求として扱います。たとえば `word:success` は、送信者が現在爆弾を保持しているプレイヤーである場合にだけ受理されます。
+
+### ログ
+
+サーバー側では、イベント種別、ルームID、ゲームID、ソケットID、ユーザーID、表示名、プレイヤーの遷移、対戦の開始・終了、エラーなどを構造化して記録します。本番環境での問題調査に利用できます。
+
+## スクリーンショット
+
+![セット一覧。公開セットを検索し、個人学習や対戦に使うセットを選べます。](./docs/screenshots/0.png)
+
+![セット詳細。説明、問題数、公開範囲を確認し、リンクやQRコードで共有できます。](./docs/screenshots/1.png)
+
+![セット編集。説明、公開設定、学習形式、問題と答えを編集できます。](./docs/screenshots/2.png)
+
+![個人学習（タイピング）。日本語の答えをかな入力で思い出します。](./docs/screenshots/3.png)
+
+![個人学習（カード）。答えを隠した状態から、知識を思い出して確認します。](./docs/screenshots/4.png)
+
+![オンライン対戦。正しく答えて爆弾を次の人へ渡します。](./docs/screenshots/5.png)
+
+## ドキュメント
+
+- [バックエンドの構成・起動・デプロイ](backend/README.md)
+- [分散ルームの運用と復旧](backend/DISTRIBUTED.md)
+- [サーバー構成とライフサイクル](docs/architecture/server-lifecycle.md)
+- [学習アルゴリズムの仕様](frontend/docs/learning/SPECIFICATION.md)
+- [MCPサーバーとOAuthの設定](frontend/docs/mcp.md)
+
+## ライセンス
+
+このプロジェクトはMIT Licenseで公開されています。BGMと効果音は、権利者の許可を得て使用しています。

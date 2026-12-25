@@ -1,3 +1,5 @@
+import { isUnexpectedAuthFailure } from "@/lib/auth/incident-policy";
+import { serverError } from "@/lib/server-console";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/db/server";
 import { getEtbBaseUrl } from "@/lib/config/base-url";
@@ -221,6 +223,8 @@ export async function POST(request: NextRequest) {
             : hash
               ? await client.auth.verifyOtp({ token_hash: hash, type: flow })
               : null;
+        if (result?.error && isUnexpectedAuthFailure(result.error))
+            serverError("Authentication confirmation failed", result.error, "AUTH", "account.confirm");
         if (!result || result.error) return failure(flow);
 
         // GoTrue's first secure email-change confirmation is HTTP 200 with
@@ -246,7 +250,8 @@ export async function POST(request: NextRequest) {
             return failure(flow);
         }
         return redirect("/account");
-    } catch {
+    } catch (error) {
+        serverError("Authentication confirmation failed", error, "AUTH", "account.confirm");
         // Never include tokens or upstream response bodies in logs/redirects.
         return failure(flow);
     }

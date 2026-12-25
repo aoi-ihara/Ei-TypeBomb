@@ -1,3 +1,4 @@
+import { reportNodeIncident } from "./incidents";
 import {
     DISTRACTOR_PAGE_SIZE,
     DISTRACTOR_TAG_COLUMNS,
@@ -17,8 +18,8 @@ export const getRoomFromId = async (id: string, jwtToken: string) => {
     logEvent("SERVER", `ルーム取得開始: ${id}`);
 
     try {
-        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-        const apiKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+        const url = process.env.NEXT_PUBLIC_ETB_API_SUPABASE_URL;
+        const apiKey = process.env.NEXT_PUBLIC_ETB_API_SUPABASE_PUBLISHABLE;
 
         if (!url || !apiKey) {
             throw new Error("Supabase environment variables are missing");
@@ -98,6 +99,7 @@ export const getRoomFromId = async (id: string, jwtToken: string) => {
                       return (data ?? []) as unknown as DistractorTagRow[];
                   },
                   process.env,
+                  (error) => { void reportNodeIncident("distractor_tags", error, true, { outcome: "degraded", fallback: "random_choices" }); },
               );
         return { ...room, distractorConfig };
     } catch (error) {

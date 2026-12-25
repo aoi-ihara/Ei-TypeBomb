@@ -55,6 +55,8 @@ function load(overrides = {}) {
     vm.runInNewContext(source, {
         exports,
         require(id) {
+            if (id === "@/lib/server-console") return { serverError() {} };
+            if (id === "@/lib/auth/incident-policy") return { isUnexpectedAuthFailure: (error) => error?.status >= 500 };
             if (id.endsWith("/db/server"))
                 return {
                     createClient: async () => ({
@@ -327,7 +329,7 @@ test("recovery proof is limited to the verified session and expires", async () =
         Date: { now: () => now },
         process: {
             env: {
-                SUPABASE_SERVICE_ROLE_KEY: "test-only",
+                ETB_API_SUPABASE_SECRET: "test-only",
                 NODE_ENV: "production",
             },
         },
@@ -464,6 +466,7 @@ test("apps show an empty state rather than an error when MCP is disabled", async
                         throw Error("unexpected user lookup");
                     },
                 };
+            if (id === "@/lib/server-console") return { serverError() {} };
             if (id.endsWith("/provider"))
                 return {
                     getMcpProvider: () => {
