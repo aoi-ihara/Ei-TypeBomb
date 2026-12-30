@@ -199,7 +199,10 @@ test("signup and email change share the animated transition to their confirmatio
             new URL(`../app/(auth)${path}/page.tsx`, `file://${__filename}`),
             "utf8",
         );
-        assert.match(notice, path.startsWith("/account/") ? /<AccountPage/ : /<Shell/);
+        assert.match(
+            notice,
+            path.startsWith("/account/") ? /<AccountPage/ : /<Shell/,
+        );
         assert.match(notice, /role="status"/);
         assert.doesNotMatch(notice, /AuthForm/);
     }
