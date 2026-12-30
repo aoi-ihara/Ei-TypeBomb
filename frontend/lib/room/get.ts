@@ -113,7 +113,12 @@ const getCachedRoomPageDataFromLink = cache(
                 .maybeSingle();
 
             if (error) {
-                serverError("failed to fetch room page data", error, "DB", "room.page_data_by_link");
+                serverError(
+                    "failed to fetch room page data",
+                    error,
+                    "DB",
+                    "room.page_data_by_link",
+                );
                 return null;
             }
 
@@ -290,7 +295,12 @@ export const getPublicRooms = async (
         const dbMs = Math.round(performance.now() - dbStartedAt);
 
         if (error) {
-            serverError("failed to fetch public rooms", error, "DB", "room.public_feed");
+            serverError(
+                "failed to fetch public rooms",
+                error,
+                "DB",
+                "room.public_feed",
+            );
             // ISR must not cache a temporary Supabase outage as an empty feed.
             throw new Error("Failed to fetch public room feed from Supabase");
         }
@@ -371,7 +381,12 @@ export const getRoomSummaryFromId = async (id: string) => {
     ]);
 
     if (error) {
-        serverError("failed to fetch room summary", error, "DB", "room.summary");
+        serverError(
+            "failed to fetch room summary",
+            error,
+            "DB",
+            "room.summary",
+        );
         return null;
     }
     if (!data) return null;
@@ -424,7 +439,12 @@ export const getRoomPlayInfoFromId = async (id: string) => {
     ]);
 
     if (error) {
-        serverError("failed to fetch room play info", error, "DB", "room.play_info");
+        serverError(
+            "failed to fetch room play info",
+            error,
+            "DB",
+            "room.play_info",
+        );
         return null;
     }
     if (!data) {
@@ -478,7 +498,12 @@ export const getRoomMetadataFromId = async (id: string) => {
     ]);
 
     if (error) {
-        serverError("failed to fetch room metadata", error, "DB", "room.metadata");
+        serverError(
+            "failed to fetch room metadata",
+            error,
+            "DB",
+            "room.metadata",
+        );
         return null;
     }
     if (!data) return null;
@@ -518,7 +543,12 @@ export const getRoomForEditFromLink = cache(async (link: string) => {
         .eq("user_id", userId)
         .maybeSingle();
     if (error) {
-        serverError("failed to fetch room for edit", error, "DB", "room.edit_data");
+        serverError(
+            "failed to fetch room for edit",
+            error,
+            "DB",
+            "room.edit_data",
+        );
         return null;
     }
     if (!data) return null;

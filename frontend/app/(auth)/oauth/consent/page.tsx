@@ -25,5 +25,5 @@ export default async function OAuthConsentPage({
         );
     }
 
-    return <OAuthConsent uid={uid} />;
+    return <OAuthConsent key={uid} uid={uid} />;
 }

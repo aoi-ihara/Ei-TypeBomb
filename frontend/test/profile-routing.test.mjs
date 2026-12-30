@@ -674,7 +674,9 @@ test(
             await page.route(
                 (url) =>
                     url.origin === `http://127.0.0.1:${db.address().port}` &&
-                    /^\/(?:flags|batch|e|i\/v0\/e|decide|static|array)(?:\/|$)/.test(url.pathname),
+                    /^\/(?:flags|batch|e|i\/v0\/e|decide|static|array)(?:\/|$)/.test(
+                        url.pathname,
+                    ),
                 (route) => route.fulfill({ json: {} }),
             );
             // Make the initial local capture rejection deterministic.
@@ -1649,7 +1651,7 @@ test(
             await page.goForward();
             await expectNotFound();
             await page
-                .getByRole("button", { name: "ホームに戻る", exact: true })
+                .getByRole("link", { name: "ホームに戻る", exact: true })
                 .click();
             await expect(page).toHaveURL(origin + "/");
             await expect(sidebar).toBeVisible();
@@ -1934,7 +1936,10 @@ test(
             });
             await page.route("**/ingest/i/v0/e/", async (route) => {
                 const payload = route.request().postDataJSON();
-                if (payload?.properties?.operation === "room.semantic_search_request")
+                if (
+                    payload?.properties?.operation ===
+                    "room.semantic_search_request"
+                )
                     incidents.push(payload);
                 await route.fulfill({ json: {} });
             });
@@ -1988,28 +1993,32 @@ test(
             // failures are reported to PostHog instead of console warnings.
             await expect.poll(() => logs).toEqual(["info"]);
             if (production) {
-                await expect.poll(() => incidents.map(({ event, properties }) => ({
-                    event,
-                    code: properties.error_code,
-                    outcome: properties.outcome,
-                    fallback: properties.fallback,
-                    personProfile: properties.$process_person_profile,
-                }))).toEqual([
-                    {
-                        event: "$exception",
-                        code: "operation_failed",
-                        outcome: "degraded",
-                        fallback: "keyword_search",
-                        personProfile: false,
-                    },
-                    {
-                        event: "$exception",
-                        code: "TypeError",
-                        outcome: "degraded",
-                        fallback: "keyword_search",
-                        personProfile: false,
-                    },
-                ]);
+                await expect
+                    .poll(() =>
+                        incidents.map(({ event, properties }) => ({
+                            event,
+                            code: properties.error_code,
+                            outcome: properties.outcome,
+                            fallback: properties.fallback,
+                            personProfile: properties.$process_person_profile,
+                        })),
+                    )
+                    .toEqual([
+                        {
+                            event: "$exception",
+                            code: "operation_failed",
+                            outcome: "degraded",
+                            fallback: "keyword_search",
+                            personProfile: false,
+                        },
+                        {
+                            event: "$exception",
+                            code: "TypeError",
+                            outcome: "degraded",
+                            fallback: "keyword_search",
+                            personProfile: false,
+                        },
+                    ]);
             } else {
                 assert.deepEqual(incidents, []);
             }

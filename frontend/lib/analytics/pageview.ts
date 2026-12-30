@@ -15,6 +15,7 @@ const staticRoutes = new Set([
     "/oauth/consent",
     "/sign-in",
     "/sign-in/reset-password",
+    "/sign-in/reset-password/check-email",
     "/account",
     "/account/apps",
     "/account/integrations",
@@ -24,7 +25,9 @@ const staticRoutes = new Set([
     "/account/info",
     "/account/security",
     "/account/security/password",
+    "/account/security/password/check-email",
     "/account/security/email",
+    "/account/security/email/check-email",
     "/docs/law/terms-of-use",
     "/docs/guides/mcp",
 ]);

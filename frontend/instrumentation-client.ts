@@ -13,9 +13,10 @@ if (!token && process.env.NODE_ENV !== "production") {
 
 if (token && process.env.NODE_ENV === "production") {
     posthog.init(token, {
-        api_host: !host || host.replace(/\/$/, "") === "https://us.i.posthog.com"
-            ? "/ingest"
-            : host,
+        api_host:
+            !host || host.replace(/\/$/, "") === "https://us.i.posthog.com"
+                ? "/ingest"
+                : host,
         ui_host: "https://us.posthog.com",
         defaults: "2026-01-30",
         capture_pageview: "history_change",

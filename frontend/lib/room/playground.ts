@@ -28,7 +28,12 @@ export const getPlaygroundRoom = async (
         .maybeSingle();
 
     if (error) {
-        serverError("failed to fetch playground room", error, "DB", "room.playground");
+        serverError(
+            "failed to fetch playground room",
+            error,
+            "DB",
+            "room.playground",
+        );
         return null;
     }
 
@@ -76,8 +81,16 @@ export async function getPlaygroundDistractorConfig(room: Room) {
         {
             NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE:
                 process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE,
-            NEXT_PUBLIC_ETB_API_POSTHOG_URL: process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL,
+            NEXT_PUBLIC_ETB_API_POSTHOG_URL:
+                process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL,
         },
-        (error) => serverError("Distractor tags unavailable", error, "DB", "learning.distractor_tags", { outcome: "degraded", fallback: "random_choices" }),
+        (error) =>
+            serverError(
+                "Distractor tags unavailable",
+                error,
+                "DB",
+                "learning.distractor_tags",
+                { outcome: "degraded", fallback: "random_choices" },
+            ),
     );
 }

@@ -193,9 +193,18 @@ export async function getMcpPresentation<T extends McpTool>(
             });
             managed = parseDescriptions(result.prompt);
         } catch {
-            if (lastIncidentAt === undefined || Date.now() - lastIncidentAt >= 60_000) {
+            if (
+                lastIncidentAt === undefined ||
+                Date.now() - lastIncidentAt >= 60_000
+            ) {
                 lastIncidentAt = Date.now();
-                reportServerIncident({ service: "web", stage: "mcp", code: "MCP_DESCRIPTIONS_UNAVAILABLE", operation: "mcp.descriptions", outcome: "degraded" });
+                reportServerIncident({
+                    service: "web",
+                    stage: "mcp",
+                    code: "MCP_DESCRIPTIONS_UNAVAILABLE",
+                    operation: "mcp.descriptions",
+                    outcome: "degraded",
+                });
             }
             console.warn("Unable to load MCP descriptions from PostHog");
         }

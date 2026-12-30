@@ -400,7 +400,9 @@ function editor({
             Buffer,
             performance,
             URL,
-            process: { env: { NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE: "test" } },
+            process: {
+                env: { NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE: "test" },
+            },
             crypto: require("node:crypto"),
         },
     );

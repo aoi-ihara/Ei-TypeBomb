@@ -42,7 +42,12 @@ async function writeProfile(
             .maybeSingle();
     const existing = await lookup();
     if (existing.error) {
-        serverError("Failed to load profile", existing.error, "DB", "profile.setup_lookup");
+        serverError(
+            "Failed to load profile",
+            existing.error,
+            "DB",
+            "profile.setup_lookup",
+        );
         return "プロフィールを確認できませんでした。再度お試しください。";
     }
     if (existing.data) return null;
@@ -60,7 +65,12 @@ async function writeProfile(
             if (!current.error && current.data) return null;
             if (!current.error)
                 return "このユーザー名はすでに使用されています。";
-            serverError("Failed to resolve profile conflict", current.error, "DB", "profile.setup_conflict_lookup");
+            serverError(
+                "Failed to resolve profile conflict",
+                current.error,
+                "DB",
+                "profile.setup_conflict_lookup",
+            );
             return "プロフィールを設定できませんでした。再度お試しください。";
         }
         serverError("Failed to complete profile", error, "DB", "profile.setup");
@@ -92,7 +102,12 @@ export async function confirmSignupProfile(
         .eq("username", username)
         .maybeSingle();
     if (available.error) {
-        serverError("Failed to check username availability", available.error, "DB", "profile.username_lookup");
+        serverError(
+            "Failed to check username availability",
+            available.error,
+            "DB",
+            "profile.username_lookup",
+        );
         return {
             error: "ユーザー名を確認できませんでした。再度お試しください。",
         };
@@ -126,7 +141,12 @@ export async function confirmSignupProfile(
             displayName,
         );
     } catch (cause) {
-        serverError("Failed to confirm signup profile", cause, "AUTH", "profile.confirm_signup");
+        serverError(
+            "Failed to confirm signup profile",
+            cause,
+            "AUTH",
+            "profile.confirm_signup",
+        );
         error = "プロフィールを設定できませんでした。再度お試しください。";
     }
     // Server-side redirect prevents a cookie-triggered RSC rerender from

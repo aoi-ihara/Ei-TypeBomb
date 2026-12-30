@@ -17,7 +17,13 @@ export async function getMemoryAuthStatus(
             return { userId: null, error: null };
         if (error || !data.user) {
             if (!error || isUnexpectedAuthFailure(error))
-                serverError("Learning identity unavailable", error, "AUTH", "learning.auth", { outcome: "failed", retryable: true });
+                serverError(
+                    "Learning identity unavailable",
+                    error,
+                    "AUTH",
+                    "learning.auth",
+                    { outcome: "failed", retryable: true },
+                );
             return {
                 userId: null,
                 error: {
@@ -32,7 +38,13 @@ export async function getMemoryAuthStatus(
         }
         return { userId: data.user.id, error: null };
     } catch (error) {
-        serverError("Learning identity unavailable", error, "AUTH", "learning.auth", { outcome: "failed", retryable: true });
+        serverError(
+            "Learning identity unavailable",
+            error,
+            "AUTH",
+            "learning.auth",
+            { outcome: "failed", retryable: true },
+        );
         return {
             userId: null,
             error: {

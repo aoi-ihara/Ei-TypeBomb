@@ -52,7 +52,12 @@ export async function submitAccountForm(
     if (!publicOperation) {
         const { data, error } = await client.auth.getUser();
         if (error && isUnexpectedAuthFailure(error))
-            serverError("Account identity lookup failed", error, "AUTH", "account.identity");
+            serverError(
+                "Account identity lookup failed",
+                error,
+                "AUTH",
+                "account.identity",
+            );
         if (error || !data.user) return "サインインし直してください。";
         if (mode === "password-link") {
             if (!data.user.email || !data.user.email_confirmed_at)
@@ -121,7 +126,12 @@ export async function submitAccountForm(
                 return "より強力なパスワードを入力してください。";
         }
         if (isUnexpectedAuthFailure(result.error))
-            serverError("Account operation failed", result.error, "AUTH", `account.${mode}`);
+            serverError(
+                "Account operation failed",
+                result.error,
+                "AUTH",
+                `account.${mode}`,
+            );
         return "操作に失敗しました。入力内容や認証、有効期限を確認して再度お試しください。";
     }
     if (mode === "sign-in" && "user" in result.data) {

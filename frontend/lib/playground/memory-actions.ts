@@ -65,7 +65,13 @@ export const loadPlaygroundMemory = async (
         (/does not exist/i.test(error!.message) ||
             /schema cache/i.test(error!.message));
     if (missingAnswerModeStats)
-        serverError("Memory migration missing", error, "DB", "learning.memory_schema", { outcome: "degraded", fallback: "legacy_memory" });
+        serverError(
+            "Memory migration missing",
+            error,
+            "DB",
+            "learning.memory_schema",
+            { outcome: "degraded", fallback: "legacy_memory" },
+        );
     const legacyResult = missingAnswerModeStats
         ? await supabase
               .from("item_memory")
@@ -76,7 +82,13 @@ export const loadPlaygroundMemory = async (
     const readError =
         legacyResult?.error ?? (missingAnswerModeStats ? null : error);
     if (readError) {
-        serverError("Memory read failed", readError, "DB", "learning.memory_read", { outcome: "degraded", fallback: "empty_memory" });
+        serverError(
+            "Memory read failed",
+            readError,
+            "DB",
+            "learning.memory_read",
+            { outcome: "degraded", fallback: "empty_memory" },
+        );
         return {
             userId,
             memoryByItem: {} as Record<string, ItemMemoryState>,
@@ -194,7 +206,13 @@ const syncMemoryBatch = async (
         // Data and check errors may be specific to a single row.
         if (/^(22|23514)/.test(code)) {
             if (batch.length === 1) {
-                serverError("Memory row rejected by database", error, "DB", "learning.memory_rejected", { outcome: "failed", retryable: false });
+                serverError(
+                    "Memory row rejected by database",
+                    error,
+                    "DB",
+                    "learning.memory_rejected",
+                    { outcome: "failed", retryable: false },
+                );
                 rejected.push({
                     index: batch[0].index,
                     reason: "database_error",
@@ -214,7 +232,13 @@ const syncMemoryBatch = async (
             status >= 500 ||
             /^(08|40|53|55P03|57P0)/.test(code);
         if (status !== 429 && code !== "42501" && code !== "23503")
-            serverError("Memory write failed", error, "DB", "learning.memory_write", { outcome: "failed", retryable });
+            serverError(
+                "Memory write failed",
+                error,
+                "DB",
+                "learning.memory_write",
+                { outcome: "failed", retryable },
+            );
         return { type: retryable ? "temporary" : "permanent", databaseCode };
     };
     return (await write([...rows.values()])) ?? { type: "saved", rejected };

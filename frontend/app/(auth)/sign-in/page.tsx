@@ -7,11 +7,17 @@ export default function Page() {
     return (
         <Shell title="サインイン">
             <AuthForm mode="sign-in" />
-            <Button href="/sign-up" variant="text" iconName="userRoundPlus">
+            <Button
+                href="/sign-up"
+                navigation="push"
+                variant="text"
+                iconName="userRoundPlus"
+            >
                 サインアップ
             </Button>
             <Button
                 href="/sign-in/reset-password"
+                navigation="push"
                 variant="text"
                 iconName="keyRound"
             >

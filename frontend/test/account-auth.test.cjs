@@ -56,7 +56,10 @@ function load(overrides = {}) {
         exports,
         require(id) {
             if (id === "@/lib/server-console") return { serverError() {} };
-            if (id === "@/lib/auth/incident-policy") return { isUnexpectedAuthFailure: (error) => error?.status >= 500 };
+            if (id === "@/lib/auth/incident-policy")
+                return {
+                    isUnexpectedAuthFailure: (error) => error?.status >= 500,
+                };
             if (id.endsWith("/db/server"))
                 return {
                     createClient: async () => ({
@@ -158,7 +161,7 @@ test("signup requires explicit terms acceptance before calling Supabase", async 
     assert.equal(calls.length, 0);
 });
 
-test("signup success has a dedicated screen with no remaining form", () => {
+test("signup and email change share the animated transition to their confirmation screens", () => {
     const form = readFileSync(
         new URL("../components/account/AuthForm.tsx", `file://${__filename}`),
         "utf8",
@@ -175,8 +178,34 @@ test("signup success has a dedicated screen with no remaining form", () => {
         "utf8",
     );
     assert.match(layout, /<Navigation>\{children\}<\/Navigation>/);
-    assert.match(form, /const navigate = useNavigation\(\)/);
-    assert.match(form, /navigate\?\.\("\/sign-up\/check-email", "push"/);
+    const accountLayout = readAccountRoute("layout.tsx");
+    const navigation = readFileSync(
+        new URL("../components/layout/Navigation.tsx", `file://${__filename}`),
+        "utf8",
+    );
+    assert.match(accountLayout, /<Navigation>\{children\}<\/Navigation>/);
+    assert.match(navigation, /const navigate = useNavigation\("root"\)/);
+    assert.match(form, /const navigate = useActionNavigation\(\)/);
+    assert.match(form, /navigate\(checkEmailPath\[mode\], "push", "replace"\)/);
+    assert.doesNotMatch(form, /window\.location\.replace|router\.refresh/);
+    for (const path of [
+        "/sign-up/check-email",
+        "/account/security/email/check-email",
+        "/account/security/password/check-email",
+        "/sign-in/reset-password/check-email",
+    ]) {
+        assert.ok(form.includes('"' + path + '"'));
+        const notice = readFileSync(
+            new URL(`../app/(auth)${path}/page.tsx`, `file://${__filename}`),
+            "utf8",
+        );
+        assert.match(
+            notice,
+            path.startsWith("/account/") ? /<AccountPage/ : /<Shell/,
+        );
+        assert.match(notice, /role="status"/);
+        assert.doesNotMatch(notice, /AuthForm/);
+    }
     assert.match(form, /<Shell title="サインアップ">\{form\}<\/Shell>/);
     assert.doesNotMatch(form, /profileStep|credentialsStep|label="ユーザー名"/);
     assert.match(form, /setError\("入力内容が不正確です。"\)/);

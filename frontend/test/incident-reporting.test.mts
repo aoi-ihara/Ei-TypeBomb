@@ -192,9 +192,21 @@ test("auth and database errors expose only allowlisted codes and bounded status"
         incidentCode({ code: "23514", message: "private row" }),
         "23514",
     );
-    for (const code of ["PGRST116", "PGRST204", "PGRST301", "42703", "22P02", "08006"]) {
+    for (const code of [
+        "PGRST116",
+        "PGRST204",
+        "PGRST301",
+        "42703",
+        "22P02",
+        "08006",
+    ]) {
         assert.equal(
-            incidentCode({ code, message: "private row", details: "secret", hint: null }),
+            incidentCode({
+                code,
+                message: "private row",
+                details: "secret",
+                hint: null,
+            }),
             code,
         );
     }
@@ -322,23 +334,39 @@ test("unconfigured metadata can build while authentication still requires a trus
 
 test("every web DB error call site reports a fixed, unique operation label", () => {
     const root = new URL("../lib/", import.meta.url);
-    const files = readdirSync(root, { recursive: true, encoding: "utf8" })
-        .filter((file) => /\.tsx?$/.test(file));
+    const files = readdirSync(root, {
+        recursive: true,
+        encoding: "utf8",
+    }).filter((file) => /\.tsx?$/.test(file));
     const operations: string[] = [];
     for (const file of files) {
         const source = readFileSync(new URL(file, root), "utf8");
-        for (const [call] of source.matchAll(/serverError\(((?:[^()]|\([^()]*\))*)\)/g)) {
+        for (const [call] of source.matchAll(
+            /serverError\(((?:[^()]|\([^()]*\))*)\)/g,
+        )) {
             if (!/,\s*"DB"/.test(call)) continue;
-            const operation = call.match(/,\s*"DB",\s*"([a-z0-9_.]+)"\s*(?:,|\))/)?.[1];
+            const operation = call.match(
+                /,\s*"DB",\s*"([a-z0-9_.]+)"\s*(?:,|\))/,
+            )?.[1];
             assert.ok(operation, `${file}: ${call}`);
             operations.push(operation);
         }
     }
     assert.ok(operations.length >= 15);
     assert.equal(new Set(operations).size, operations.length);
-    const event = (operation: string) => buildIncidentEvent({ environment: "preview" }, {
-        service: "web", stage: "db", code: incidentCode({ code: "PGRST204" }), operation,
-    }).properties;
+    const event = (operation: string) =>
+        buildIncidentEvent(
+            { environment: "preview" },
+            {
+                service: "web",
+                stage: "db",
+                code: incidentCode({ code: "PGRST204" }),
+                operation,
+            },
+        ).properties;
     assert.equal(event("room.page_data_by_link").error_code, "PGRST204");
-    assert.notEqual(event("room.page_data_by_link").$exception_fingerprint, event("room.status").$exception_fingerprint);
+    assert.notEqual(
+        event("room.page_data_by_link").$exception_fingerprint,
+        event("room.status").$exception_fingerprint,
+    );
 });

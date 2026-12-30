@@ -12,8 +12,10 @@ import {
     SIGNUP_CONFIRM_COOKIE,
     SIGNUP_CONFIRM_MAX_AGE,
 } from "@/lib/auth/signup-confirm-state";
+import { confirmationCookie, readConfirmation } from "./state";
 
 const CONFIRM_PATH = "/auth/confirm";
+const VIEW_PATH = "/auth/confirm/view";
 const RECOVERY_NEXT = `${PASSWORD_RESET_PATH}?update=true`;
 const headers = {
     "Cache-Control": "private, no-store, max-age=0",
@@ -64,132 +66,47 @@ function failure(flow: Flow) {
         return redirect(`${PASSWORD_RESET_PATH}?error=invalid-link`);
     if (flow === "signup") return redirect(SIGNUP_CONFIRM_PATH);
     return redirect(
-        `${CONFIRM_PATH}?result=${flow === "email_change" ? "email-error" : "error"}`,
+        `${VIEW_PATH}?result=${flow === "email_change" ? "email-error" : "error"}`,
     );
 }
 
-// GET only stages the credential. Email scanners cannot confirm an account.
-function stageSignup(input: NonNullable<ReturnType<typeof credentials>>) {
-    const response = redirect(SIGNUP_CONFIRM_PATH);
-    const value = input.hash ? `hash.${input.hash}` : `code.${input.code}`;
+// Stage credentials before rendering the app so the email URL never reaches
+// client scripts. Separate references let users open both emails in parallel.
+function stage(input: NonNullable<ReturnType<typeof credentials>>) {
+    const signup = input.flow === "signup";
+    const id = crypto.randomUUID();
+    const response = redirect(
+        signup ? SIGNUP_CONFIRM_PATH : `${VIEW_PATH}?id=${id}`,
+    );
+    const path = signup ? SIGNUP_CONFIRM_PATH : CONFIRM_PATH;
+    const name = signup ? SIGNUP_CONFIRM_COOKIE : confirmationCookie(id);
+    const credential = input.hash ? `hash.${input.hash}` : `code.${input.code}`;
+    const value = signup ? credential : `${input.flow}.${credential}`;
     response.headers.set("Referrer-Policy", "no-referrer");
     response.headers.append(
         "Set-Cookie",
-        `${SIGNUP_CONFIRM_COOKIE}=${value}; Path=${SIGNUP_CONFIRM_PATH}; HttpOnly; Secure; SameSite=Lax; Max-Age=${SIGNUP_CONFIRM_MAX_AGE}`,
+        `${name}=${value}; Path=${path}; HttpOnly; Secure; SameSite=Lax; Max-Age=${SIGNUP_CONFIRM_MAX_AGE}`,
     );
     return response;
-}
-
-const copy = {
-    recovery: [
-        "パスワードをリセット",
-        "ボタンを押してパスワードの再設定に進んでください。",
-        "続ける",
-    ],
-    email_change: [
-        "メールアドレスの変更",
-        "ボタンを押してメールアドレスの変更を確認してください。",
-        "変更を確認",
-    ],
-    email: [
-        "メール認証",
-        "ボタンを押してメール認証を完了してください。",
-        "確認",
-    ],
-    unknown: [
-        "メール認証",
-        "ボタンを押してメール認証を続けてください。",
-        "続ける",
-    ],
-} as const;
-
-const results = {
-    "signup-error": [
-        "アカウント作成の確認に失敗しました",
-        "リンクが無効か、有効期限が切れています。新しい確認メールで再試行してください。すでに確認済みの場合はサインインしてください。",
-        "/sign-in",
-        "サインイン",
-    ],
-    "email-error": [
-        "メールアドレスの変更を確認できませんでした",
-        "リンクが無効か、有効期限が切れています。アカウント設定から変更状況を確認し、必要に応じて変更をやり直してください。",
-        "/account/security/email",
-        "メールアドレス設定",
-    ],
-    "email-pending": [
-        "もう一方のメールをご確認ください",
-        "片方のメールアドレスを確認しました。変更を完了するには、もう一方のメールに記載されたリンクから確認してください。",
-        "/account/security",
-        "アカウント設定",
-    ],
-    "email-complete": [
-        "メールアドレスを変更しました",
-        "メールアドレスの変更が完了しました。次回からは新しいメールアドレスでサインインしてください。",
-        "/account/security",
-        "アカウント設定",
-    ],
-    error: [
-        "メール認証に失敗しました",
-        "リンクが無効か、有効期限が切れています。元の操作からやり直してください。",
-        "/sign-in",
-        "サインイン",
-    ],
-} as const;
-
-// Standalone document: no application analytics, external resources, or JS
-// can read the bearer token from the URL. All interpolated input fields are
-// constrained to an HTML-safe alphabet by credentials().
-function document(title: string, description: string, action: string) {
-    return new NextResponse(
-        `<!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin"><title>${title} | ETB</title>
-<style>
-:root{color-scheme:light dark;font-family:system-ui,-apple-system,sans-serif}
-body{margin:0;background:Canvas;color:CanvasText}
-main{max-width:28rem;margin:0 auto;padding:5rem 1rem 2rem;text-align:center}
-h1{font-size:1.5rem;margin:0 0 2rem}p{text-align:left;line-height:1.65;margin:0 0 1rem}
-button,a.action{display:block;box-sizing:border-box;width:100%;padding:.85rem 1rem;border:0;border-radius:.5rem;background:#0088a3;color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
-button:focus-visible,a:focus-visible{outline:3px solid Highlight;outline-offset:3px}
-.secondary{display:inline-block;margin-top:1rem;color:CanvasText}
-</style></head><body><main><h1>${title}</h1><p>${description}</p>${action}</main></body></html>`,
-        {
-            headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
-        },
-    );
 }
 
 export async function GET(request: NextRequest) {
     const fields = request.nextUrl.searchParams;
     const status = fields.get("result");
     if (status === "signup-error") return redirect(SIGNUP_CONFIRM_PATH);
-    if (status && Object.prototype.hasOwnProperty.call(results, status)) {
-        const [title, description, href, label] =
-            results[status as keyof typeof results];
-        return document(
-            title,
-            description,
-            `<a class="action" href="${href}">${label}</a>`,
-        );
-    }
+    if (
+        status &&
+        ["email-error", "email-pending", "email-complete", "error"].includes(
+            status,
+        )
+    )
+        return redirect(`${VIEW_PATH}?result=${status}`);
     const input = credentials(fields);
     if (!input || fields.has("error") || fields.has("error_code"))
         return failure(flowOf(fields));
 
-    if (input.flow === "signup") return stageSignup(input);
-
-    const [title, description, label] = copy[input.flow];
-    const tokenField = input.hash
-        ? `<input type="hidden" name="token_hash" value="${input.hash}">`
-        : `<input type="hidden" name="code" value="${input.code}">`;
-    // Never call verifyOtp/exchangeCodeForSession on GET or HEAD.
-    return document(
-        title,
-        description,
-        `<form method="post" action="${CONFIRM_PATH}">
-        ${tokenField}<input type="hidden" name="type" value="${input.flow === "unknown" ? "" : input.flow}">
-        <button type="submit">${label}</button></form>
-        <a class="secondary" href="/sign-in">キャンセル</a>`,
-    );
+    // Email scanners cannot confirm an account on GET or HEAD.
+    return stage(input);
 }
 
 export async function HEAD() {
@@ -211,9 +128,27 @@ export async function POST(request: NextRequest) {
     } catch {
         return failure("unknown");
     }
+    const id = fields.get("id");
+    if (id !== null) {
+        const name = confirmationCookie(id);
+        if (!name) return failure("unknown");
+        const staged = readConfirmation(request.cookies.get(name)?.value);
+        if (!staged) return failure("unknown");
+        const response = await confirm(staged);
+        response.headers.append(
+            "Set-Cookie",
+            `${name}=; Path=${CONFIRM_PATH}; HttpOnly; Secure; SameSite=Lax; Max-Age=0`,
+        );
+        return response;
+    }
+    // Support forms opened before deployment.
     const input = credentials(fields);
     if (!input) return failure(flowOf(fields));
-    if (input.flow === "signup") return stageSignup(input);
+    if (input.flow === "signup") return stage(input);
+    return confirm(input);
+}
+
+async function confirm(input: NonNullable<ReturnType<typeof credentials>>) {
     const { flow, hash, code } = input;
 
     try {
@@ -224,7 +159,12 @@ export async function POST(request: NextRequest) {
               ? await client.auth.verifyOtp({ token_hash: hash, type: flow })
               : null;
         if (result?.error && isUnexpectedAuthFailure(result.error))
-            serverError("Authentication confirmation failed", result.error, "AUTH", "account.confirm");
+            serverError(
+                "Authentication confirmation failed",
+                result.error,
+                "AUTH",
+                "account.confirm",
+            );
         if (!result || result.error) return failure(flow);
 
         // GoTrue's first secure email-change confirmation is HTTP 200 with
@@ -233,9 +173,9 @@ export async function POST(request: NextRequest) {
         const session = result.data.session;
         if (flow === "email_change") {
             if (!session && hash)
-                return redirect(`${CONFIRM_PATH}?result=email-pending`);
+                return redirect(`${VIEW_PATH}?result=email-pending`);
             if (!session) return failure(flow);
-            return redirect(`${CONFIRM_PATH}?result=email-complete`);
+            return redirect(`${VIEW_PATH}?result=email-complete`);
         }
         if (!session) return failure(flow);
         if (flow === "recovery") {
@@ -251,7 +191,12 @@ export async function POST(request: NextRequest) {
         }
         return redirect("/account");
     } catch (error) {
-        serverError("Authentication confirmation failed", error, "AUTH", "account.confirm");
+        serverError(
+            "Authentication confirmation failed",
+            error,
+            "AUTH",
+            "account.confirm",
+        );
         // Never include tokens or upstream response bodies in logs/redirects.
         return failure(flow);
     }

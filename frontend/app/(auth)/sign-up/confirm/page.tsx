@@ -21,10 +21,20 @@ export default async function Page() {
         if (await getUser()) redirect("/sign-up/profile");
         return (
             <Shell title="確認リンクが無効です">
-                <Button href="/sign-up" variant="primary" className="w-full">
+                <Button
+                    href="/sign-up"
+                    navigation="pop"
+                    variant="primary"
+                    className="w-full"
+                >
                     サインアップ
                 </Button>
-                <Button href="/sign-in" variant="text">
+                <Button
+                    href="/sign-in"
+                    navigation="pop"
+                    navigationScope="root"
+                    variant="text"
+                >
                     サインイン
                 </Button>
             </Shell>

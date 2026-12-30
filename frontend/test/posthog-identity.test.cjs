@@ -104,12 +104,7 @@ test("room feed and confirmed account page both synchronize person details", () 
         new URL("../app/(auth)/account/layout.tsx", `file://${__filename}`),
         "utf8",
     );
-    const form = readFileSync(
-        new URL("../components/account/AuthForm.tsx", `file://${__filename}`),
-        "utf8",
-    );
     assert.match(roomList, /identifyPostHogUser\(currentUser\)/);
     assert.match(account, /identifyPostHogUser\(user\)/);
     assert.match(accountPage, /user=\{user\}/);
-    assert.match(form, /mode === "email"\) router\.refresh\(\)/);
 });

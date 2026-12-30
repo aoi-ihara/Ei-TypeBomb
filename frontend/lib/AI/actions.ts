@@ -32,7 +32,12 @@ export async function generateWordsAction(
         return { words };
     } catch (error) {
         if (!(error instanceof GenerationUsageError))
-            serverError("Gemini generation failed", error, "SERVER", "ai.generate_words");
+            serverError(
+                "Gemini generation failed",
+                error,
+                "SERVER",
+                "ai.generate_words",
+            );
         return {
             error:
                 error instanceof GenerationUsageError

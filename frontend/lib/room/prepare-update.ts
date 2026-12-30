@@ -18,7 +18,12 @@ export async function prepareRoomUpdate(
         .eq("user_id", userId)
         .maybeSingle();
     if (error)
-        serverError("Failed to load room before update", error, "DB", "room.prepare_update");
+        serverError(
+            "Failed to load room before update",
+            error,
+            "DB",
+            "room.prepare_update",
+        );
     if (error || !data) return { status: "error" } as const;
     if (
         expectedVersion !== undefined &&
@@ -29,9 +34,19 @@ export async function prepareRoomUpdate(
     const stored = data.items ?? [];
     return {
         status: "ready",
-        items: await prepareItemReadings(items ?? stored, stored, undefined, () => {
-            serverError("Failed to generate reading", undefined, "SERVER", "room.generate_reading");
-        }),
+        items: await prepareItemReadings(
+            items ?? stored,
+            stored,
+            undefined,
+            () => {
+                serverError(
+                    "Failed to generate reading",
+                    undefined,
+                    "SERVER",
+                    "room.generate_reading",
+                );
+            },
+        ),
         editVersion: data.edit_version as number,
         previousLink: data.link as string | null,
         previousVisibility: data.visibility as string,

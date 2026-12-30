@@ -32,6 +32,17 @@ const nextConfig: NextConfig = {
                   ]
                 : []),
             {
+                source: "/auth/confirm/view",
+                headers: [
+                    { key: "X-Robots-Tag", value: "noindex, nofollow" },
+                    { key: "Referrer-Policy", value: "strict-origin" },
+                    {
+                        key: "Content-Security-Policy",
+                        value: "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+                    },
+                ],
+            },
+            {
                 source: "/oauth/consent",
                 headers: [
                     { key: "X-Frame-Options", value: "DENY" },

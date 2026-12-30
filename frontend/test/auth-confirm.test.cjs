@@ -6,13 +6,19 @@ const ts = require("typescript");
 
 const origin = "https://etb.example";
 const path = "/auth/confirm";
-const source = ts.transpileModule(
-    readFileSync(
-        new URL("../app/(auth)/auth/confirm/route.ts", `file://${__filename}`),
-        "utf8",
-    ),
-    { compilerOptions: { module: ts.ModuleKind.CommonJS } },
-).outputText;
+const view = path + "/view";
+function transpile(file) {
+    const url = new URL(
+        "../app/(auth)/auth/confirm/" + file,
+        `file://${__filename}`,
+    );
+    return ts.transpileModule(readFileSync(url, "utf8"), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS },
+    }).outputText;
+}
+const state = {};
+vm.runInNewContext(transpile("state.ts"), { exports: state });
+const source = transpile("route.ts");
 
 function load({
     session = { access_token: "verified" },
@@ -33,9 +39,14 @@ function load({
         exports,
         URL,
         FormData,
+        crypto,
         require(id) {
+            if (id === "./state") return state;
             if (id === "@/lib/server-console") return { serverError() {} };
-            if (id === "@/lib/auth/incident-policy") return { isUnexpectedAuthFailure: (error) => error?.status >= 500 };
+            if (id === "@/lib/auth/incident-policy")
+                return {
+                    isUnexpectedAuthFailure: (error) => error?.status >= 500,
+                };
             if (id === "next/server") return { NextResponse };
             if (id.endsWith("/config/base-url"))
                 return { getEtbBaseUrl: () => origin };
@@ -73,14 +84,17 @@ function load({
     });
     const get = (query) =>
         exports.GET({ nextUrl: new URL(origin + path + query) });
-    const post = (values, from = origin) => {
+    const post = (values, from = origin, cookies = new Map()) => {
         const body = new URLSearchParams(values);
         return exports.POST(
-            new Request(origin + path, {
-                method: "POST",
-                headers: { origin: from },
-                body,
-            }),
+            Object.assign(
+                new Request(origin + path, {
+                    method: "POST",
+                    headers: { origin: from },
+                    body,
+                }),
+                { cookies },
+            ),
         );
     };
     return { get, post, head: exports.HEAD, calls };
@@ -94,13 +108,21 @@ test("GET and HEAD never consume email tokens or legacy codes", async () => {
         "?code=legacy",
     ]) {
         const response = await get(query);
-        assert.equal(response.status, 200);
+        assert.equal(response.status, 303);
+        const url = new URL(response.headers.get("location"));
+        assert.equal(url.pathname, view);
+        assert.deepEqual([...url.searchParams.keys()], ["id"]);
+        assert.doesNotMatch(url.href, /legacy|token_hash|code=/);
+        const name = state.confirmationCookie(url.searchParams.get("id"));
+        assert.ok(name);
+        assert.ok(response.headers.get("set-cookie").startsWith(name + "="));
         assert.match(
-            await response.text(),
-            /<form method="post" action="\/auth\/confirm">/,
+            response.headers.get("set-cookie"),
+            /Path=\/auth\/confirm; HttpOnly; Secure; SameSite=Lax; Max-Age=900/,
         );
+        assert.equal(await response.text(), "");
         assert.match(response.headers.get("cache-control"), /no-store/);
-        assert.equal(response.headers.get("referrer-policy"), "strict-origin");
+        assert.equal(response.headers.get("referrer-policy"), "no-referrer");
     }
     for (const query of [
         "?token_hash=abc&type=signup",
@@ -159,7 +181,7 @@ test("email change pending does not require or use an existing session", async (
         assert.equal(response.status, 303);
         assert.equal(
             response.headers.get("location"),
-            origin + path + "?result=" + expected,
+            origin + view + "?result=" + expected,
         );
         assert.equal(fixture.calls.length, 1);
     }
@@ -168,9 +190,9 @@ test("email change pending does not require or use an existing session", async (
 test("authentication errors use the matching destination without echoing tokens", async () => {
     const { post, calls } = load({ error: { code: "otp_expired" } });
     for (const [type, destination] of [
-        ["email_change", path + "?result=email-error"],
+        ["email_change", view + "?result=email-error"],
         ["recovery", "/sign-in/reset-password?error=invalid-link"],
-        ["email", path + "?result=error"],
+        ["email", view + "?result=error"],
     ]) {
         const response = await post({ type, token_hash: "secret" });
         assert.equal(response.headers.get("location"), origin + destination);
@@ -225,5 +247,45 @@ test("missing session is not treated as successful signup or recovery", async ()
             "location",
         ),
         origin + "/sign-in/reset-password?error=invalid-link",
+    );
+});
+
+test("two open email links submit their own cookie only on same-origin confirmation", async () => {
+    const { get, post, calls } = load();
+    const jar = new Map();
+    const ids = [];
+    for (const token of ["first", "second"]) {
+        const response = await get("?type=email_change&token_hash=" + token);
+        const id = new URL(response.headers.get("location")).searchParams.get(
+            "id",
+        );
+        const [name, value] = response.headers
+            .get("set-cookie")
+            .split(";")[0]
+            .split("=");
+        jar.set(name, { value });
+        ids.push(id);
+    }
+    assert.notEqual(ids[0], ids[1]);
+    assert.equal(
+        (await post({ id: ids[0] }, "https://other.example", jar)).status,
+        403,
+    );
+    assert.equal(
+        (await post({ id: ids[0] })).headers.get("location"),
+        origin + view + "?result=error",
+    );
+    assert.equal(calls.length, 0);
+    for (const id of ids.reverse()) {
+        const response = await post({ id }, origin, jar);
+        assert.equal(
+            response.headers.get("location"),
+            origin + view + "?result=email-complete",
+        );
+        assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
+    }
+    assert.deepEqual(
+        calls.map(([, params]) => params.token_hash),
+        ["second", "first"],
     );
 });

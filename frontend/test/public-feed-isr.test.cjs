@@ -452,7 +452,8 @@ function viewerProvider({ fetch, toggleSavedRoom } = {}) {
         document,
         queueMicrotask,
         require(id) {
-            if (id === "@/lib/analytics/client-incidents") return { reportClientIncident() {} };
+            if (id === "@/lib/analytics/client-incidents")
+                return { reportClientIncident() {} };
             if (id === "@/lib/room/save") return { toggleSavedRoom };
             if (id === "./RoomMasteryProvider")
                 return { RoomMasteryProvider: Symbol() };

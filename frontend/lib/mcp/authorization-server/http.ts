@@ -64,38 +64,13 @@ function textError(res: NextApiResponse, status: number, message: string) {
     res.end(message);
 }
 
-const escape = (s: unknown) =>
-    String(s ?? "").replace(
-        /[&<>"']/g,
-        (c) =>
-            ({
-                "&": "&amp;",
-                "<": "&lt;",
-                ">": "&gt;",
-                '"': "&quot;",
-                "'": "&#39;",
-            })[c]!,
-    );
-
-function html(
-    res: NextApiResponse,
-    title: string,
-    content: string,
-    callbackOrigin?: string,
-) {
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
+function json(res: NextApiResponse, data: unknown) {
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader(
         "Content-Security-Policy",
-        `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'${callbackOrigin ? " " + callbackOrigin : ""}; frame-ancestors 'none'; base-uri 'none'`,
+        "default-src 'none'; frame-ancestors 'none'",
     );
-    res.setHeader("X-Frame-Options", "DENY");
-    // no-referrer makes HTML form POSTs send Origin: null, which our strict
-    // same-origin guard correctly rejects. strict-origin preserves Origin for
-    // HTTPS form submissions while keeping interaction paths out of Referer.
-    res.setHeader("Referrer-Policy", "strict-origin");
-    res.end(
-        `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} | Ei-TypeBomb</title><style>body{font:16px/1.8 system-ui;background:#f5f5f5;color:#171717;margin:0}main{max-width:560px;margin:6vh auto;padding:28px;background:white;border-radius:20px}h1{font-size:24px}p,dd{overflow-wrap:anywhere}dt{font-weight:bold}dd{margin:0 0 16px}button{font:inherit;padding:10px 24px;margin:12px 12px 0 0;border-radius:24px;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #2255dd}small{color:#555}</style><main><p>Ei-TypeBomb · MCP</p><h1>${escape(title)}</h1>${content}</main></html>`,
-    );
+    res.end(JSON.stringify(data));
 }
 
 async function body(req: NextApiRequest) {
@@ -157,6 +132,20 @@ async function interaction(
     ) {
         throw new oauthErrors.InvalidRequest("Invalid client redirect origin");
     }
+    // The consent screen requests JSON after navigation, including when
+    // the signed-in account changed during the authorization flow.
+    if (
+        req.method === "GET" &&
+        !req.headers.accept?.includes("application/json")
+    ) {
+        res.statusCode = 303;
+        res.setHeader(
+            "Location",
+            "/oauth/consent?uid=" + encodeURIComponent(uid),
+        );
+        res.end();
+        return;
+    }
     if (
         req.method === "GET" &&
         details.session?.accountId &&
@@ -173,11 +162,7 @@ async function interaction(
             if (typeof value === "string") params.set(key, value);
         }
         res.statusCode = 409;
-        html(
-            res,
-            "アカウントが切り替わりました",
-            `<p>現在サインイン中のアカウントで接続を再開してください。</p><a href="${escape("/api/oauth/authorize?" + params)}">接続を再開する</a>`,
-        );
+        json(res, { restart: params.toString() });
         return;
     }
     const purpose = `${uid}:${details.exp}`;
@@ -252,28 +237,15 @@ async function interaction(
         );
         return;
     }
-    if (req.headers.accept?.includes("application/json")) {
-        res.setHeader("Content-Type", "application/json; charset=utf-8");
-        res.setHeader(
-            "Content-Security-Policy",
-            "default-src 'none'; frame-ancestors 'none'",
-        );
-        res.end(
-            JSON.stringify({
-                client: {
-                    name: client.clientName || "名称未設定のアプリ",
-                    uri: client.clientUri || null,
-                },
-                redirect_uri: redirectUri,
-                scope: details.params.scope,
-                csrf: csrf(user, purpose),
-            }),
-        );
-        return;
-    }
-    res.statusCode = 303;
-    res.setHeader("Location", "/oauth/consent?uid=" + encodeURIComponent(uid));
-    res.end();
+    json(res, {
+        client: {
+            name: client.clientName || "名称未設定のアプリ",
+            uri: client.clientUri || null,
+        },
+        redirect_uri: redirectUri,
+        scope: details.params.scope,
+        csrf: csrf(user, purpose),
+    });
 }
 
 async function connections(
@@ -281,6 +253,15 @@ async function connections(
     res: NextApiResponse,
     user: string,
 ) {
+    if (
+        req.method === "GET" &&
+        !req.headers.accept?.includes("application/json")
+    ) {
+        res.statusCode = 303;
+        res.setHeader("Location", "/account/integrations");
+        res.end();
+        return;
+    }
     if (req.method === "POST") {
         const form = await body(req);
         if (!equal(form.get("csrf"), csrf(user, "connections"))) {
@@ -309,7 +290,7 @@ async function connections(
             }
         }
         res.statusCode = 303;
-        res.setHeader("Location", "/api/oauth/connections");
+        res.setHeader("Location", "/account/integrations");
         res.end();
         return;
     }
@@ -328,16 +309,15 @@ async function connections(
     const items = await Promise.all(
         [...uniqueClients].map(async ([clientId, grantId]) => {
             const client = await getMcpProvider().Client.find(clientId);
-            return `<li><p>${escape(client?.clientName || "名称未設定のアプリ")}</p><p>${escape(client?.clientUri || clientId)}</p>
-            <form method="post"><input type="hidden" name="csrf" value="${escape(csrf(user, "connections"))}">
-            <input type="hidden" name="grant_id" value="${escape(grantId)}"><button>接続を解除</button></form></li>`;
+            return {
+                name: client?.clientName || "名称未設定のアプリ",
+                uri: client?.clientUri || clientId,
+                grant_id: grantId,
+            };
         }),
     );
-    html(
-        res,
-        "MCP接続の管理",
-        `<p>解除すると、この接続のアクセストークンと更新トークンが失効します。</p><ul>${items.join("")}</ul>${items.length ? "" : "<p>接続はありません。</p>"}<a href="/">Ei-TypeBombへ戻る</a>`,
-    );
+    res.setHeader("Referrer-Policy", "strict-origin");
+    json(res, { items, csrf: csrf(user, "connections") });
 }
 
 /** Collapse authorization resume paths to a fixed, non-sensitive label.

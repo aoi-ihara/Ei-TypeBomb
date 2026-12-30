@@ -28,7 +28,12 @@ export const deleteRoom = async (roomId: string) => {
         .eq("user_id", userId)
         .maybeSingle();
     if (lookupError)
-        serverError("Failed to load room before deletion", lookupError, "DB", "room.delete_lookup");
+        serverError(
+            "Failed to load room before deletion",
+            lookupError,
+            "DB",
+            "room.delete_lookup",
+        );
     if (lookupError || !existing) {
         return "セットが見つからないか、削除する権限がありません。";
     }

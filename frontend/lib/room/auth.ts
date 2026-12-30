@@ -67,13 +67,13 @@ async function readRoomToken(diagnose = false) {
     } catch (error) {
         const failure = jwtDiagnostic(error, "room_token");
         if (isOperationalAuthDiagnostic(failure))
-            serverError("Room verification failed", { code: failure.diagnosticCode }, "AUTH", "room.verify_token");
-        if (diagnose)
-            reportAuthDiagnostic(
-                failure,
-                "web",
-                "credentials",
+            serverError(
+                "Room verification failed",
+                { code: failure.diagnosticCode },
+                "AUTH",
+                "room.verify_token",
             );
+        if (diagnose) reportAuthDiagnostic(failure, "web", "credentials");
         return null;
     }
 }
@@ -160,7 +160,12 @@ export const prepareRoomJoin = async (link: string) => {
         .maybeSingle();
 
     if (error) {
-        serverError("Room authorization lookup failed", error, "DB", "room.authorize_lookup");
+        serverError(
+            "Room authorization lookup failed",
+            error,
+            "DB",
+            "room.authorize_lookup",
+        );
         return {
             error: "セット情報を取得できませんでした。しばらくしてから再度お試しください。",
         };
@@ -244,7 +249,12 @@ export const signInToRoom = async (
 
             if (error || typeof data !== "string" || !data) {
                 if (error && error.code !== "42501")
-                    serverError("Room password lookup failed", error, "DB", "room.password_lookup");
+                    serverError(
+                        "Room password lookup failed",
+                        error,
+                        "DB",
+                        "room.password_lookup",
+                    );
                 return "セットのパスワードを確認できませんでした。";
             }
             if (!(await argon2.verify(data, room.password)))
@@ -338,7 +348,12 @@ export const getClientSessionToken = async (): Promise<string> => {
 };
 
 function reportIssueFailure(phase: AuthPhase, code: AuthCode) {
-    serverError("Room credentials could not be issued", { code }, "AUTH", "room.issue_token");
+    serverError(
+        "Room credentials could not be issued",
+        { code },
+        "AUTH",
+        "room.issue_token",
+    );
     const diagnostic = reportAuthDiagnostic(
         new AuthDiagnosticError(phase, code),
         "web",

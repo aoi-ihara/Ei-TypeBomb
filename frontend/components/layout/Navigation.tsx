@@ -72,6 +72,24 @@ export function useNavigation(scope: "local" | "root" = "local") {
     return scope === "root" ? root : (local ?? root);
 }
 
+// Actions that update cookies can remount the local navigation before the
+// slide starts. The root provider follows the current content viewport.
+export function useActionNavigation() {
+    const navigate = useNavigation("root");
+    const router = useRouter();
+    return (
+        href: string,
+        direction: NavigationDirection,
+        fallback: "push" | "replace" = "push",
+    ) => {
+        let handled = false;
+        navigate?.(href, direction, () => {
+            handled = true;
+        });
+        if (!handled) router[fallback](href);
+    };
+}
+
 function stop(request: Request, skip = false) {
     clearTimeout(request.timer);
     if (skip) request.transition?.skipTransition();

@@ -56,7 +56,12 @@ export const getOwnedRoomsForUser = async (
         .eq("user_id", userId);
 
     if (error || !data) {
-        serverError("failed to fetch user's rooms", error, "DB", "room_list.owned");
+        serverError(
+            "failed to fetch user's rooms",
+            error,
+            "DB",
+            "room_list.owned",
+        );
         return null;
     }
 
@@ -81,7 +86,12 @@ export const getSavedRoomIdsForUser = async (
         .eq("user_id", userId);
 
     if (error || !data) {
-        serverError("failed to load saved rooms", error, "DB", "room_list.saved_ids");
+        serverError(
+            "failed to load saved rooms",
+            error,
+            "DB",
+            "room_list.saved_ids",
+        );
         return null;
     }
 
@@ -106,7 +116,12 @@ export const getSavedRoomsForUser = async (
             .in("id", savedRoomIds.slice(offset, offset + 100))
             .or(`visibility.in.(public,unlisted),user_id.eq.${userId}`);
         if (error || !data) {
-            serverError("failed to load saved room summaries", error, "DB", "room_list.saved_summaries");
+            serverError(
+                "failed to load saved room summaries",
+                error,
+                "DB",
+                "room_list.saved_summaries",
+            );
             return null;
         }
         rows.push(
@@ -150,7 +165,12 @@ export const getOwnedRoomIdsForUser = async (
         .eq("user_id", userId);
 
     if (error || !data) {
-        serverError("failed to fetch owned room IDs", error, "DB", "room_list.owned_ids");
+        serverError(
+            "failed to fetch owned room IDs",
+            error,
+            "DB",
+            "room_list.owned_ids",
+        );
         return null;
     }
 
@@ -209,7 +229,12 @@ export async function addPublicRoomUsernames(rooms: Room[]): Promise<Room[]> {
                 rooms.slice(offset, offset + 100).map(({ id }) => id),
             );
         if (error) {
-            serverError("failed to load public room owners", error, "DB", "room_list.public_owners");
+            serverError(
+                "failed to load public room owners",
+                error,
+                "DB",
+                "room_list.public_owners",
+            );
             continue;
         }
         for (const room of data) ownerIds.set(room.id, room.user_id);

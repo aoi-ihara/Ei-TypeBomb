@@ -69,7 +69,12 @@ export async function getRelatedRooms(roomId: string): Promise<Room[]> {
         return await getPublicRoomsByIds(ids);
     } catch (error) {
         unstable_rethrow(error);
-        serverError("failed to load related rooms", error, "DB", "room.related");
+        serverError(
+            "failed to load related rooms",
+            error,
+            "DB",
+            "room.related",
+        );
         return [];
     }
 }

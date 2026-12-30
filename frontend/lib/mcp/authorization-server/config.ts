@@ -15,7 +15,9 @@ export function getAuthorizationServerConfig() {
         process.env.ETB_MCP_STORAGE_ENCRYPTION_KEY ?? "",
         "base64url",
     );
-    const cookieKeys = (process.env.ETB_MCP_COOKIE_SIGNING_KEYS ?? "").split(",");
+    const cookieKeys = (process.env.ETB_MCP_COOKIE_SIGNING_KEYS ?? "").split(
+        ",",
+    );
     if (
         !databaseUrl ||
         encryptionKey.length !== 32 ||

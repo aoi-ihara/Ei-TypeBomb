@@ -1,13 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { startNavigationProgress } from "@/lib/navigation-progress";
 import Button from "@/components/ui/Button";
 import Shell from "@/components/layout/Shell";
 
 export default function NotFoundClient() {
-    const router = useRouter();
     const [showCursor, setShowCursor] = useState(true);
 
     useEffect(() => {
@@ -42,10 +39,8 @@ export default function NotFoundClient() {
                 <Button
                     className="w-full"
                     variant="primary"
-                    onClick={() => {
-                        startNavigationProgress();
-                        router.push("/");
-                    }}
+                    href="/"
+                    navigation="pop"
                 >
                     ホームに戻る
                 </Button>

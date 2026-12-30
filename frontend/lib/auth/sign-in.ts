@@ -29,7 +29,12 @@ export const signIn = async (
 
     if (error) {
         if (isUnexpectedAuthFailure(error))
-            serverError("Password sign-in failed", error, "AUTH", "account.sign-in");
+            serverError(
+                "Password sign-in failed",
+                error,
+                "AUTH",
+                "account.sign-in",
+            );
         return "サインインできませんでした。メールアドレス、パスワード、認証を確認して再度お試しください。";
     }
 
