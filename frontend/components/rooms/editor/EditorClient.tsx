@@ -1457,7 +1457,10 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
                                         setGeneratedWords(generatedWords.words);
                                     }
                                 } catch (error) {
-                                    reportClientIncident("ai.generate_request", error);
+                                    reportClientIncident(
+                                        "ai.generate_request",
+                                        error,
+                                    );
 
                                     setGeneratedWords([]);
                                     setGenerationError(

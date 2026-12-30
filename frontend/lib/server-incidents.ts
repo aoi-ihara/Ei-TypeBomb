@@ -10,8 +10,7 @@ const scope = new AsyncLocalStorage<Incident[]>();
 const send = (incident: Incident) =>
     sendIncident(
         {
-            token:
-                process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE,
+            token: process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE,
             host: process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL,
             environment: process.env.VERCEL_ENV || process.env.NODE_ENV,
             commit: process.env.VERCEL_GIT_COMMIT_SHA,

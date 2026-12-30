@@ -42,6 +42,7 @@ function Row({
 
 export default function OAuthConsent({ uid }: { uid: string }) {
     const [details, setDetails] = useState<AuthorizationDetails | null>(null);
+    const [restart, setRestart] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
 
@@ -55,6 +56,13 @@ export default function OAuthConsent({ uid }: { uid: string }) {
                     cache: "no-store",
                     signal: controller.signal,
                 });
+                if (response.status === 409) {
+                    const { restart } = await response.json();
+                    if (typeof restart !== "string" || !restart)
+                        throw new Error("Invalid restart request");
+                    if (!controller.signal.aborted) setRestart(restart);
+                    return;
+                }
                 if (
                     !response.ok ||
                     !response.headers
@@ -77,6 +85,36 @@ export default function OAuthConsent({ uid }: { uid: string }) {
 
     if (loading) {
         return <Shell title="アプリの接続リクエスト" size="large" loading />;
+    }
+
+    if (restart) {
+        return (
+            <Shell title="アカウントが切り替わりました">
+                <p data-cursor="text">
+                    現在サインイン中のアカウントで接続を再開してください。
+                </p>
+                <form
+                    action="/api/oauth/authorize"
+                    method="get"
+                    className="w-full"
+                >
+                    {Array.from(
+                        new URLSearchParams(restart),
+                        ([name, value]) => (
+                            <input
+                                key={name}
+                                type="hidden"
+                                name={name}
+                                value={value}
+                            />
+                        ),
+                    )}
+                    <Button type="submit" className="w-full" variant="primary">
+                        接続を再開する
+                    </Button>
+                </form>
+            </Shell>
+        );
     }
 
     if (error || !details) {

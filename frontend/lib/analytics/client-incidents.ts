@@ -52,10 +52,24 @@ export function createClientIncidentReporter({
     now = Date.now,
 }: ReporterOptions) {
     const recent = new Map<string, number>();
-    return (operation: ClientOperation, error: unknown, handled = true, impact?: IncidentImpact): void => {
+    return (
+        operation: ClientOperation,
+        error: unknown,
+        handled = true,
+        impact?: IncidentImpact,
+    ): void => {
         try {
             // Next.js uses thrown control-flow signals for expected navigation.
-            if (error && typeof error === "object" && "digest" in error && typeof error.digest === "string" && (error.digest.startsWith("NEXT_REDIRECT;") || error.digest.startsWith("NEXT_HTTP_ERROR_FALLBACK;404") || error.digest === "NEXT_NOT_FOUND")) return;
+            if (
+                error &&
+                typeof error === "object" &&
+                "digest" in error &&
+                typeof error.digest === "string" &&
+                (error.digest.startsWith("NEXT_REDIRECT;") ||
+                    error.digest.startsWith("NEXT_HTTP_ERROR_FALLBACK;404") ||
+                    error.digest === "NEXT_NOT_FOUND")
+            )
+                return;
             const code = incidentCode(error);
             const key = operation + ":" + code;
             const time = now();
@@ -65,7 +79,14 @@ export function createClientIncidentReporter({
             recent.set(key, time);
             const event = buildIncidentEvent(
                 { token, environment },
-                { service: "web", stage: "browser", operation, code, handled, ...impact },
+                {
+                    service: "web",
+                    stage: "browser",
+                    operation,
+                    code,
+                    handled,
+                    ...impact,
+                },
             );
             void transport(endpoint, {
                 method: "POST",
@@ -95,14 +116,17 @@ export function reportClientIncident(
     if (typeof window === "undefined" || process.env.NODE_ENV !== "production")
         return;
     try {
-        const projectToken = process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
-        const token = projectToken || process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
+        const projectToken =
+            process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
+        const token =
+            projectToken || process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
         if (!token) return;
         const url = projectToken
             ? null
             : new URL(
                   "/i/v0/e/",
-                  process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL || "https://us.i.posthog.com",
+                  process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL ||
+                      "https://us.i.posthog.com",
               );
         if (url && (url.protocol !== "https:" || url.username || url.password))
             return;
@@ -126,6 +150,10 @@ export function installClientIncidentHandlers(): void {
             reportClientIncident("browser.uncaught", event.error, false);
     });
     window.addEventListener("unhandledrejection", (event) => {
-        reportClientIncident("browser.unhandled_rejection", event.reason, false);
+        reportClientIncident(
+            "browser.unhandled_rejection",
+            event.reason,
+            false,
+        );
     });
 }

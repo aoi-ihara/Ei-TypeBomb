@@ -82,6 +82,11 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                             });
                             if (!handled)
                                 router.replace("/sign-up/check-email");
+                        } else if (mode === "email") {
+                            // Reload account details too if the provider applied the change immediately.
+                            window.location.replace(
+                                "/account/security/email/check-email",
+                            );
                         } else {
                             setPassword("");
                             setConfirmation("");
@@ -93,9 +98,6 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                                       ? "パスワードの再設定リンクを送信しました。このブラウザでメールのリンクを開いてください。"
                                       : "メールをご確認ください。対象のアカウントがある場合は確認メールが届きます。",
                             );
-                            // Refresh the verified session if email changes immediately.
-                            // Pending changes stay unchanged until /auth/confirm redirects to /account.
-                            if (mode === "email") router.refresh();
                         }
                     } catch (error) {
                         reportClientIncident("account.request", error);
@@ -173,7 +175,10 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     (process.env.NEXT_PUBLIC_ETB_API_TURNSTILE_PUBLISHABLE ? (
                         <Turnstile
                             ref={captcha}
-                            siteKey={process.env.NEXT_PUBLIC_ETB_API_TURNSTILE_PUBLISHABLE}
+                            siteKey={
+                                process.env
+                                    .NEXT_PUBLIC_ETB_API_TURNSTILE_PUBLISHABLE
+                            }
                             options={{ language: "ja" }}
                             onSuccess={setToken}
                             onExpire={() => setToken("")}

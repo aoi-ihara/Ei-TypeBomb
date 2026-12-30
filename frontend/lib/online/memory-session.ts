@@ -138,7 +138,10 @@ export const loadOnlineGuestMemory = (
             }),
         ) as Record<string, ItemMemoryState>;
     } catch (error) {
-        reportClientIncident("learning.storage_read", error, true, { outcome: "degraded", fallback: "empty_memory" });
+        reportClientIncident("learning.storage_read", error, true, {
+            outcome: "degraded",
+            fallback: "empty_memory",
+        });
         return {};
     }
 };
@@ -164,7 +167,9 @@ export const saveOnlineGuestMemory = (session: OnlineMemorySession) => {
         localStorage.setItem(guestKey(session.roomId), JSON.stringify(next));
         session.memory = next;
     } catch (error) {
-        reportClientIncident("learning.storage_write", error, true, { outcome: "failed" });
+        reportClientIncident("learning.storage_write", error, true, {
+            outcome: "failed",
+        });
         // Private browsing/storage limits must not prevent online play.
     }
 };

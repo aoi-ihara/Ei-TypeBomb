@@ -23,7 +23,12 @@ export async function GET() {
         // failures must not silently select the guest learning namespace.
         if (error && error.name !== "AuthSessionMissingError") {
             if (!error.status || error.status >= 500)
-                serverError("Room viewer identity unavailable", error, "AUTH", "room.viewer_identity");
+                serverError(
+                    "Room viewer identity unavailable",
+                    error,
+                    "AUTH",
+                    "room.viewer_identity",
+                );
             return NextResponse.json(
                 { error: "Viewer information is temporarily unavailable" },
                 { status: 503, headers },
@@ -36,7 +41,12 @@ export async function GET() {
             );
         }
         if (!data?.user) {
-            serverError("Room viewer identity missing", undefined, "AUTH", "room.viewer_identity");
+            serverError(
+                "Room viewer identity missing",
+                undefined,
+                "AUTH",
+                "room.viewer_identity",
+            );
             return NextResponse.json(
                 { error: "Viewer information is temporarily unavailable" },
                 { status: 503, headers },
@@ -76,7 +86,12 @@ export async function GET() {
             { headers },
         );
     } catch (error) {
-        serverError("Failed to load public feed viewer state", error, "REQ", "room.viewer_request");
+        serverError(
+            "Failed to load public feed viewer state",
+            error,
+            "REQ",
+            "room.viewer_request",
+        );
         return NextResponse.json(
             { error: "Viewer information is temporarily unavailable" },
             { status: 503, headers },

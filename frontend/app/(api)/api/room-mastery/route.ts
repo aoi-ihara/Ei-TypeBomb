@@ -60,7 +60,12 @@ export async function POST(request: Request) {
                       )
                     : query);
                 if (error || !data) {
-                    serverError("Public mastery items unavailable", error, "DB", "room.mastery_public_items");
+                    serverError(
+                        "Public mastery items unavailable",
+                        error,
+                        "DB",
+                        "room.mastery_public_items",
+                    );
                     return response({}, 503);
                 }
                 rowCount += data.length;
@@ -105,7 +110,12 @@ export async function POST(request: Request) {
                   )
                 : query);
             if (error || !data) {
-                serverError("Mastery memory lookup failed", error, "DB", "room.mastery_memory");
+                serverError(
+                    "Mastery memory lookup failed",
+                    error,
+                    "DB",
+                    "room.mastery_memory",
+                );
                 return response({}, 503);
             }
             rowCount += data.length;
@@ -154,7 +164,12 @@ export async function POST(request: Request) {
                       )
                     : query);
                 if (error || !data) {
-                    serverError("Mastery item lookup failed", error, "DB", "room.mastery_items");
+                    serverError(
+                        "Mastery item lookup failed",
+                        error,
+                        "DB",
+                        "room.mastery_items",
+                    );
                     return response({}, 503);
                 }
                 itemCount += data.length;
@@ -180,7 +195,12 @@ export async function POST(request: Request) {
         }
         return response({ userId, mastery });
     } catch (error) {
-        serverError("Mastery request failed", error, "REQ", "room.mastery_request");
+        serverError(
+            "Mastery request failed",
+            error,
+            "REQ",
+            "room.mastery_request",
+        );
         return response({}, 503);
     }
 }

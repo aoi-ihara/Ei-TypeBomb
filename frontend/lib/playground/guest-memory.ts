@@ -43,7 +43,10 @@ export const loadGuestMemory = (
             }),
         ) as Record<string, ItemMemoryState>;
     } catch (error) {
-        reportClientIncident("learning.storage_read", error, true, { outcome: "degraded", fallback: "empty_memory" });
+        reportClientIncident("learning.storage_read", error, true, {
+            outcome: "degraded",
+            fallback: "empty_memory",
+        });
         return {};
     }
 };
@@ -83,7 +86,10 @@ export const saveGuestMemory = (
     try {
         localStorage.setItem(guestMemoryKey(roomId), JSON.stringify(merged));
     } catch (error) {
-        reportClientIncident("learning.storage_write", error, true, { outcome: "degraded", fallback: "volatile_memory" });
+        reportClientIncident("learning.storage_write", error, true, {
+            outcome: "degraded",
+            fallback: "volatile_memory",
+        });
     }
     return merged;
 };
@@ -97,7 +103,10 @@ const readGuestMemoryKeys = (roomId: string): Record<string, unknown> => {
             ? (value as Record<string, unknown>)
             : {};
     } catch (error) {
-        reportClientIncident("learning.storage_read", error, true, { outcome: "degraded", fallback: "empty_memory" });
+        reportClientIncident("learning.storage_read", error, true, {
+            outcome: "degraded",
+            fallback: "empty_memory",
+        });
         return {};
     }
 };

@@ -46,17 +46,17 @@ MCP access tokens. After sign-in, ETB returns to the pending MCP consent page.
 
 For `ETB_BASE_URL=https://ei-typebomb.com`:
 
-| Endpoint                                        | Purpose                                      |
-| ----------------------------------------------- | -------------------------------------------- |
-| `/.well-known/oauth-protected-resource/api/mcp` | RFC 9728 resource metadata                   |
-| `/.well-known/oauth-authorization-server`       | RFC 8414 authorization server metadata       |
-| `/api/oauth/register`                           | DCR for public and confidential clients      |
-| `/api/oauth/authorize`                          | Authorization code + S256 PKCE               |
-| `/api/oauth/interaction/:uid`                   | ETB login and explicit approve/deny          |
-| `/api/oauth/token`                              | Code exchange and refresh                    |
-| `/api/oauth/jwks`                               | Public ES256 signing keys                    |
-| `/api/oauth/revoke`                             | Refresh-token or access-JWT revocation       |
-| `/api/oauth/connections`                        | User's active grants and disconnect controls |
+| Endpoint                                        | Purpose                                                  |
+| ----------------------------------------------- | -------------------------------------------------------- |
+| `/.well-known/oauth-protected-resource/api/mcp` | RFC 9728 resource metadata                               |
+| `/.well-known/oauth-authorization-server`       | RFC 8414 authorization server metadata                   |
+| `/api/oauth/register`                           | DCR for public and confidential clients                  |
+| `/api/oauth/authorize`                          | Authorization code + S256 PKCE                           |
+| `/api/oauth/interaction/:uid`                   | ETB login and explicit approve/deny                      |
+| `/api/oauth/token`                              | Code exchange and refresh                                |
+| `/api/oauth/jwks`                               | Public ES256 signing keys                                |
+| `/api/oauth/revoke`                             | Refresh-token or access-JWT revocation                   |
+| `/api/oauth/connections`                        | Redirect to /account/integrations or list grants as JSON |
 
 The issuer is the exact canonical ETB origin. The only allowed resource and JWT
 `aud` is `${ETB_BASE_URL}/api/mcp`; the scope is `etb:rooms` (create, read, update

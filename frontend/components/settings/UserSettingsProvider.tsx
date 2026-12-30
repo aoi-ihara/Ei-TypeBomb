@@ -113,7 +113,9 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
                     setReady(true);
                 } catch (error) {
                     if (generation.current !== current) return;
-                    reportClientIncident("settings.read", error, true, { outcome: "failed" });
+                    reportClientIncident("settings.read", error, true, {
+                        outcome: "failed",
+                    });
                     setError(
                         "設定を読み込めませんでした。ページを再読み込みしてください。",
                     );
@@ -197,7 +199,9 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
             posthog.capture("settings_changed", { setting: eventName, value });
         } catch (error) {
             if (generation.current !== current) return;
-            reportClientIncident("settings.write", error, true, { outcome: "failed" });
+            reportClientIncident("settings.write", error, true, {
+                outcome: "failed",
+            });
             setSettings((old) => ({ ...old, [key]: previous }));
             setError("設定を保存できませんでした。もう一度お試しください。");
         } finally {

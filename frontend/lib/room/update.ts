@@ -243,7 +243,12 @@ export const updateRoomFromId = async (
             .maybeSingle();
 
         if (lookupError)
-            serverError("Failed to check room update conflict", lookupError, "DB", "room.update_lookup");
+            serverError(
+                "Failed to check room update conflict",
+                lookupError,
+                "DB",
+                "room.update_lookup",
+            );
         if (!lookupError && existing) return { status: "conflict" };
         return {
             status: "error",

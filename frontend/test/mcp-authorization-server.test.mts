@@ -516,12 +516,26 @@ test("MCP authorization server with real PostgreSQL and HTTP", async (t) => {
                 anotherAccount.addResourceScope(resource, "etb:rooms");
                 const otherGrantId = await anotherAccount.save();
 
-                const page = await request("/api/oauth/connections", {}, true);
+                const management = await request(
+                    "/api/oauth/connections",
+                    {},
+                    true,
+                );
+                assert.equal(management.status, 303);
+                assert.equal(
+                    management.headers.get("location"),
+                    "/account/integrations",
+                );
+                const page = await request(
+                    "/api/oauth/connections",
+                    { headers: { Accept: "application/json" } },
+                    true,
+                );
                 assert.equal(page.status, 200);
-                const markup = await page.text();
-                assert.equal((markup.match(/<li>/g) ?? []).length, 1);
-                assert.ok(markup.includes("ChatGPT") === false); // This test client has its own name.
-                const csrf = markup.match(/name="csrf" value="([^"]+)"/)![1];
+                const { items, csrf } = await page.json();
+                assert.equal(items.length, 1);
+                assert.notEqual(items[0].name, "ChatGPT");
+                assert.ok(csrf);
                 const disconnected = await request(
                     "/api/oauth/connections",
                     form({ csrf, grant_id: firstGrantId }),
@@ -674,17 +688,21 @@ test("MCP authorization server with real PostgreSQL and HTTP", async (t) => {
                 }
                 const { token } = await tokens();
                 const payload = decodeJwt(token.access_token);
-                const page = await request("/api/oauth/connections", {}, true);
+                const page = await request(
+                    "/api/oauth/connections",
+                    { headers: { Accept: "application/json" } },
+                    true,
+                );
                 assert.equal(
                     page.headers.get("referrer-policy"),
                     "strict-origin",
                 );
                 assert.equal(
                     page.headers.get("content-security-policy"),
-                    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+                    "default-src 'none'; frame-ancestors 'none'",
                 );
-                const markup = await page.text();
-                const csrf = markup.match(/name="csrf" value="([^"]+)"/)![1];
+                const { csrf } = await page.json();
+                assert.ok(csrf);
                 assert.equal(
                     (
                         await request(
@@ -968,9 +986,24 @@ test("MCP authorization server with real PostgreSQL and HTTP", async (t) => {
                 const { response } = await authorize();
                 const path = new URL(response.headers.get("location")!, issuer)
                     .pathname;
-                const switched = await request(path, {}, true, otherUser);
+                const consent = await request(path, {}, true, otherUser);
+                assert.equal(consent.status, 303);
+                assert.equal(
+                    consent.headers.get("location"),
+                    "/oauth/consent?uid=" + path.split("/").at(-1),
+                );
+                const switched = await request(
+                    path,
+                    { headers: { Accept: "application/json" } },
+                    true,
+                    otherUser,
+                );
                 assert.equal(switched.status, 409);
-                assert.ok((await switched.text()).includes("接続を再開する"));
+                const params = new URLSearchParams(
+                    (await switched.json()).restart,
+                );
+                assert.equal(params.get("resource"), resource);
+                assert.equal(params.get("client_id"), clientId);
             },
         );
         await t.test(

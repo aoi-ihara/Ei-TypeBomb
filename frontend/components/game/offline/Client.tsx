@@ -314,7 +314,12 @@ export default function Client({
                 loaded = await loadPlaygroundMemory(room.id, itemIds);
             } catch (error) {
                 if (cancelled) return;
-                reportClientIncident("learning.memory_load_request", error, true, { outcome: "degraded", fallback: "empty_memory" });
+                reportClientIncident(
+                    "learning.memory_load_request",
+                    error,
+                    true,
+                    { outcome: "degraded", fallback: "empty_memory" },
+                );
                 posthog.capture("memory_load_failed", {
                     room_id: room.id,
                 });

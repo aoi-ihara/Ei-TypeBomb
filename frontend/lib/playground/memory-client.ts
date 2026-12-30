@@ -75,7 +75,12 @@ export function startMemorySync(
                 );
                 unsubscribe = () => data.subscription.unsubscribe();
             } catch (error) {
-                reportClientIncident("learning.auth_subscription", error, true, { outcome: "degraded", retryable: true });
+                reportClientIncident(
+                    "learning.auth_subscription",
+                    error,
+                    true,
+                    { outcome: "degraded", retryable: true },
+                );
                 // A later authenticated page load can resume the durable queue.
             }
         },

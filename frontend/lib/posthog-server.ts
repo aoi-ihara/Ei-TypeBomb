@@ -2,8 +2,7 @@ import { PostHog } from "posthog-node";
 import { serverError } from "./server-console";
 
 export function getPostHogClient(): PostHog {
-    const token =
-        process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
+    const token = process.env.NEXT_PUBLIC_ETB_API_POSTHOG_PUBLISHABLE;
     const host = process.env.NEXT_PUBLIC_ETB_API_POSTHOG_URL;
 
     if (!token && process.env.NODE_ENV !== "production") {

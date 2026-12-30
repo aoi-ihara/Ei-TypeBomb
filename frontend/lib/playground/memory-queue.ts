@@ -73,12 +73,16 @@ export async function readMemoryWithPending<
                 const entry = readEntry(storage, key);
                 if (entry && !entry.rejected) before.push(entry);
             } catch (error) {
-                reportClientIncident("learning.storage_corrupt", error, true, { outcome: "degraded" });
+                reportClientIncident("learning.storage_corrupt", error, true, {
+                    outcome: "degraded",
+                });
                 // Skip unreadable entries without discarding other snapshots.
             }
         }
     } catch (error) {
-        reportClientIncident("learning.storage_read", error, true, { outcome: "degraded" });
+        reportClientIncident("learning.storage_read", error, true, {
+            outcome: "degraded",
+        });
         // Storage may be unavailable; the normal remote read still works.
     }
 
@@ -94,7 +98,9 @@ export async function readMemoryWithPending<
         try {
             if (readEntry(getStorage(), entry.key)?.rejected) continue;
         } catch (error) {
-            reportClientIncident("learning.storage_corrupt", error, true, { outcome: "degraded" });
+            reportClientIncident("learning.storage_corrupt", error, true, {
+                outcome: "degraded",
+            });
             // An unreadable entry might have been quarantined during the read.
             // Keep the DB value unless the current entry can be checked.
             continue;
@@ -163,7 +169,10 @@ export class MemoryQueue {
         try {
             this.options.storage().setItem(key, JSON.stringify(entry));
         } catch (error) {
-            reportClientIncident("learning.storage_write", error, true, { outcome: "degraded", fallback: "volatile_memory" });
+            reportClientIncident("learning.storage_write", error, true, {
+                outcome: "degraded",
+                fallback: "volatile_memory",
+            });
             this.volatile.set(key, entry);
         }
         return key;
@@ -184,7 +193,9 @@ export class MemoryQueue {
             )
                 storage.removeItem(key);
         } catch (error) {
-            reportClientIncident("learning.storage_corrupt", error, true, { outcome: "degraded" });
+            reportClientIncident("learning.storage_corrupt", error, true, {
+                outcome: "degraded",
+            });
             // Retain unreadable legacy storage for recovery.
         }
     }
@@ -209,12 +220,19 @@ export class MemoryQueue {
                     )
                         entries.push(entry);
                 } catch (error) {
-                    reportClientIncident("learning.storage_corrupt", error, true, { outcome: "degraded" });
+                    reportClientIncident(
+                        "learning.storage_corrupt",
+                        error,
+                        true,
+                        { outcome: "degraded" },
+                    );
                     // Leave unreadable entries intact and continue scanning.
                 }
             }
         } catch (error) {
-            reportClientIncident("learning.storage_read", error, true, { outcome: "degraded" });
+            reportClientIncident("learning.storage_read", error, true, {
+                outcome: "degraded",
+            });
         }
         return entries;
     }
@@ -281,7 +299,10 @@ export class MemoryQueue {
             if (storage.getItem(entry.key) !== null)
                 storage.setItem(entry.key, JSON.stringify(rejected));
         } catch (error) {
-            reportClientIncident("learning.storage_write", error, true, { outcome: "degraded", fallback: "volatile_memory" });
+            reportClientIncident("learning.storage_write", error, true, {
+                outcome: "degraded",
+                fallback: "volatile_memory",
+            });
             // Hide in this runtime even when quota prevents rewriting the entry.
             this.volatile.set(entry.key, rejected);
         }
@@ -442,7 +463,10 @@ export class MemoryQueue {
                     batch.map(({ memory }) => memory),
                 );
             } catch (error) {
-                reportClientIncident("learning.sync_request", error, true, { outcome: "failed", retryable: true });
+                reportClientIncident("learning.sync_request", error, true, {
+                    outcome: "failed",
+                    retryable: true,
+                });
                 result = { type: "temporary" };
             }
 

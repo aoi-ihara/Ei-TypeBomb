@@ -57,7 +57,12 @@ export async function POST(request: NextRequest) {
         );
         return NextResponse.json(result, { headers });
     } catch (cause) {
-        serverError("Failed to update room request", cause, "REQ", "room.update_request");
+        serverError(
+            "Failed to update room request",
+            cause,
+            "REQ",
+            "room.update_request",
+        );
         return error(
             "セットを保存できませんでした。もう一度お試しください。",
             500,

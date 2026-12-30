@@ -279,7 +279,13 @@ export default function Clinet({
             setOnlineMemoryReady((n) => n + 1);
         };
         void load().catch((error) => {
-            if (!cancelled) reportClientIncident("learning.memory_load_request", error, true, { outcome: "degraded", fallback: "empty_memory" });
+            if (!cancelled)
+                reportClientIncident(
+                    "learning.memory_load_request",
+                    error,
+                    true,
+                    { outcome: "degraded", fallback: "empty_memory" },
+                );
         });
         return () => {
             cancelled = true;
@@ -344,17 +350,19 @@ export default function Clinet({
 
         const configuredServers = getEffectiveClusterServers(clusterServers);
         const primaryUrl = configuredServers[0] ?? resolveServerUrl();
-        const sessionTokenPromise = getClientSessionToken().catch((error: unknown) => {
-            reportClientIncident("connection.credentials", error);
-            connectionError(
-                "AUTH",
-                "Unable to obtain client session credentials",
-                {
-                    code: "SESSION_CREDENTIALS_UNAVAILABLE",
-                },
-            );
-            return null;
-        });
+        const sessionTokenPromise = getClientSessionToken().catch(
+            (error: unknown) => {
+                reportClientIncident("connection.credentials", error);
+                connectionError(
+                    "AUTH",
+                    "Unable to obtain client session credentials",
+                    {
+                        code: "SESSION_CREDENTIALS_UNAVAILABLE",
+                    },
+                );
+                return null;
+            },
+        );
         let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
         let disposed = false;
         const secondaryUrl = configuredServers.length

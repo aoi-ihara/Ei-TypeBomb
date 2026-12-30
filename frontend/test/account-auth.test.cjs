@@ -56,7 +56,10 @@ function load(overrides = {}) {
         exports,
         require(id) {
             if (id === "@/lib/server-console") return { serverError() {} };
-            if (id === "@/lib/auth/incident-policy") return { isUnexpectedAuthFailure: (error) => error?.status >= 500 };
+            if (id === "@/lib/auth/incident-policy")
+                return {
+                    isUnexpectedAuthFailure: (error) => error?.status >= 500,
+                };
             if (id.endsWith("/db/server"))
                 return {
                     createClient: async () => ({

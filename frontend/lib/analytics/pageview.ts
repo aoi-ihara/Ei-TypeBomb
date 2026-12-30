@@ -25,6 +25,7 @@ const staticRoutes = new Set([
     "/account/security",
     "/account/security/password",
     "/account/security/email",
+    "/account/security/email/check-email",
     "/docs/law/terms-of-use",
     "/docs/guides/mcp",
 ]);

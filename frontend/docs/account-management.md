@@ -40,10 +40,11 @@ Authorized apps are managed at `/account/integrations`; security remains at
 In account settings, **パスワード** sends a reset link to the verified email
 address on the signed-in account. This uses the same Supabase **Reset password**
 template as signed-out recovery. Use the token-hash template above and the latest email if the link was resent.
-The GET/HEAD request only renders the confirmation screen; the explicit
-same-origin POST verifies the token. The page has no analytics or external
-resources, and its response is not cached. This protects against ordinary
-link prefetching, not a scanner that actually submits forms.
+GET stages the credential in a short-lived HttpOnly cookie and redirects to
+the ETB confirmation page with an opaque reference. HEAD does not stage a
+credential. Only an explicit same-origin POST verifies the token. The original
+URL is never rendered by the app, and the response is not cached. This protects
+against ordinary link prefetching, not a scanner that actually submits forms.
 
 After the callback verifies the link, ETB gives that Supabase session 15 minutes
 to submit a new password. A successful update clears the recovery cookie. Keep

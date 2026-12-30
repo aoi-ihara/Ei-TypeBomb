@@ -164,7 +164,12 @@ function RoomListContent({
         } catch (error) {
             if (!controller.signal.aborted) {
                 if (reportFailure)
-                    reportClientIncident("room.semantic_search_request", error, true, { outcome: "degraded", fallback: "keyword_search" });
+                    reportClientIncident(
+                        "room.semantic_search_request",
+                        error,
+                        true,
+                        { outcome: "degraded", fallback: "keyword_search" },
+                    );
                 setRankedIds(null);
                 setFallbackQuery(query);
             }

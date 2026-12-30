@@ -111,5 +111,8 @@ test("room feed and confirmed account page both synchronize person details", () 
     assert.match(roomList, /identifyPostHogUser\(currentUser\)/);
     assert.match(account, /identifyPostHogUser\(user\)/);
     assert.match(accountPage, /user=\{user\}/);
-    assert.match(form, /mode === "email"\) router\.refresh\(\)/);
+    assert.match(
+        form,
+        /mode === "email"[\s\S]*?window\.location\.replace\(\s*"\/account\/security\/email\/check-email"/,
+    );
 });
