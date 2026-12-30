@@ -16,7 +16,8 @@ type Mode =
     "sign-in" | "sign-up" | "recovery" | "password-link" | "email" | "password";
 export default function AuthForm({ mode }: { mode: Mode }) {
     const router = useRouter();
-    const navigate = useNavigation();
+    // Auth cookie updates can remount the local layout before the slide starts.
+    const navigate = useNavigation("root");
     const signup = mode === "sign-up";
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -73,20 +74,19 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                         else if (mode === "sign-in") {
                             notifyViewerAuthChanged();
                             window.location.assign(returnTo);
-                        } else if (mode === "sign-up") {
+                        } else if (signup || mode === "email") {
                             setPassword("");
                             setConfirmation("");
+                            const href = signup
+                                ? "/sign-up/check-email"
+                                : "/account/security/email/check-email";
                             let handled = false;
-                            navigate?.("/sign-up/check-email", "push", () => {
+                            navigate?.(href, "push", () => {
                                 handled = true;
                             });
-                            if (!handled)
-                                router.replace("/sign-up/check-email");
-                        } else if (mode === "email") {
-                            // Reload account details too if the provider applied the change immediately.
-                            window.location.replace(
-                                "/account/security/email/check-email",
-                            );
+                            if (!handled) router.replace(href);
+                            // Keep the submit button busy until the form unmounts.
+                            return;
                         } else {
                             setPassword("");
                             setConfirmation("");
@@ -102,12 +102,11 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     } catch (error) {
                         reportClientIncident("account.request", error);
                         setError("通信に失敗しました。再度お試しください。");
-                    } finally {
-                        lock.current = false;
-                        setBusy(false);
-                        setToken("");
-                        captcha.current?.reset();
                     }
+                    lock.current = false;
+                    setBusy(false);
+                    setToken("");
+                    captcha.current?.reset();
                 }}
             >
                 {mode === "password-link" && !message && (

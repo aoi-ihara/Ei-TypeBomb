@@ -161,7 +161,7 @@ test("signup requires explicit terms acceptance before calling Supabase", async 
     assert.equal(calls.length, 0);
 });
 
-test("signup success has a dedicated screen with no remaining form", () => {
+test("signup and email change share the animated transition to their confirmation screens", () => {
     const form = readFileSync(
         new URL("../components/account/AuthForm.tsx", `file://${__filename}`),
         "utf8",
@@ -178,8 +178,20 @@ test("signup success has a dedicated screen with no remaining form", () => {
         "utf8",
     );
     assert.match(layout, /<Navigation>\{children\}<\/Navigation>/);
-    assert.match(form, /const navigate = useNavigation\(\)/);
-    assert.match(form, /navigate\?\.\("\/sign-up\/check-email", "push"/);
+    assert.match(form, /const navigate = useNavigation\("root"\)/);
+    const accountLayout = readAccountRoute("layout.tsx");
+    const emailPage = readAccountRoute("security/email/check-email/page.tsx");
+    assert.match(accountLayout, /<Navigation>\{children\}<\/Navigation>/);
+    assert.match(form, /signup \|\| mode === "email"/);
+    assert.match(
+        form,
+        /const href = signup\s*\? "\/sign-up\/check-email"\s*: "\/account\/security\/email\/check-email"/,
+    );
+    assert.match(form, /navigate\?\.\(href, "push"/);
+    assert.match(form, /if \(!handled\) router\.replace\(href\)/);
+    assert.doesNotMatch(form, /window\.location\.replace|router\.refresh/);
+    assert.match(emailPage, /<AccountPage/);
+    assert.doesNotMatch(emailPage, /AuthForm/);
     assert.match(form, /<Shell title="サインアップ">\{form\}<\/Shell>/);
     assert.doesNotMatch(form, /profileStep|credentialsStep|label="ユーザー名"/);
     assert.match(form, /setError\("入力内容が不正確です。"\)/);
