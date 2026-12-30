@@ -1,13 +1,12 @@
 "use client";
 
 import { reportClientIncident } from "@/lib/analytics/client-incidents";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     listAuthorizedApps,
     revokeAuthorizedApp,
 } from "@/lib/auth/oauth-grants";
 import Button from "@/components/ui/Button";
-import { useRouter } from "next/navigation";
 
 type AuthorizedApp = { clientId: string; name: string; url: string | null };
 
@@ -18,22 +17,7 @@ export default function Integrations() {
     const [revokingId, setRevokingId] = useState<string | null>(null);
     const revokingRef = useRef(false);
 
-    const router = useRouter();
-
-    const loadApps = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const result = await listAuthorizedApps();
-            if (result.error) setError(result.error);
-            else setApps(result.apps);
-        } catch (error) {
-            reportClientIncident("oauth.list_request", error);
-            setError("連携済みアプリを取得できませんでした。");
-        } finally {
-            setLoading(false);
-        }
-    }, []);
+    const [retry, setRetry] = useState(0);
 
     useEffect(() => {
         let active = true;
@@ -55,7 +39,7 @@ export default function Integrations() {
         return () => {
             active = false;
         };
-    }, []);
+    }, [retry]);
 
     const revoke = async (clientId: string) => {
         if (revokingRef.current) return;
@@ -89,7 +73,11 @@ export default function Integrations() {
                     <Button
                         className="w-full"
                         iconName="rotateCcw"
-                        onClick={() => void loadApps()}
+                        onClick={() => {
+                            setError(null);
+                            setLoading(true);
+                            setRetry((count) => count + 1);
+                        }}
                     >
                         再試行
                     </Button>
@@ -122,30 +110,22 @@ export default function Integrations() {
                             key={app.clientId}
                             className="flex w-full min-w-0 items-center gap-3"
                         >
-                            {app.url !== null ? (
-                                <Button
-                                    onClick={() => router.push(app.url ?? "")}
-                                    className="w-full"
-                                    alignment="left"
-                                >
-                                    <span className="truncate font-extrabold">
-                                        {app.name}
-                                    </span>
-                                </Button>
-                            ) : (
-                                <Button
-                                    className="w-full"
-                                    alignment="left"
-                                    disabled={true}
-                                >
-                                    <span className="truncate font-extrabold">
-                                        {app.name}
-                                    </span>
-                                </Button>
-                            )}
+                            <Button
+                                href={app.url ?? undefined}
+                                prefetch={false}
+                                disabled={!app.url}
+                                className="min-w-0 w-full"
+                                alignment="left"
+                            >
+                                <span className="truncate font-extrabold">
+                                    {app.name}
+                                </span>
+                            </Button>
                             <Button
                                 variant="danger"
                                 iconName="trash"
+                                aria-label={`${app.name}の連携を解除`}
+                                disabled={revokingId !== null}
                                 loading={revokingId === app.clientId}
                                 onClick={() => void revoke(app.clientId)}
                             />

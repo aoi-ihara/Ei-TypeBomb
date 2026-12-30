@@ -178,20 +178,31 @@ test("signup and email change share the animated transition to their confirmatio
         "utf8",
     );
     assert.match(layout, /<Navigation>\{children\}<\/Navigation>/);
-    assert.match(form, /const navigate = useNavigation\("root"\)/);
     const accountLayout = readAccountRoute("layout.tsx");
-    const emailPage = readAccountRoute("security/email/check-email/page.tsx");
-    assert.match(accountLayout, /<Navigation>\{children\}<\/Navigation>/);
-    assert.match(form, /signup \|\| mode === "email"/);
-    assert.match(
-        form,
-        /const href = signup\s*\? "\/sign-up\/check-email"\s*: "\/account\/security\/email\/check-email"/,
+    const navigation = readFileSync(
+        new URL("../components/layout/Navigation.tsx", `file://${__filename}`),
+        "utf8",
     );
-    assert.match(form, /navigate\?\.\(href, "push"/);
-    assert.match(form, /if \(!handled\) router\.replace\(href\)/);
+    assert.match(accountLayout, /<Navigation>\{children\}<\/Navigation>/);
+    assert.match(navigation, /const navigate = useNavigation\("root"\)/);
+    assert.match(form, /const navigate = useActionNavigation\(\)/);
+    assert.match(form, /navigate\(checkEmailPath\[mode\], "push", "replace"\)/);
     assert.doesNotMatch(form, /window\.location\.replace|router\.refresh/);
-    assert.match(emailPage, /<AccountPage/);
-    assert.doesNotMatch(emailPage, /AuthForm/);
+    for (const path of [
+        "/sign-up/check-email",
+        "/account/security/email/check-email",
+        "/account/security/password/check-email",
+        "/sign-in/reset-password/check-email",
+    ]) {
+        assert.ok(form.includes('"' + path + '"'));
+        const notice = readFileSync(
+            new URL(`../app/(auth)${path}/page.tsx`, `file://${__filename}`),
+            "utf8",
+        );
+        assert.match(notice, path.startsWith("/account/") ? /<AccountPage/ : /<Shell/);
+        assert.match(notice, /role="status"/);
+        assert.doesNotMatch(notice, /AuthForm/);
+    }
     assert.match(form, /<Shell title="サインアップ">\{form\}<\/Shell>/);
     assert.doesNotMatch(form, /profileStep|credentialsStep|label="ユーザー名"/);
     assert.match(form, /setError\("入力内容が不正確です。"\)/);

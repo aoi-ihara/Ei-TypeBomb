@@ -1651,7 +1651,7 @@ test(
             await page.goForward();
             await expectNotFound();
             await page
-                .getByRole("button", { name: "ホームに戻る", exact: true })
+                .getByRole("link", { name: "ホームに戻る", exact: true })
                 .click();
             await expect(page).toHaveURL(origin + "/");
             await expect(sidebar).toBeVisible();

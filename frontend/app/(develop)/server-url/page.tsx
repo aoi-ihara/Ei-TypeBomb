@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Shell from "@/components/layout/Shell";
+import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import { parseETBClusterConfig } from "@/lib/room/clusterConfig";
 import {
@@ -103,13 +104,13 @@ export default function ServerUrl() {
                     )}
                 </div>
                 <div className="flex justify-end">
-                    <button
-                        type="button"
-                        className="active:scale-95 cursor-pointer px-2 py-1 transition-all duration-(--duration-etb) ease-etb font-bold text-cyan-600"
+                    <Button
+                        variant="text"
+                        iconName="rotateCcw"
                         onClick={() => setServerConfig("")}
                     >
                         初期設定に戻す
-                    </button>
+                    </Button>
                 </div>
             </div>
         </Shell>

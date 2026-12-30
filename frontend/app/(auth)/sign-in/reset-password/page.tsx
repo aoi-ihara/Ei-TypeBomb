@@ -21,7 +21,12 @@ export default async function Page({
                 </p>
             )}
             <AuthForm mode={update ? "password" : "recovery"} />
-            <Button href="/sign-in" variant="text" iconName="logIn">
+            <Button
+                href="/sign-in"
+                navigation="pop"
+                variant="text"
+                iconName="logIn"
+            >
                 サインイン
             </Button>
         </Shell>

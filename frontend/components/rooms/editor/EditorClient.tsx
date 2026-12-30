@@ -55,7 +55,10 @@ import {
 } from "@/lib/auth/validator";
 import posthog from "posthog-js";
 import Shell, { ShellBackButton } from "@/components/layout/Shell";
-import { useEditorBack, useNavigation } from "@/components/layout/Navigation";
+import {
+    useEditorBack,
+    useActionNavigation,
+} from "@/components/layout/Navigation";
 import Dialog from "@/components/ui/Dialog";
 import { deleteRoom } from "@/lib/room/delete";
 import Collapsible from "@/components/ui/Collapsible";
@@ -112,7 +115,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
     const router = useRouter();
     const editorBack = useEditorBack();
     const roomNavigation = useRoomNavigation();
-    const navigate = useNavigation("root");
+    const navigate = useActionNavigation();
     const [roomExplanation, setRoomExplanation] = useState(
         initialRoom.explanation ?? "",
     );
@@ -853,11 +856,7 @@ export default function EditorClient({ initialRoom }: { initialRoom: Room }) {
             link: syncedSnapshotRef.current.roomLink,
             ownerUsername,
         });
-        let handled = false;
-        navigate?.(href, "pop", () => {
-            handled = true;
-        });
-        if (!handled) router.push(href);
+        navigate(href, "pop");
     };
 
     useEffect(() => {
